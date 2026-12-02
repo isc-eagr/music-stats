@@ -842,6 +842,10 @@ public class AlbumController {
         String albumFirstListened = albumService.getFirstListenedDateForAlbum(id);
         model.addAttribute("firstListenedDate", albumFirstListened);
         model.addAttribute("lastListenedDate", albumService.getLastListenedDateForAlbum(id));
+        String heroReleaseDate = a.getReleaseDate() != null
+                ? DateFormatUtils.formatIsoDateForDisplay(a.getReleaseDate().toLocalDate().toString()) : null;
+        model.addAttribute("heroReleaseDate", heroReleaseDate);
+        model.addAttribute("heroReleaseRecency", DateFormatUtils.recency(heroReleaseDate));
         model.addAttribute("showLegacy", LegacyPlays.worthShowing(albumLegacyPlays,
                 a.getReleaseDate() != null ? a.getReleaseDate().toLocalDate() : null,
                 DateFormatUtils.parseDisplayDate(albumFirstListened)));

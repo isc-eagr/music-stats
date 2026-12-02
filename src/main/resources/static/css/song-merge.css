@@ -1,0 +1,352 @@
+/* ==========================================================================
+   Song detail > More actions > Merge another song (song-merge.js).
+   Lives inside .dt-page, so it picks up the gender colours (--ad-*).
+   Step 1 searches the source song, step 2 compares both songs side by side:
+   each row picks the value to keep (lists can keep both sides).
+   ========================================================================== */
+
+.sm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(6px);
+}
+
+.sm-overlay[hidden] { display: none; }
+
+.sm-dialog {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 880px;
+    max-height: 90vh;
+    border: 1px solid var(--ad-bd);
+    border-radius: 18px;
+    background: linear-gradient(180deg, var(--ad-bg) 0%, var(--ad-bg2) 100%);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    color: #f2f2f4;
+    font-family: Inter, system-ui, sans-serif;
+    overflow: hidden;
+}
+
+.sm-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--ad-hair);
+}
+
+.sm-head h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.sm-sub {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--ad-mut);
+}
+
+.sm-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 11px;
+    border: 1px solid var(--ad-hair);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ad-mut);
+    cursor: pointer;
+}
+
+.sm-close:hover { color: #fff; border-color: var(--ad-tintb); }
+
+.sm-close svg,
+.sm-mark svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sm-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 22px 20px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ad-tintb) transparent;
+}
+
+.sm-step[hidden] { display: none; }
+
+.sm-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 22px;
+    border-top: 1px solid var(--ad-hair);
+}
+
+.sm-foot .sm-left { margin-right: auto; }
+.sm-foot [hidden] { display: none; }
+.sm-foot .dt-btn:disabled { opacity: 0.55; cursor: progress; }
+
+/* ── Step 1: search ── */
+.sm-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    border: 1px solid var(--ad-hair);
+    border-radius: 11px;
+    background: rgba(0, 0, 0, 0.25);
+    color: #f2f2f4;
+    font: 500 14px Inter, system-ui, sans-serif;
+    outline: none;
+}
+
+.sm-input:focus { border-color: var(--ad-tintb); }
+.sm-input::placeholder { color: var(--ad-lbl); }
+
+.sm-results {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.sm-result {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--ad-hair);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.18);
+    color: #f2f2f4;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sm-result:hover { border-color: var(--ad-tintb); background: var(--ad-tint); }
+
+.sm-cover {
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+}
+
+.sm-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sm-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.sm-name small,
+.sm-meta {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ad-mut);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sm-empty {
+    padding: 18px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--ad-mut);
+}
+
+/* ── Step 2: the two songs ── */
+.sm-pair {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: stretch;
+}
+
+.sm-song {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--ad-hair);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.sm-song.is-dest { border-color: var(--ad-tintb); background: var(--ad-tint); }
+
+.sm-cap {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ad-lbl);
+}
+
+.sm-summary {
+    margin: 14px 0 6px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 13px;
+    color: var(--ad-mut);
+}
+
+.sm-summary b { color: var(--ad-t); font-family: var(--ad-num); }
+
+.sm-section {
+    margin: 18px 0 8px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ad-lbl);
+}
+
+/* ── Step 2: one row per field ── */
+.sm-row {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: stretch;
+    margin-bottom: 8px;
+}
+
+.sm-label {
+    align-self: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ad-mut);
+}
+
+.sm-label small {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ad-lbl);
+}
+
+.sm-opt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 1px solid var(--ad-hair);
+    border-radius: 11px;
+    background: rgba(0, 0, 0, 0.18);
+    color: #f2f2f4;
+    font: 500 13.5px Inter, system-ui, sans-serif;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.sm-opt:hover:not(:disabled) { border-color: var(--ad-tintb); }
+
+.sm-mark {
+    display: inline-flex;
+    flex: none;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.sm-val {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sm-opt:not(.is-on) .sm-val { opacity: 0.5; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.3); }
+.sm-opt.is-on { border-color: var(--ad-tintb); background: var(--ad-tint); }
+.sm-opt.is-on .sm-mark { color: #4ade80; }
+
+.sm-opt.is-blank .sm-val { font-style: italic; color: var(--ad-lbl); text-decoration: none; }
+
+/* Same value on both sides: nothing to pick */
+.sm-row.is-same .sm-opt { cursor: default; opacity: 0.6; }
+.sm-row.is-same .sm-opt .sm-val { opacity: 1; text-decoration: none; }
+.sm-row.is-same .sm-mark { color: var(--ad-lbl); }
+
+.sm-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--ad-hair);
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sm-thumb {
+    width: 46px;
+    height: 46px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.sm-toggle-same {
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ad-t);
+    font: 600 12.5px Inter, system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.sm-same-rows[hidden] { display: none; }
+
+/* ── Narrow windows: label above the two options ── */
+@media (max-width: 640px) {
+    .sm-overlay { padding: 10px; }
+    .sm-dialog { max-height: calc(100vh - 20px); }
+    .sm-head, .sm-body, .sm-foot { padding-left: 16px; padding-right: 16px; }
+    .sm-foot { flex-wrap: wrap; }
+    .sm-pair,
+    .sm-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .sm-pair > .sm-label,
+    .sm-row > .sm-label { grid-column: 1 / -1; }
+}

@@ -10,9 +10,9 @@
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
     <link rel="stylesheet" th:href="@{/css/catalog-table.css}">
     <link rel="stylesheet" th:href="@{/css/chart-overview.css}">
-    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=11)}">
+    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=13)}">
     <th:block th:replace="~{fragments/overview-filters :: styles}"></th:block>
-    <script th:src="@{/js/chart-run.js(v=2)}" defer></script>
+    <script th:src="@{/js/chart-run.js(v=3)}" defer></script>
     <script th:src="@{/js/chart-overview.js}" defer></script>
     <script th:src="@{/js/chart-overview-admin.js}" defer></script>
 </head>
@@ -24,56 +24,58 @@
             <div class="catalog-toolbar-header">
                 <div class="catalog-toolbar-heading">
                     <h1 class="catalog-toolbar-title">Chart Overview</h1>
-                    <div class="view-toggle" role="group" aria-label="View" id="coViewToggle">
-                        <th:block th:if="${tab == 'artist'}">
-                            <button type="button" class="view-btn" data-view="leaderboard" th:classappend="${view == 'leaderboard'} ? 'active' : ''">Leaderboard</button>
-                            <button type="button" class="view-btn" data-view="table" th:classappend="${view == 'table'} ? 'active' : ''">Table</button>
-                        </th:block>
-                        <th:block th:unless="${tab == 'artist'}">
-                            <button type="button" class="view-btn" data-view="cards" th:classappend="${view == 'cards'} ? 'active' : ''">Cards</button>
-                            <button type="button" class="view-btn" data-view="table" th:classappend="${view == 'table'} ? 'active' : ''">Table</button>
-                        </th:block>
-                    </div>
-                    <label class="co-toggle" th:if="${tab == 'artist'}">
-                        <input type="checkbox" id="coIncludeFeatured" th:checked="${includeFeatured}"> Count featured songs
-                    </label>
-                </div>
-                <div class="catalog-toolbar-actions">
-                    <a th:if="${chart.key() == 'weekly'}" class="toolbar-btn" href="/charts/weekly">Weekly chart</a>
-                    <a class="toolbar-btn" th:href="@{'/charts/' + ${chart.key()} + '/number-ones'}">Number ones</a>
-                    <a th:if="${chart.key() == 'hot100'}" class="toolbar-btn" href="/misc/billboard-hot-100/recaps">Recaps</a>
-                    <button th:if="${chart.key() == 'hot100' and tab == 'song'}" type="button" class="toolbar-btn desktop-only" data-co-action="import">Incremental refresh</button>
-                    <a th:if="${chart.key() == 'trl'}" class="toolbar-btn" href="/misc/trl/recaps">Recaps</a>
-                    <a th:if="${chart.key() == 'trl' and tab == 'song'}" class="toolbar-btn desktop-only" href="/misc/trl/chart-entries">Chart entries</a>
-                    <button th:if="${chart.key() == 'trl' and tab == 'song'}" type="button" class="toolbar-btn desktop-only" data-co-action="auto-link">Auto-link exact matches</button>
-                    <button th:if="${chart.key() == 'trl' and tab == 'song'}" type="button" class="toolbar-btn desktop-only" data-co-action="normalize-linked">Normalize linked</button>
-                    <a th:if="${chart.key() == 'cuntdown'}" class="toolbar-btn" href="/misc/vatos-cuntdown/recaps">Recaps</a>
-                    <button th:if="${chart.key() == 'cuntdown' and tab == 'song'}" type="button" class="toolbar-btn desktop-only" data-co-action="auto-link">Auto-link exact matches</button>
-                    <button th:if="${chart.key() == 'cuntdown' and tab == 'song'}" type="button" class="toolbar-btn desktop-only" data-co-action="normalize-case">Normalize case</button>
-                    <button th:if="${chart.key() == 'cuntdown' and tab == 'song'}" type="button" class="toolbar-btn desktop-only" data-co-action="merge-mode">Merge entries</button>
-                    <button type="button" class="toolbar-btn" id="coLoadAll" hidden>Load all</button>
-                    <button th:if="${tab == 'song'}" type="button" class="toolbar-btn toolbar-btn-primary desktop-only" id="coPlaylist">Generate playlist</button>
                 </div>
             </div>
 
-            <!-- Chart menu: one bar like the detail pages' tab menu; Songs / Albums / Artists sit at its right end -->
-            <nav class="co-menubar" aria-label="Chart overview menu">
-                <a th:each="item : ${charts}"
-                   class="co-menu-tab" th:classappend="${'co-tone-' + item.key() + (item == chart ? ' active' : '')}"
-                   th:href="@{/charts/overview(chart=${item.key()},tab=${tab})}"
-                   th:attr="aria-current=${item == chart ? 'page' : null}">
-                    <span class="co-dot"></span><span th:text="${item.label()}">Weekly</span>
-                </a>
-                <span class="co-menu-divider" aria-hidden="true"></span>
-                <a class="co-menu-tab co-tone-seasonal" th:href="@{/charts/seasonal/overview(overviewTab=${tab})}"><span class="co-dot"></span>Seasonal / Yearly</a>
-                <div class="co-menu-side">
-                    <span class="co-menu-label">Show</span>
-                    <a class="co-menu-tab" th:href="@{/charts/overview(chart=${chart.key()},tab='song')}" th:classappend="${tab == 'song'} ? 'active' : ''">Songs</a>
-                    <a class="co-menu-tab" th:href="@{/charts/overview(chart=${chart.key()},tab='album')}" th:classappend="${tab == 'album'} ? 'active' : ''">Albums</a>
-                    <a class="co-menu-tab" th:href="@{/charts/overview(chart=${chart.key()},tab='artist')}" th:classappend="${tab == 'artist'} ? 'active' : ''">Artists</a>
+            <!-- Page menu: row 1 picks the chart, row 2 what to show and how, plus the chart's own pages -->
+            <nav class="page-nav" aria-label="Chart overview menu">
+                <div class="page-nav-row">
+                    <span class="page-nav-label">Chart</span>
+                    <a th:each="item : ${charts}"
+                       class="page-nav-tab" th:classappend="${'co-tone-' + item.key() + (item == chart ? ' active' : '')}"
+                       th:href="@{/charts/overview(chart=${item.key()},tab=${tab})}"
+                       th:attr="aria-current=${item == chart ? 'page' : null}">
+                        <span class="co-dot"></span><span th:text="${item.label()}">Weekly</span>
+                    </a>
+                    <span class="page-nav-divider" aria-hidden="true"></span>
+                    <a class="page-nav-tab page-nav-ext co-tone-seasonal" th:href="@{/charts/seasonal/overview(overviewTab=${tab})}"><span class="co-dot"></span>Seasonal / Yearly</a>
+                    <th:block th:if="${tab == 'artist'}">
+                        <span class="page-nav-spacer"></span>
+                        <label class="co-toggle page-nav-option">
+                            <input type="checkbox" id="coIncludeFeatured" th:checked="${includeFeatured}"> Count featured songs
+                        </label>
+                    </th:block>
+                </div>
+                <div class="page-nav-row">
+                    <span class="page-nav-label">Show</span>
+                    <a class="page-nav-tab" th:href="@{/charts/overview(chart=${chart.key()},tab='song')}" th:classappend="${tab == 'song'} ? 'active' : ''">Songs</a>
+                    <a class="page-nav-tab" th:href="@{/charts/overview(chart=${chart.key()},tab='album')}" th:classappend="${tab == 'album'} ? 'active' : ''">Albums</a>
+                    <a class="page-nav-tab" th:href="@{/charts/overview(chart=${chart.key()},tab='artist')}" th:classappend="${tab == 'artist'} ? 'active' : ''">Artists</a>
+                    <span class="page-nav-divider" aria-hidden="true"></span>
+                    <span class="page-nav-label">As</span>
+                    <div class="page-nav-group" role="group" aria-label="View" id="coViewToggle">
+                        <th:block th:if="${tab == 'artist'}">
+                            <button type="button" class="page-nav-tab" data-view="leaderboard" th:classappend="${view == 'leaderboard'} ? 'active' : ''">Leaderboard</button>
+                            <button type="button" class="page-nav-tab" data-view="table" th:classappend="${view == 'table'} ? 'active' : ''">Table</button>
+                        </th:block>
+                        <th:block th:unless="${tab == 'artist'}">
+                            <button type="button" class="page-nav-tab" data-view="cards" th:classappend="${view == 'cards'} ? 'active' : ''">Cards</button>
+                            <button type="button" class="page-nav-tab" data-view="table" th:classappend="${view == 'table'} ? 'active' : ''">Table</button>
+                        </th:block>
+                    </div>
+                    <span class="page-nav-spacer"></span>
+                    <span class="page-nav-label" th:text="${chart.label() + ' pages'}">Weekly pages</span>
+                    <a th:if="${chart.key() == 'weekly'}" class="page-nav-link" href="/charts/weekly">Weekly chart</a>
+                    <a class="page-nav-link" th:href="@{'/charts/' + ${chart.key()} + '/number-ones'}">Number ones</a>
+                    <a th:if="${chart.key() == 'hot100'}" class="page-nav-link" href="/misc/billboard-hot-100/recaps">Recaps</a>
+                    <a th:if="${chart.key() == 'trl'}" class="page-nav-link" href="/misc/trl/recaps">Recaps</a>
+                    <a th:if="${chart.key() == 'trl' and tab == 'song'}" class="page-nav-link desktop-only" href="/misc/trl/chart-entries">Chart entries</a>
+                    <a th:if="${chart.key() == 'cuntdown'}" class="page-nav-link" href="/misc/vatos-cuntdown/recaps">Recaps</a>
                 </div>
             </nav>
 
+            <!-- Search, filters and sort on one line; the song tab's tools and playlist at its right end -->
+            <div class="co-controls">
             <th:block th:replace="~{fragments/overview-filters :: panel}"></th:block>
             <div class="overview-artist-thresholds" th:if="${tab == 'artist' and chart.key() == 'weekly'}" hidden>
                 <label for="artistTopSongFilter">Top X Songs
@@ -95,6 +97,22 @@
             <div class="toolbar-sort-panel co-sort" id="coSort">
                 <div class="toolbar-sort-heading">Sort</div>
                 <div class="toolbar-sort-list" id="coSortPills"></div>
+            </div>
+            <th:block th:if="${tab == 'song'}">
+                <span class="co-spacer"></span>
+                <details class="co-tools desktop-only" th:if="${chart.key() != 'weekly'}">
+                    <summary class="toolbar-btn">Tools</summary>
+                    <div class="co-tools-menu">
+                        <span class="co-eyebrow">Data maintenance</span>
+                        <button th:if="${chart.key() == 'hot100'}" type="button" class="co-tools-item" data-co-action="import">Incremental refresh</button>
+                        <button th:if="${chart.key() == 'trl' or chart.key() == 'cuntdown'}" type="button" class="co-tools-item" data-co-action="auto-link">Auto-link exact matches</button>
+                        <button th:if="${chart.key() == 'trl'}" type="button" class="co-tools-item" data-co-action="normalize-linked">Normalize linked</button>
+                        <button th:if="${chart.key() == 'cuntdown'}" type="button" class="co-tools-item" data-co-action="normalize-case">Normalize case</button>
+                        <button th:if="${chart.key() == 'cuntdown'}" type="button" class="co-tools-item" data-co-action="merge-mode">Merge entries</button>
+                    </div>
+                </details>
+                <button type="button" class="toolbar-btn toolbar-btn-primary desktop-only" id="coPlaylist">Generate playlist</button>
+            </th:block>
             </div>
         </div>
 

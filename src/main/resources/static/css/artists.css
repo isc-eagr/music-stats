@@ -11,16 +11,12 @@
     text-transform: uppercase;
 }
 
-/* Include Main / Groups / Featured: a segmented control next to Cards/Table,
-   matching its look; each part toggles on its own and shows a lime check when on */
+/* Include Main / Groups / Featured: at the right end of the page menu's View row;
+   each part toggles on its own and shows a lime check when on */
 .scope-toggles {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 4px;
-    border-radius: 999px;
-    border: 1px solid #232327;
-    background: #141417;
 }
 
 .scope-toggles-label {
@@ -84,11 +80,6 @@
 }
 
 @media (max-width: 768px) {
-    .catalog-toolbar-heading .scope-toggles {
-        grid-column: 1 / -1;
-        justify-self: start;
-    }
-
     .scope-toggle {
         min-height: 30px;
         padding: 0 10px;

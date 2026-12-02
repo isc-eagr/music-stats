@@ -991,7 +991,8 @@ public class PcService {
             "SELECT song_id, song_name, owner_id, owner_name, featured_on, actual_days AS days_on_countdown, peak_position, debut_date, peak_date, " +
             "    (SELECT COUNT(DISTINCT ce2.chart_date) FROM vatos_cuntdown_entry ce2 " +
             "     WHERE ce2.song_id = stats.song_id AND ce2.position = stats.peak_position AND ce2.is_close_call = 0 " +
-            "    ) AS days_at_peak " +
+            "    ) AS days_at_peak, " +
+            "    " + ChartAggregationUtils.SONG_RELEASE_DATE_SQL + " AS release_date " +
             "FROM stats WHERE actual_days > 0 " +
             "ORDER BY peak_position ASC, days_at_peak DESC, song_name ASC";
         return jdbcTemplate.queryForList(sql, scope.params().toArray());

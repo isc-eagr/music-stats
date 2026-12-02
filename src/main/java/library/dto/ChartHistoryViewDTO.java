@@ -3,61 +3,62 @@ package library.dto;
 import java.util.List;
 
 /**
- * Chart History tab of the artist, album and song detail pages: one tile per chart (the switcher),
- * the "Where they peaked" spread, a card grid per run chart (Weekly, Hot 100, Cuntdown, TRL) and the
- * Seasonal + Yearly calendar. Built by DetailChartHistoryService from data the controllers already load.
+ * Chart History tab of the artist, album and song detail pages: the overview scoreboard (the switcher),
+ * a card grid per run chart (Weekly, Hot 100, Cuntdown, TRL) and the Seasonal + Yearly calendar.
+ * Built by DetailChartHistoryService from data the controllers already load.
  */
 public record ChartHistoryViewDTO(
-        List<Tile> tiles,
-        List<SpreadRow> spread,
-        List<SpreadRow> periodSpread,
+        Board board,
         List<HitSection> sections,
         Calendar calendar) {
 
-    /** Where they peaked has rows (run charts and/or the seasonal + yearly group). */
-    public boolean hasSpread() {
-        return !spread.isEmpty() || !periodSpread.isEmpty();
-    }
-
     public boolean isEmpty() {
-        return tiles.isEmpty();
+        return board.first() == null;
     }
 
-    /** Target of the first tile, the section shown when the tab opens. */
+    /** Target of the first scoreboard cell, the section shown when the tab opens. */
     public String firstTarget() {
-        return tiles.isEmpty() ? null : tiles.get(0).target();
+        BoardCell first = board.first();
+        return first == null ? null : first.target();
     }
 
     /**
-     * One chart tile. tone: weekly, bb, pc or trl (identity dot); target: the section it opens
-     * (weekly, bb, pc, trl or calendar; Seasonal and Yearly both open the calendar).
-     * bestCount / bestLabel: time spent at the best peak ("15" with "weeks at #1"); stats: the headline counts.
+     * Overview scoreboard: one column per chart with entries (Weekly, Seasonal, Yearly, Hot 100, Cuntdown, TRL),
+     * one row per kind (songs, albums), each cell opening that chart's section on that kind.
      */
-    public record Tile(String key, String name, String tone, int bestPeak, int bestCount, String bestLabel,
-                       List<TileStat> stats, String target) {
+    public record Board(List<BoardColumn> columns, List<BoardRow> rows) {
+        /** The first charted cell, active when the tab opens. */
+        public BoardCell first() {
+            return rows.stream().flatMap(row -> row.cells().stream()).filter(BoardCell::isCharted).findFirst().orElse(null);
+        }
+    }
+
+    /** tone: the chart's identity colour (weekly, seasonal, yearly, bb, pc or trl), as on the Charts pages. */
+    public record BoardColumn(String key, String name, String tone) {
+    }
+
+    /** view: songs or albums (the section switch a cell opens); label: Songs, Albums, This album, Its songs, This song. */
+    public record BoardRow(String view, String label, List<BoardCell> cells) {
+    }
+
+    /**
+     * One chart in one row. key: chart + "-" + view (kept in the URL); target: the section it opens (weekly, bb, pc,
+     * trl or calendar). bestCount / bestLabel: time spent at the best peak ("15" with "15 weeks at #1").
+     * emptyLabel: why an empty cell has nothing ("No album chart", "Not charted"); null when charted.
+     */
+    public record BoardCell(String key, String chart, String tone, String target, String view,
+                            int bestPeak, int bestCount, String bestLabel, List<BoardStat> stats, String emptyLabel) {
+        public boolean isCharted() {
+            return emptyLabel == null;
+        }
+
         public boolean isNumberOne() {
             return bestPeak == 1;
         }
-
-        /** Grid columns for the tile row: one per tile up to four, then rows of three. */
-        public static int columns(int tiles) {
-            return tiles <= 4 ? Math.max(tiles, 1) : 3;
-        }
     }
 
-    /** One headline count on a tile ("51" over "songs"). */
-    public record TileStat(String value, String label) {
-    }
-
-    /**
-     * One "Where they peaked" row: songs or albums counted by their best position, per band
-     * (#1, #2-#5, #6-#10, #11 and below). periodSpread rows use the best seasonal / yearly placement.
-     */
-    public record SpreadRow(String name, String tone, List<Segment> segments, int total) {
-    }
-
-    /** band: one, top5, top10 or rest. */
-    public record Segment(String band, int count) {
+    /** One count on a cell's line, value in bold between the words: ("", "12", "wks"), ("Winter", "2024", ""). */
+    public record BoardStat(String before, String value, String after) {
     }
 
     /**
@@ -76,14 +77,15 @@ public record ChartHistoryViewDTO(
     }
 
     /**
-     * One charted song or album. sub / subHref: secondary line (feat. on, by group, or the release date; none for songs on the album page);
+     * One charted song or album. sub / subHref: secondary line under the name (feat. on X, by group; null otherwise);
+     * releaseLabel: release date, shown with the debut and peak dates (null when unknown);
      * coverUrl / fallbackUrl: thumbnail and its fallback (null when there is none); runUrl: JSON run endpoint.
      */
     public record HitCard(String kind, Integer id, String name, String href, String sub, String subHref,
                           String coverUrl, String fallbackUrl, String initials,
-                          int peak, int total, Integer atPeak,
+                          int peak, int total, Integer atPeak, String releaseLabel,
                           String debutLabel, String debutHref, String peakLabel, String peakHref,
-                          String runUrl, Boolean inItunes, List<String> breakdown) {
+                          String runUrl, List<String> breakdown) {
         public boolean isNumberOne() {
             return peak == 1;
         }

@@ -400,16 +400,21 @@
             <div class="catalog-toolbar-header">
                 <div class="catalog-toolbar-heading">
                     <h1 class="catalog-toolbar-title" th:text="${periodTypeDisplay}">Years</h1>
-                    <div class="view-toggle" id="viewToggle" role="tablist" aria-label="Timeframe views">
-                        <button type="button" class="view-btn active" id="viewBtn-card" onclick="switchTimeframeView('card')">Cards</button>
-                        <button type="button" class="view-btn" id="viewBtn-table" onclick="switchTimeframeView('table')">Table</button>
-                    </div>
                 </div>
                 <div class="catalog-toolbar-actions">
                     <button id="loadAllResultsButton" type="button" class="toolbar-btn" hidden onclick="window.loadAllInfiniteResults && window.loadAllInfiniteResults()">Load all</button>
                 </div>
             </div>
 
+            <nav class="page-nav" aria-label="Timeframe list menu">
+                <div class="page-nav-row">
+                    <span class="page-nav-label">View</span>
+                    <div class="page-nav-group" id="viewToggle" role="tablist" aria-label="Timeframe views">
+                        <button type="button" class="page-nav-tab active" id="viewBtn-card" onclick="switchTimeframeView('card')">Cards</button>
+                        <button type="button" class="page-nav-tab" id="viewBtn-table" onclick="switchTimeframeView('table')">Table</button>
+                    </div>
+                </div>
+            </nav>
             <div class="controls catalog-toolbar-controls">
                 <div class="catalog-toolbar-search-row">
                     <div class="search-bar">

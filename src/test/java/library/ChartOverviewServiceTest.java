@@ -76,6 +76,22 @@ class ChartOverviewServiceTest {
     }
 
     @Test
+    void pageRowsCarryTheirReleaseDateLookedUpOnlyForThatPage() {
+        when(chartService.getChartOverviewSongRows("weekly")).thenReturn(List.of(
+                weekly(1, "Bravo", "gender-male", 10, 1, "2020-01-05"),
+                weekly(2, "Alpha", "gender-female", 10, 3, "2021-02-07"),
+                weekly(3, "Charlie", "gender-male", 4, 12, "2019-03-03")));
+        when(chartService.getSongReleaseDates(List.of(2, 1))).thenReturn(Map.of(2, "2020-12-11"));
+
+        ChartOverviewService.Page page = service.page(Chart.WEEKLY, "song", List.of(new SortSpec("title", true)), false,
+                null, null, new LinkedMultiValueMap<>(), 0, 2);
+
+        // Alpha has a date; Bravo has none (song and album without one); Charlie is on the next page, not looked up
+        assertThat(page.rows()).extracting(row -> ((SongRow) row).title() + ":" + ((SongRow) row).releaseDate())
+                .containsExactly("Alpha:2020-12-11", "Bravo:null");
+    }
+
+    @Test
     void weeklyFiltersBeforePagingAndPagesTheFilteredRows() {
         ChartSongOverviewRowDTO first = weekly(1, "First", "gender-male", 8, 1, "2025-01-05");
         ChartSongOverviewRowDTO second = weekly(2, "Second", "gender-male", 7, 1, "2025-01-12");

@@ -37,6 +37,14 @@
                 background: linear-gradient(135deg, rgba(67, 56, 202, 0.92), rgba(49, 46, 129, 0.94));
                 color: #f2f0ff;
             }
+            .automation-banner-stale-chart {
+                background: linear-gradient(135deg, rgba(134, 25, 143, 0.92), rgba(88, 28, 135, 0.94));
+                color: #fdf4ff;
+            }
+            .automation-banner-review-chart {
+                background: linear-gradient(135deg, rgba(15, 118, 110, 0.92), rgba(19, 78, 74, 0.94));
+                color: #f0fdfa;
+            }
             .automation-banner-warning {
                 background: linear-gradient(135deg, rgba(146, 64, 14, 0.94), rgba(120, 53, 15, 0.96));
                 color: #fff5e8;
@@ -182,7 +190,7 @@
                     }
                     return container;
                 }
-                window.showToast = function(message, type, duration) {
+                window.showToast = function(message, type, duration, title) {
                     type = type || 'info';
                     duration = duration !== undefined ? duration : 5000;
                     const container = ensureContainer();
@@ -191,7 +199,7 @@
                     const toast = document.createElement('div');
                     toast.className = 'toast toast-' + type;
                     toast.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span>' +
-                        '<div class="toast-content"><div class="toast-title">' + (titles[type] || titles.info) + '</div>' +
+                        '<div class="toast-content"><div class="toast-title">' + (title || titles[type] || titles.info) + '</div>' +
                         '<div class="toast-message">' + message + '</div></div>' +
                         '<button class="toast-close" onclick="this.parentElement.remove()">×</button>';
                     container.appendChild(toast);
@@ -414,6 +422,26 @@
                     <span class="automation-banner-title"><span th:text="${weeklyChartBanner.count}">0</span> Missing Weekly <span th:text="${weeklyChartBanner.count == 1 ? 'Chart' : 'Charts'}">Charts</span></span>
                 </div>
                 <span class="automation-banner-cta">Generate</span>
+            </a>
+            <a class="automation-banner automation-banner-compact automation-banner-stale-chart"
+               data-banner-kind="stale-weekly-chart"
+               th:if="${staleChartBanner != null}"
+               th:href="${staleChartBanner.href}"
+               title="A song merge changed these weeks. Regenerate each chart (or Regenerate All) to clear this.">
+                <div class="automation-banner-copy">
+                    <span class="automation-banner-title"><span th:text="${staleChartBanner.count}">0</span> Weekly <span th:text="${staleChartBanner.count == 1 ? 'Chart Needs' : 'Charts Need'}">Charts Need</span> Regenerating</span>
+                </div>
+                <span class="automation-banner-cta">Regenerate</span>
+            </a>
+            <a class="automation-banner automation-banner-compact automation-banner-review-chart"
+               data-banner-kind="review-period-chart"
+               th:if="${periodChartBanner != null}"
+               th:href="${periodChartBanner.href}"
+               title="A song merge moved plays these seasonal / yearly charts are ranked by. Save or finalize each chart after checking it to clear this.">
+                <div class="automation-banner-copy">
+                    <span class="automation-banner-title"><span th:text="${periodChartBanner.count}">0</span> Seasonal / Yearly <span th:text="${periodChartBanner.count == 1 ? 'Chart Needs' : 'Charts Need'}">Charts Need</span> Review</span>
+                </div>
+                <span class="automation-banner-cta">Review</span>
             </a>
               <div class="automation-banner automation-banner-compact automation-banner-imported"
                   data-banner-kind="imported"

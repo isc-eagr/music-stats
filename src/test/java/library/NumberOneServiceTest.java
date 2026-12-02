@@ -94,6 +94,6 @@ class NumberOneServiceTest {
 
     private static SongRow songRow(String runKey, Integer songId, String title, String artist, String gender, String cover) {
         return new SongRow(runKey, songId, null, 1, title, artist, null, gender, songId != null, cover, null,
-                1, null, 1, 1, 1, null, null, null, null, null, null, new int[]{1, 0, 0}, false, 0, null);
+                1, null, 1, 1, 1, null, null, null, null, null, null, new int[]{1, 0, 0}, false, 0, null, null);
     }
 }

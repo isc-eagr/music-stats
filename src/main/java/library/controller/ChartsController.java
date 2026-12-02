@@ -4,16 +4,12 @@ import library.dto.AlbumChartRunDTO;
 import library.dto.ChartBreakdownDTO;
 import library.dto.ChartEntryDTO;
 import library.dto.ChartGenerationProgressDTO;
-import library.dto.ChartAlbumOverviewRowDTO;
-import library.dto.ChartArtistOverviewRowDTO;
 import library.dto.ChartRunDTO;
-import library.dto.ChartSongOverviewRowDTO;
 import library.entity.Chart;
 import library.service.AppConfigService;
 import library.service.BillboardHot100Service;
 import library.service.ChartOverviewService;
 import library.service.ChartService;
-import library.service.OverviewFilterService;
 import library.service.PcService;
 import library.service.PeriodChartService;
 import library.service.SeasonalWallService;
@@ -23,7 +19,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.util.MultiValueMap;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,18 +26,14 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Controller for the Charts feature - weekly top songs/albums rankings.
@@ -52,36 +43,29 @@ import java.util.regex.Pattern;
 public class ChartsController {
     private static final int WEEKLY_CHART_SIZE = 20;
     private static final int WEEKLY_PREVIEW_CONTENDER_COUNT = 30;
-    private static final Pattern OVERVIEW_RANGE_PATTERN = Pattern.compile("^(-?\\d+(?:\\.\\d+)?)\\s*-\\s*(-?\\d+(?:\\.\\d+)?)$");
-    private static final Pattern OVERVIEW_COMPARE_PATTERN = Pattern.compile("^(<=|>=|=|<|>)?\\s*(-?\\d+(?:\\.\\d+)?)$");
 
-    private record OverviewSortSpec(String sort, String dir) {}
-    
     private final ChartService chartService;
     private final AppConfigService appConfigService;
     private final BillboardHot100Service billboardHot100Service;
     private final PcService pcService;
     private final TrlService trlService;
-    private final OverviewFilterService overviewFilterService;
     private final SeasonalWallService seasonalWallService;
     private final PeriodChartService periodChartService;
-    
+
     public ChartsController(ChartService chartService, AppConfigService appConfigService, BillboardHot100Service billboardHot100Service,
                              PcService pcService, TrlService trlService) {
-        this(chartService, appConfigService, billboardHot100Service, pcService, trlService,
-                new OverviewFilterService(), null, null);
+        this(chartService, appConfigService, billboardHot100Service, pcService, trlService, null, null);
     }
 
     @Autowired
     public ChartsController(ChartService chartService, AppConfigService appConfigService, BillboardHot100Service billboardHot100Service,
-                             PcService pcService, TrlService trlService, OverviewFilterService overviewFilterService,
+                             PcService pcService, TrlService trlService,
                              SeasonalWallService seasonalWallService, PeriodChartService periodChartService) {
         this.chartService = chartService;
         this.appConfigService = appConfigService;
         this.billboardHot100Service = billboardHot100Service;
         this.pcService = pcService;
         this.trlService = trlService;
-        this.overviewFilterService = overviewFilterService;
         this.seasonalWallService = seasonalWallService;
         this.periodChartService = periodChartService;
 }
@@ -1039,135 +1023,32 @@ public class ChartsController {
         }
     }
 
-    @GetMapping("/{periodType}/overview/song-export")
-    @ResponseBody
-    public ResponseEntity<List<ChartSongOverviewRowDTO>> songOverviewExport(
-            @PathVariable String periodType,
-            @RequestParam(required = false) String sort,
-            @RequestParam(required = false) String dir,
-            @RequestParam(required = false) String sort2,
-            @RequestParam(required = false) String dir2,
-            @RequestParam(required = false) String sort3,
-            @RequestParam(required = false) String dir3,
-            @RequestParam MultiValueMap<String, String> filterParams) {
-        if (!List.of("seasonal", "yearly").contains(periodType)) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        List<ChartSongOverviewRowDTO> rows = overviewFilterService.filter(periodType, "song", chartSongOverviewRows(periodType), filterParams);
-
-        List<OverviewSortSpec> sortSpecs = normalizeWeeklyOverviewSortSpecs("song", sort, dir, sort2, dir2, sort3, dir3);
-        List<ChartSongOverviewRowDTO> sortedRows = new ArrayList<>(rows);
-        sortedRows.sort(buildSongOverviewComparator(sortSpecs));
-        return ResponseEntity.ok(sortedRows);
-    }
-
+    /**
+     * Seasonal / Yearly overview: the Season wall (songs, albums) or the artist board. The old table view
+     * (view=table) was retired; its bookmarks land on the wall.
+     */
     @GetMapping("/seasonal/overview")
-    public String seasonalOverview(
-            @RequestParam(defaultValue = "song") String overviewTab,
-            @RequestParam(defaultValue = "wall") String view,
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) String sort,
-            @RequestParam(required = false) String dir,
-            @RequestParam(required = false) String sort2,
-            @RequestParam(required = false) String dir2,
-            @RequestParam(required = false) String sort3,
-            @RequestParam(required = false) String dir3,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(required = false) Integer topSong,
-            @RequestParam(required = false) Integer topAlbum,
-            @RequestParam MultiValueMap<String, String> filterParams,
-            Model model) {
-        String normalizedOverviewTab = normalizeOverviewTab(overviewTab);
-        if (!"table".equals(view)) {
-            return renderSeasonalWall("seasonal", normalizedOverviewTab, includeFeatured, model);
-        }
-        return renderSeasonalOverview("seasonal", normalizedOverviewTab, q, sort, dir, sort2, dir2, sort3, dir3, includeFeatured, topSong, topAlbum, filterParams, model);
+    public String seasonalOverview(@RequestParam(defaultValue = "song") String overviewTab,
+                                   @RequestParam(required = false) String view,
+                                   @RequestParam(defaultValue = "false") boolean includeFeatured,
+                                   Model model) {
+        return seasonOverview("seasonal", overviewTab, view, includeFeatured, model);
     }
 
     @GetMapping("/yearly/overview")
-    public String yearlyOverview(
-            @RequestParam(defaultValue = "song") String overviewTab,
-            @RequestParam(defaultValue = "wall") String view,
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) String sort,
-            @RequestParam(required = false) String dir,
-            @RequestParam(required = false) String sort2,
-            @RequestParam(required = false) String dir2,
-            @RequestParam(required = false) String sort3,
-            @RequestParam(required = false) String dir3,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(required = false) Integer topSong,
-            @RequestParam(required = false) Integer topAlbum,
-            @RequestParam MultiValueMap<String, String> filterParams,
-            Model model) {
-        if (!"table".equals(view)) {
-            return renderSeasonalWall("yearly", normalizeOverviewTab(overviewTab), includeFeatured, model);
-        }
-        return renderSeasonalOverview("yearly", normalizeOverviewTab(overviewTab), q, sort, dir, sort2, dir2, sort3, dir3, includeFeatured, topSong, topAlbum, filterParams, model);
+    public String yearlyOverview(@RequestParam(defaultValue = "song") String overviewTab,
+                                 @RequestParam(required = false) String view,
+                                 @RequestParam(defaultValue = "false") boolean includeFeatured,
+                                 Model model) {
+        return seasonOverview("yearly", overviewTab, view, includeFeatured, model);
     }
 
-    @GetMapping("/{periodType:seasonal|yearly}/overview/data")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> seasonalOverviewData(
-            @PathVariable String periodType,
-            @RequestParam(defaultValue = "song") String overviewTab,
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) String sort,
-            @RequestParam(required = false) String dir,
-            @RequestParam(required = false) String sort2,
-            @RequestParam(required = false) String dir2,
-            @RequestParam(required = false) String sort3,
-            @RequestParam(required = false) String dir3,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(name = "filter", required = false) List<String> columnFilters,
-            @RequestParam(required = false) Integer topSong,
-            @RequestParam(required = false) Integer topAlbum,
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(required = false) Integer size,
-            @RequestParam MultiValueMap<String, String> filterParams) {
-        page = Math.max(0, page);
+    private String seasonOverview(String periodType, String overviewTab, String view, boolean includeFeatured, Model model) {
         String normalizedOverviewTab = normalizeOverviewTab(overviewTab);
-
-        List<OverviewSortSpec> sortSpecs = normalizeWeeklyOverviewSortSpecs(normalizedOverviewTab, sort, dir, sort2, dir2, sort3, dir3);
-        String normalizedQuery = normalizeOverviewQuery(q);
-        List<String> normalizedFilters = normalizeOverviewColumnFilters(columnFilters);
-        int safeSize = appConfigService.normalizePageSize(size, appConfigService.getSeasonalOverviewPageSize(), 1, 250);
-
-        Map<String, Object> result = new HashMap<>();
-
-        switch (normalizedOverviewTab) {
-            case "album" -> {
-                List<ChartAlbumOverviewRowDTO> seasonalAlbumRows = overviewFilterService.filter(periodType, "album", chartAlbumOverviewRows(periodType), filterParams);
-                List<ChartAlbumOverviewRowDTO> filteredRows = filterAlbumOverviewRowsForPeriod(seasonalAlbumRows, null, normalizedFilters, periodType);
-                filteredRows.sort(buildAlbumOverviewComparator(sortSpecs));
-                int totalCount = filteredRows.size();
-                result.put("entries", paginateRows(filteredRows, page, safeSize));
-                result.put("totalCount", totalCount);
-                result.put("hasMore", (long) (page + 1) * safeSize < totalCount);
-            }
-            case "artist" -> {
-                List<ChartArtistOverviewRowDTO> seasonalArtistRows = overviewFilterService.filter(periodType, "artist", chartArtistOverviewRows(periodType, includeFeatured), filterParams);
-                List<ChartArtistOverviewRowDTO> filteredRows = filterWeeklyArtistOverviewRows(seasonalArtistRows, null, normalizedFilters, topSong, topAlbum);
-                filteredRows.sort(buildArtistOverviewComparator(sortSpecs, topSong, topAlbum));
-                int totalCount = filteredRows.size();
-                result.put("entries", paginateRows(filteredRows, page, safeSize));
-                result.put("totalCount", totalCount);
-                result.put("hasMore", (long) (page + 1) * safeSize < totalCount);
-            }
-            default -> {
-                List<ChartSongOverviewRowDTO> seasonalSongRows = overviewFilterService.filter(periodType, "song", chartSongOverviewRows(periodType), filterParams);
-                List<ChartSongOverviewRowDTO> filteredRows = filterSongOverviewRowsForPeriod(seasonalSongRows, null, normalizedFilters, periodType);
-                filteredRows.sort(buildSongOverviewComparator(sortSpecs));
-                int totalCount = filteredRows.size();
-                result.put("entries", paginateRows(filteredRows, page, safeSize));
-                result.put("totalCount", totalCount);
-                result.put("hasMore", (long) (page + 1) * safeSize < totalCount);
-            }
+        if ("table".equals(view)) {
+            return "redirect:/charts/" + periodType + "/overview?overviewTab=" + normalizedOverviewTab;
         }
-
-        result.put("nextPage", page + 1);
-        return ResponseEntity.ok(result);
+        return renderSeasonalWall(periodType, normalizedOverviewTab, includeFeatured, model);
     }
 
 
@@ -1188,439 +1069,27 @@ public class ChartsController {
         return "charts/seasonal-wall";
     }
 
-    private String renderSeasonalOverview(String periodType,
-                                          String overviewTab,
-                                          String q,
-                                          String sort,
-                                          String dir,
-                                          String sort2,
-                                          String dir2,
-                                          String sort3,
-                                          String dir3,
-                                          boolean includeFeatured,
-                                          Integer topSong,
-                                          Integer topAlbum,
-                                          MultiValueMap<String, String> filterParams,
-                                          Model model) {
-        List<OverviewSortSpec> sortSpecs = normalizeWeeklyOverviewSortSpecs(overviewTab, sort, dir, sort2, dir2, sort3, dir3);
-        String normalizedSort = sortSpecs.get(0).sort();
-        String normalizedDir = sortSpecs.get(0).dir();
-        String normalizedQuery = normalizeOverviewQuery(q);
-        int pageSize = appConfigService.getSeasonalOverviewPageSize();
 
-        List<ChartSongOverviewRowDTO> pagedSongRows = List.of();
-        List<ChartAlbumOverviewRowDTO> pagedAlbumRows = List.of();
-        List<ChartArtistOverviewRowDTO> pagedArtistRows = List.of();
-        int activeTotalCount;
 
-        switch (overviewTab) {
-            case "album" -> {
-                List<ChartAlbumOverviewRowDTO> seasonalAlbumRows = chartAlbumOverviewRows(periodType);
-                seasonalAlbumRows = overviewFilterService.filter(periodType, "album", seasonalAlbumRows, filterParams);
-                activeTotalCount = seasonalAlbumRows.size();
-                List<ChartAlbumOverviewRowDTO> sortedRows = new ArrayList<>(seasonalAlbumRows);
-                sortedRows.sort(buildAlbumOverviewComparator(sortSpecs));
-                pagedAlbumRows = paginateRows(sortedRows, 0, pageSize);
-            }
-            case "artist" -> {
-                List<ChartArtistOverviewRowDTO> seasonalArtistRows = chartArtistOverviewRows(periodType, includeFeatured);
-                seasonalArtistRows = overviewFilterService.filter(periodType, "artist", seasonalArtistRows, filterParams);
-                activeTotalCount = seasonalArtistRows.size();
-                List<ChartArtistOverviewRowDTO> sortedRows = new ArrayList<>(seasonalArtistRows);
-                sortedRows.sort(buildArtistOverviewComparator(sortSpecs, topSong, topAlbum));
-                pagedArtistRows = paginateRows(sortedRows, 0, pageSize);
-            }
-            default -> {
-                List<ChartSongOverviewRowDTO> seasonalSongRows = chartSongOverviewRows(periodType);
-                seasonalSongRows = overviewFilterService.filter(periodType, "song", seasonalSongRows, filterParams);
-                activeTotalCount = seasonalSongRows.size();
-                List<ChartSongOverviewRowDTO> sortedRows = new ArrayList<>(seasonalSongRows);
-                sortedRows.sort(buildSongOverviewComparator(sortSpecs));
-                pagedSongRows = paginateRows(sortedRows, 0, pageSize);
-            }
-        }
 
-        model.addAttribute("currentSection", "yearly".equals(periodType) ? "yearly-overview-charts" : "seasonal-overview-charts");
-        model.addAttribute("periodType", periodType);
-        model.addAttribute("unitLabel", resolveOverviewUnitLabel(periodType));
-        model.addAttribute("overviewTab", overviewTab);
-        model.addAttribute("songRows", pagedSongRows);
-        model.addAttribute("albumRows", pagedAlbumRows);
-        model.addAttribute("artistRows", pagedArtistRows);
-        model.addAttribute("pageTitle", "yearly".equals(periodType) ? "Yearly Chart Overview" : "Seasonal Chart Overview");
-        model.addAttribute("overviewDataPath", "/charts/" + periodType + "/overview/data");
-        model.addAttribute("pageSize", pageSize);
-        model.addAttribute("activeTotalCount", activeTotalCount);
-        model.addAttribute("selectedSort", normalizedSort);
-        model.addAttribute("selectedDir", normalizedDir);
-        model.addAttribute("searchQuery", normalizedQuery);
-        model.addAttribute("selectedIncludeFeatured", includeFeatured);
-        model.addAttribute("overviewFilterFields", overviewFilterService.fieldsFor(periodType, overviewTab));
-        model.addAttribute("pageSizeConfig", appConfigService.getPageSizeConfig());
-        return "charts/overview";
-    }
 
-    private String normalizeOverviewQuery(String query) {
-        if (query == null) {
-            return "";
-        }
-        return query.trim();
-    }
 
-    private String resolveOverviewUnitLabel(String periodType) {
-        return switch (periodType) {
-            case "seasonal" -> "Seasons";
-            case "yearly" -> "Years";
-            default -> "Weeks";
-        };
-    }
 
-    private List<String> normalizeOverviewColumnFilters(List<String> filters) {
-        if (filters == null || filters.isEmpty()) {
-            return List.of();
-        }
-        return filters.stream()
-                .map(filter -> filter == null ? "" : filter.trim())
-                .toList();
-    }
 
-    private String normalizeWeeklyOverviewSort(String overviewTab, String sort) {
-        List<String> allowedSorts = switch (overviewTab) {
-            case "album" -> List.of("artist", "album", "weeks", "peak", "atPeak", "debutPeriod", "debutPosition", "peakPeriod", "lastPeriod");
-            case "artist" -> List.of("artist", "songs", "weeks", "peak", "numberOnes", "atNumberOne", "albums", "albumWeeks", "albumPeak", "albumNumberOnes", "albumAtNumberOne");
-            default -> List.of("artist", "song", "weeks", "peak", "atPeak", "debutPeriod", "debutPosition", "lastPeriod", "peakPeriod");
-        };
 
-        if (sort == null || !allowedSorts.contains(sort)) {
-            return "artist".equals(overviewTab) ? "songs" : "debutPeriod";
-        }
-        return sort;
-    }
 
-    private String normalizeWeeklyOverviewDir(String dir) {
-        return "asc".equalsIgnoreCase(dir) ? "asc" : "desc";
-    }
 
-    private List<OverviewSortSpec> normalizeWeeklyOverviewSortSpecs(String overviewTab, String sort, String dir, String sort2, String dir2, String sort3, String dir3) {
-        List<OverviewSortSpec> sortSpecs = new ArrayList<>();
-        sortSpecs.add(new OverviewSortSpec(normalizeWeeklyOverviewSort(overviewTab, sort), normalizeWeeklyOverviewDir(dir)));
-        addWeeklyOverviewSortSpec(sortSpecs, overviewTab, sort2, dir2);
-        addWeeklyOverviewSortSpec(sortSpecs, overviewTab, sort3, dir3);
-        return sortSpecs;
-    }
 
-    private void addWeeklyOverviewSortSpec(List<OverviewSortSpec> sortSpecs, String overviewTab, String sort, String dir) {
-        if (sort == null || sort.isBlank()) {
-            return;
-        }
-        String normalizedSort = normalizeWeeklyOverviewSort(overviewTab, sort);
-        boolean exists = sortSpecs.stream().anyMatch(spec -> spec.sort().equals(normalizedSort));
-        if (!exists) {
-            sortSpecs.add(new OverviewSortSpec(normalizedSort, normalizeWeeklyOverviewDir(dir)));
-        }
-    }
 
-    private List<ChartSongOverviewRowDTO> filterSongOverviewRows(List<ChartSongOverviewRowDTO> rows, String query) {
-        List<ChartSongOverviewRowDTO> filteredRows = new ArrayList<>(rows);
-        if (query == null || query.isBlank()) {
-            return filteredRows;
-        }
 
-        String normalizedQuery = query.toLowerCase(Locale.ROOT);
-        filteredRows.removeIf(row -> !containsOverviewValue(row.getArtistName(), normalizedQuery)
-                && !containsOverviewValue(row.getSongTitle(), normalizedQuery)
-                && !containsOverviewValue(row.getAlbumName(), normalizedQuery));
-        return filteredRows;
-    }
 
-    private List<ChartAlbumOverviewRowDTO> filterAlbumOverviewRows(List<ChartAlbumOverviewRowDTO> rows, String query) {
-        List<ChartAlbumOverviewRowDTO> filteredRows = new ArrayList<>(rows);
-        if (query == null || query.isBlank()) {
-            return filteredRows;
-        }
 
-        String normalizedQuery = query.toLowerCase(Locale.ROOT);
-        filteredRows.removeIf(row -> !containsOverviewValue(row.getArtistName(), normalizedQuery)
-                && !containsOverviewValue(row.getAlbumName(), normalizedQuery));
-        return filteredRows;
-    }
 
-    private List<ChartArtistOverviewRowDTO> filterArtistOverviewRows(List<ChartArtistOverviewRowDTO> rows, String query) {
-        List<ChartArtistOverviewRowDTO> filteredRows = new ArrayList<>(rows);
-        if (query == null || query.isBlank()) {
-            return filteredRows;
-        }
 
-        String normalizedQuery = query.toLowerCase(Locale.ROOT);
-        filteredRows.removeIf(row -> !containsOverviewValue(row.getArtistName(), normalizedQuery));
-        return filteredRows;
-    }
 
-    private boolean containsOverviewValue(String value, String normalizedQuery) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(normalizedQuery);
-    }
 
-    private List<ChartSongOverviewRowDTO> filterSongOverviewRowsForPeriod(List<ChartSongOverviewRowDTO> rows, String query, List<String> columnFilters, String periodType) {
-        List<ChartSongOverviewRowDTO> filteredRows = filterSongOverviewRows(rows, query);
-        if (columnFilters == null || columnFilters.stream().allMatch(String::isBlank)) {
-            return filteredRows;
-        }
 
-        filteredRows.removeIf(row -> !matchesSongOverviewFilters(row, columnFilters, periodType));
-        return filteredRows;
-    }
 
-    private List<ChartAlbumOverviewRowDTO> filterAlbumOverviewRowsForPeriod(List<ChartAlbumOverviewRowDTO> rows, String query, List<String> columnFilters, String periodType) {
-        List<ChartAlbumOverviewRowDTO> filteredRows = filterAlbumOverviewRows(rows, query);
-        if (columnFilters == null || columnFilters.stream().allMatch(String::isBlank)) {
-            return filteredRows;
-        }
-
-        filteredRows.removeIf(row -> !matchesAlbumOverviewFilters(row, columnFilters, periodType));
-        return filteredRows;
-    }
-
-    private List<ChartArtistOverviewRowDTO> filterWeeklyArtistOverviewRows(List<ChartArtistOverviewRowDTO> rows, String query, List<String> columnFilters, Integer topSongThreshold, Integer topAlbumThreshold) {
-        List<ChartArtistOverviewRowDTO> filteredRows = filterArtistOverviewRows(rows, query);
-        if (columnFilters == null || columnFilters.stream().allMatch(String::isBlank)) {
-            return filteredRows;
-        }
-
-        filteredRows.removeIf(row -> !matchesWeeklyArtistOverviewFilters(row, columnFilters, topSongThreshold, topAlbumThreshold));
-        return filteredRows;
-    }
-
-    private boolean matchesSongOverviewFilters(ChartSongOverviewRowDTO row, List<String> filters, String periodType) {
-        int artistIndex = 2;
-        if ("weekly".equals(periodType)) {
-            artistIndex++;
-        }
-        int songIndex = artistIndex + 1;
-        int spanIndex = songIndex + 1;
-        int peakIndex = spanIndex + 1;
-        int atPeakIndex = peakIndex + 1;
-        int debutDateIndex = atPeakIndex + 1;
-        int debutPositionIndex = debutDateIndex + 1;
-
-        boolean matches = matchesTextOverviewFilter(getOverviewFilterValue(filters, artistIndex), row.getArtistName(), row.getArtistName())
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, songIndex), row.getSongTitle(), row.getSongTitle())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, spanIndex), row.getTotalChartSpan())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, peakIndex), row.getPeakPosition())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, atPeakIndex), row.getSpanAtPeak())
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, debutDateIndex), row.getFirstAppearanceLabel(), row.getFirstAppearanceSortValue())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, debutPositionIndex), row.getDebutPosition());
-
-        if (!"weekly".equals(periodType)) {
-            return matches;
-        }
-
-        return matches
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, debutPositionIndex + 1), row.getPeakAppearanceLabel(), row.getPeakAppearanceSortValue())
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, debutPositionIndex + 2), row.getLastAppearanceLabel(), row.getLastAppearanceSortValue());
-    }
-
-    private boolean matchesAlbumOverviewFilters(ChartAlbumOverviewRowDTO row, List<String> filters, String periodType) {
-        boolean matches = matchesTextOverviewFilter(getOverviewFilterValue(filters, 2), row.getArtistName(), row.getArtistName())
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, 3), row.getAlbumName(), row.getAlbumName())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 4), row.getTotalChartSpan())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 5), row.getHighestPeak())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 6), row.getSpanAtPeak())
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, 7), row.getFirstDebutDate(), row.getFirstDebutSortValue())
-            && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 8), row.getDebutPosition());
-
-        if (!"weekly".equals(periodType)) {
-            return matches;
-        }
-
-        return matches
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, 9), row.getPeakAppearanceDate(), row.getPeakAppearanceSortValue())
-            && matchesTextOverviewFilter(getOverviewFilterValue(filters, 10), row.getLastAppearanceDate(), row.getLastAppearanceSortValue());
-    }
-
-    private List<ChartSongOverviewRowDTO> chartSongOverviewRows(String periodType) {
-        return chartService.getChartOverviewSongRows(periodType);
-    }
-
-    private List<ChartAlbumOverviewRowDTO> chartAlbumOverviewRows(String periodType) {
-        return chartService.getChartOverviewAlbumRows(periodType);
-    }
-
-    private List<ChartArtistOverviewRowDTO> chartArtistOverviewRows(String periodType, boolean includeFeatured) {
-        return chartService.getChartOverviewArtistRows(periodType,
-                chartSongOverviewRows(periodType), chartAlbumOverviewRows(periodType), includeFeatured);
-    }
-
-    private boolean matchesWeeklyArtistOverviewFilters(ChartArtistOverviewRowDTO row, List<String> filters, Integer topSongThreshold, Integer topAlbumThreshold) {
-        return matchesTextOverviewFilter(getOverviewFilterValue(filters, 2), row.getArtistName(), row.getArtistName())
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 3), resolveArtistThresholdValue(row.getTopSongCounts(), topSongThreshold, row.getChartedSongsCount()))
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 4), resolveArtistThresholdValue(row.getTopSongWeeks(), topSongThreshold, row.getTotalChartSpan()))
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 5), row.getNumberOneSongsCount())
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 6), row.getTotalSpanAtNumberOne())
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 7), resolveArtistThresholdValue(row.getTopAlbumCounts(), topAlbumThreshold, row.getChartedAlbumsCount()))
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 8), resolveArtistThresholdValue(row.getTopAlbumWeeks(), topAlbumThreshold, row.getAlbumTotalChartSpan()))
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 9), row.getNumberOneAlbumsCount())
-                && matchesNumericOverviewFilter(getOverviewFilterValue(filters, 10), row.getAlbumTotalSpanAtNumberOne());
-    }
-
-    private String getOverviewFilterValue(List<String> filters, int index) {
-        if (filters == null || index < 0 || index >= filters.size()) {
-            return "";
-        }
-        return filters.get(index);
-    }
-
-    private int resolveArtistThresholdValue(int[] values, Integer threshold, int fallbackValue) {
-        if (values == null || threshold == null || threshold < 1 || threshold >= values.length) {
-            return fallbackValue;
-        }
-        return values[threshold];
-    }
-
-    private boolean matchesTextOverviewFilter(String query, String displayValue, String rawValue) {
-        if (query == null || query.isBlank()) {
-            return true;
-        }
-        String normalizedQuery = query.toLowerCase(Locale.ROOT);
-        return (displayValue != null && displayValue.toLowerCase(Locale.ROOT).contains(normalizedQuery))
-                || (rawValue != null && rawValue.toLowerCase(Locale.ROOT).contains(normalizedQuery));
-    }
-
-    private boolean matchesNumericOverviewFilter(String query, Number value) {
-        if (query == null || query.isBlank()) {
-            return true;
-        }
-        if (value == null) {
-            return false;
-        }
-
-        String normalizedQuery = query.trim()
-                .replace("\u2264", "<=")
-                .replace("\u2265", ">=")
-                .replace('\u2013', '-')
-                .replace('\u2014', '-');
-        Matcher rangeMatcher = OVERVIEW_RANGE_PATTERN.matcher(normalizedQuery);
-        if (rangeMatcher.matches()) {
-            double min = Double.parseDouble(rangeMatcher.group(1));
-            double max = Double.parseDouble(rangeMatcher.group(2));
-            double numericValue = value.doubleValue();
-            return numericValue >= min && numericValue <= max;
-        }
-
-        Matcher compareMatcher = OVERVIEW_COMPARE_PATTERN.matcher(normalizedQuery);
-        if (!compareMatcher.matches()) {
-            return false;
-        }
-
-        String operator = compareMatcher.group(1) == null ? "=" : compareMatcher.group(1);
-        double target = Double.parseDouble(compareMatcher.group(2));
-        double numericValue = value.doubleValue();
-        return switch (operator) {
-            case "<" -> numericValue < target;
-            case "<=" -> numericValue <= target;
-            case ">" -> numericValue > target;
-            case ">=" -> numericValue >= target;
-            default -> numericValue == target;
-        };
-    }
-
-    private Comparator<ChartSongOverviewRowDTO> buildSongOverviewComparator(List<OverviewSortSpec> sortSpecs) {
-        Comparator<ChartSongOverviewRowDTO> comparator = buildSongOverviewSortComparator(sortSpecs.get(0));
-        for (int index = 1; index < sortSpecs.size(); index++) {
-            comparator = comparator.thenComparing(buildSongOverviewSortComparator(sortSpecs.get(index)));
-        }
-        return comparator.thenComparing(ChartSongOverviewRowDTO::getArtistName, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(ChartSongOverviewRowDTO::getSongTitle, String.CASE_INSENSITIVE_ORDER);
-    }
-
-    private Comparator<ChartSongOverviewRowDTO> buildSongOverviewSortComparator(OverviewSortSpec sortSpec) {
-        Comparator<ChartSongOverviewRowDTO> comparator = switch (sortSpec.sort()) {
-            case "artist" -> Comparator.comparing(ChartSongOverviewRowDTO::getArtistName, String.CASE_INSENSITIVE_ORDER);
-            case "song" -> Comparator.comparing(ChartSongOverviewRowDTO::getSongTitle, String.CASE_INSENSITIVE_ORDER);
-            case "peak" -> Comparator.comparingInt(ChartSongOverviewRowDTO::getPeakPosition);
-            case "atPeak" -> Comparator.comparingInt(ChartSongOverviewRowDTO::getSpanAtPeak);
-            case "debutPeriod" -> Comparator.comparing(ChartSongOverviewRowDTO::getFirstAppearanceSortValue, Comparator.nullsLast(String::compareTo));
-            case "debutPosition" -> Comparator.comparing(ChartSongOverviewRowDTO::getDebutPosition, Comparator.nullsLast(Integer::compareTo));
-            case "lastPeriod" -> Comparator.comparing(ChartSongOverviewRowDTO::getLastAppearanceSortValue, Comparator.nullsLast(String::compareTo));
-            case "peakPeriod" -> Comparator.comparing(ChartSongOverviewRowDTO::getPeakAppearanceSortValue, Comparator.nullsLast(String::compareTo));
-            default -> Comparator.comparingInt(ChartSongOverviewRowDTO::getTotalChartSpan);
-        };
-
-        return "asc".equals(sortSpec.dir()) ? comparator : comparator.reversed();
-    }
-
-    private Comparator<ChartAlbumOverviewRowDTO> buildAlbumOverviewComparator(List<OverviewSortSpec> sortSpecs) {
-        Comparator<ChartAlbumOverviewRowDTO> comparator = buildAlbumOverviewSortComparator(sortSpecs.get(0));
-        for (int index = 1; index < sortSpecs.size(); index++) {
-            comparator = comparator.thenComparing(buildAlbumOverviewSortComparator(sortSpecs.get(index)));
-        }
-        return comparator.thenComparing(ChartAlbumOverviewRowDTO::getArtistName, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(ChartAlbumOverviewRowDTO::getAlbumName, String.CASE_INSENSITIVE_ORDER);
-    }
-
-    private Comparator<ChartAlbumOverviewRowDTO> buildAlbumOverviewSortComparator(OverviewSortSpec sortSpec) {
-        Comparator<ChartAlbumOverviewRowDTO> comparator = switch (sortSpec.sort()) {
-            case "artist" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getArtistName, String.CASE_INSENSITIVE_ORDER);
-            case "album" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getAlbumName, String.CASE_INSENSITIVE_ORDER);
-            case "peak" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getHighestPeak, Comparator.nullsLast(Integer::compareTo));
-            case "atPeak" -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getSpanAtPeak);
-            case "debutPeriod" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getFirstDebutSortValue, Comparator.nullsLast(String::compareTo));
-            case "debutPosition" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getDebutPosition, Comparator.nullsLast(Integer::compareTo));
-            case "peakPeriod" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getPeakAppearanceSortValue, Comparator.nullsLast(String::compareTo));
-            case "lastPeriod" -> Comparator.comparing(ChartAlbumOverviewRowDTO::getLastAppearanceSortValue, Comparator.nullsLast(String::compareTo));
-            default -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getTotalChartSpan);
-        };
-
-        return "asc".equals(sortSpec.dir()) ? comparator : comparator.reversed();
-    }
-
-    private Comparator<ChartArtistOverviewRowDTO> buildArtistOverviewComparator(List<OverviewSortSpec> sortSpecs) {
-        return buildArtistOverviewComparator(sortSpecs, null, null);
-    }
-
-    private Comparator<ChartArtistOverviewRowDTO> buildArtistOverviewComparator(List<OverviewSortSpec> sortSpecs,
-                                                                                   Integer topSongThreshold,
-                                                                                   Integer topAlbumThreshold) {
-        Comparator<ChartArtistOverviewRowDTO> comparator = buildArtistOverviewSortComparator(sortSpecs.get(0), topSongThreshold, topAlbumThreshold);
-        for (int index = 1; index < sortSpecs.size(); index++) {
-            comparator = comparator.thenComparing(buildArtistOverviewSortComparator(sortSpecs.get(index), topSongThreshold, topAlbumThreshold));
-        }
-        return comparator.thenComparing(ChartArtistOverviewRowDTO::getArtistName, String.CASE_INSENSITIVE_ORDER);
-    }
-
-    private Comparator<ChartArtistOverviewRowDTO> buildArtistOverviewSortComparator(OverviewSortSpec sortSpec) {
-        return buildArtistOverviewSortComparator(sortSpec, null, null);
-    }
-
-    private Comparator<ChartArtistOverviewRowDTO> buildArtistOverviewSortComparator(OverviewSortSpec sortSpec,
-                                                                                       Integer topSongThreshold,
-                                                                                       Integer topAlbumThreshold) {
-        Comparator<ChartArtistOverviewRowDTO> comparator = switch (sortSpec.sort()) {
-            case "artist" -> Comparator.comparing(ChartArtistOverviewRowDTO::getArtistName, String.CASE_INSENSITIVE_ORDER);
-            case "songs" -> Comparator.comparingInt(row -> resolveArtistThresholdValue(row.getTopSongCounts(), topSongThreshold, row.getChartedSongsCount()));
-            case "albums" -> Comparator.comparingInt(row -> resolveArtistThresholdValue(row.getTopAlbumCounts(), topAlbumThreshold, row.getChartedAlbumsCount()));
-            case "peak" -> Comparator.comparing(ChartArtistOverviewRowDTO::getHighestPeak, Comparator.nullsLast(Integer::compareTo));
-            case "albumPeak" -> Comparator.comparing(ChartArtistOverviewRowDTO::getAlbumHighestPeak, Comparator.nullsLast(Integer::compareTo));
-            case "numberOnes" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getNumberOneSongsCount);
-            case "albumNumberOnes" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getNumberOneAlbumsCount);
-            case "atNumberOne" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getTotalSpanAtNumberOne);
-            case "albumAtNumberOne" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getAlbumTotalSpanAtNumberOne);
-            case "albumWeeks" -> Comparator.comparingInt(row -> resolveArtistThresholdValue(row.getTopAlbumWeeks(), topAlbumThreshold, row.getAlbumTotalChartSpan()));
-            default -> Comparator.comparingInt(row -> resolveArtistThresholdValue(row.getTopSongWeeks(), topSongThreshold, row.getTotalChartSpan()));
-        };
-
-        return "asc".equals(sortSpec.dir()) ? comparator : comparator.reversed();
-    }
-
-    private <T> List<T> paginateRows(List<T> rows, int page, int pageSize) {
-        int safePage = Math.max(page, 0);
-        long requestedOffset = (long) safePage * pageSize;
-        if (requestedOffset >= rows.size()) {
-            return List.of();
-        }
-        int offset = (int) requestedOffset;
-        int endIndex = Math.min(offset + pageSize, rows.size());
-        return new ArrayList<>(rows.subList(offset, endIndex));
-    }
 
     private String normalizeOverviewTab(String overviewTab) {
         if (overviewTab == null) {

@@ -28,6 +28,8 @@
     const units = unit + 's';
     const isExternal = state.chart !== 'weekly';
     const runCache = new Map();
+    // Sits next to the row count above each view; updateCount() shows it while pages remain.
+    const LOAD_ALL_BUTTON = '<button type="button" class="co-small-btn" id="coLoadAll" hidden>Load all</button>';
 
     // ------------------------------------------------------------------ helpers
 
@@ -97,9 +99,11 @@
         return '<span class="co-cover' + (kind === 'artist' ? ' co-cover-artist' : '') + '"' + (zoom ? ' data-zoom="' + esc(zoom) + '"' : '') + '>' + img + hover + '</span>';
     }
 
-    function nameLink(text, href, cls) {
+    /** tip: also show the text as a hover tooltip (for names that may be cut off). */
+    function nameLink(text, href, cls, tip) {
         if (!text) return '';
-        return href ? '<a class="' + cls + '" href="' + esc(href) + '">' + esc(text) + '</a>' : '<span class="' + cls + '">' + esc(text) + '</span>';
+        const title = tip ? ' title="' + esc(text) + '"' : '';
+        return href ? '<a class="' + cls + '" href="' + esc(href) + '"' + title + '>' + esc(text) + '</a>' : '<span class="' + cls + '"' + title + '>' + esc(text) + '</span>';
     }
 
     function weeklyMetricLink(value, artistId, list, peak) {
@@ -541,7 +545,7 @@
             + headerCell(name) + cols.map(col => headerCell(col)).join('') + '</tr>';
 
         content.innerHTML = '<div class="co-table-meta"><span class="co-hint">Click a header to sort by it. Hover a header and click its + badge to add the next sort level, or open its arrow menu for more.</span>'
-            + '<span class="co-row"><span class="co-hint" id="coCount"></span>'
+            + '<span class="co-row"><span class="co-hint" id="coCount"></span>' + LOAD_ALL_BUTTON
             + '<button type="button" class="co-small-btn" id="coColumnsBtn">Columns</button></span></div>'
             + '<div id="tableView"><div class="table-scroll top-table-container co-table-wrap">'
             + '<table class="sticky-head catalog-table co-table"><thead>' + head + '</thead><tbody id="coBody"></tbody></table></div></div>'
@@ -830,11 +834,13 @@
             + (atPeak > 0 ? '<span class="chh-times' + (one ? ' is-one' : '') + hl('spanAtPeak') + '" title="' + esc(atPeak + ' ' + unitWord(atPeak) + ' at #' + row.peak) + '">&#215;' + fmtNum(atPeak) + '</span>' : '')
             + '</span><span class="chh-mini-label">' + (song || !isExternal ? 'peak' : 'highest peak') + '</span></' + peakTag + '>';
         let extra = '';
-        if (song) extra = '<span class="chh-hit-sub co-sub-line">' + flags(row) + '</span>';
-        else if (isExternal) extra = '<span class="chh-hit-sub"><span class="co-hl-inline' + hl('songs') + '">' + fmtNum(row.songs) + (row.songs === 1 ? ' song' : ' songs') + ' charted</span>'
+        const songFlags = song ? flags(row) : '';
+        if (songFlags) extra = '<span class="chh-hit-sub co-sub-line">' + songFlags + '</span>';
+        else if (!song && isExternal) extra = '<span class="chh-hit-sub"><span class="co-hl-inline' + hl('songs') + '">' + fmtNum(row.songs) + (row.songs === 1 ? ' song' : ' songs') + ' charted</span>'
             + (row.numberOnes ? ' · <span class="co-hl-inline' + hl('numberOnes') + '">' + fmtNum(row.numberOnes) + ' #1</span>' : '') + '</span>';
+        // The name gets two lines when only the artist sits under it (both still fit the cover's height)
         const head = '<div class="chh-hit-head">' + cardCover(row, title, href)
-            + '<div class="chh-hit-title">' + nameLink(title, href, 'chh-hit-name')
+            + '<div class="chh-hit-title' + (extra ? '' : ' is-wrap') + '">' + nameLink(title, href, 'chh-hit-name', true)
             + nameLink(row.artistName, row.artistId ? '/artists/' + row.artistId : null, 'chh-hit-sub') + extra + '</div>' + peak + '</div>';
         const run = hasCardRun(row)
             ? '<button type="button" class="chh-run" data-co-card-run aria-haspopup="dialog" aria-label="' + esc('Open the chart run of ' + (title || '')) + '" title="Open the full chart run">'
@@ -845,7 +851,9 @@
         const actual = song && row.actualSpan != null ? ' · actual ' + fmtNum(row.actualSpan) + gapTag(row) : '';
         const foot = '<div class="chh-hit-foot"><span class="chh-hit-total' + hl('span') + '"><span><b class="chh-num">' + fmtNum(row.span) + '</b>' + linked + '</span>'
             + '<small>' + unitWord(row.span) + ' on chart' + actual + '</small></span>'
-            + '<span class="chh-hit-dates">' + cardDate('Debut', row.debutDate, row.debutKey, 'chh-hit-debut' + hl('debutDate'))
+            + '<span class="chh-hit-dates' + (row.releaseDate ? ' has-release' : '') + '">'
+            + (row.releaseDate ? '<span class="chh-hit-released">Released <b>' + esc(fmtDate(row.releaseDate)) + '</b></span>' : '')
+            + cardDate('Debut', row.debutDate, row.debutKey, 'chh-hit-debut' + hl('debutDate'))
             + cardDate('Peak', row.peakDate, row.peakKey, 'chh-hit-peakdate' + (one ? ' is-one' : '') + hl('peakDate')) + '</span></div>';
         return '<article class="chh-hit co-hit ' + scopeClass(row) + (one ? ' is-one' : '') + '" data-index="' + index + '"' + (hasCardRun(row) ? ' data-has-run' : '') + '>'
             + head + run + cardSortTag(row) + foot + '</article>';
@@ -855,7 +863,7 @@
     function renderCards() {
         const content = document.getElementById('coContent');
         const hint = state.rows.some(hasCardRun) ? 'Bars show the run, one per ' + unit.toLowerCase() + ', gold at #1, green at the peak. Click the bars for the full run.' : '';
-        content.innerHTML = '<div class="co-table-meta"><span class="co-hint">' + hint + '</span><span class="co-hint" id="coCount"></span></div>'
+        content.innerHTML = '<div class="co-table-meta"><span class="co-hint">' + hint + '</span><span class="co-row"><span class="co-hint" id="coCount"></span>' + LOAD_ALL_BUTTON + '</span></div>'
             + '<div class="chh-grid" id="coCards">' + state.rows.map(cardHtml).join('') + '</div><div class="co-load-row" id="coLoadRow"></div>';
         if (!state.rows.length) content.querySelector('#coCards').innerHTML = '<div class="co-empty">Nothing matches these filters.</div>';
         updateCount();
@@ -1015,6 +1023,7 @@
                 return;
             }
             if (target.closest('#coColumnsBtn')) { event.stopPropagation(); columnsMenu(target.closest('#coColumnsBtn')); return; }
+            if (target.closest('#coLoadAll')) { loadAll(); return; }
             if (target.closest('[data-co-more-rows]')) { loadMore(); return; }
             if (target.closest('[data-co-more]')) {
                 const panel = target.closest('.co-panel');
@@ -1027,6 +1036,10 @@
         });
         document.addEventListener('click', event => {
             if (event.target.isConnected && !event.target.closest('.co-menu') && !event.target.closest('[data-co-menu]') && !event.target.closest('#coColumnsBtn')) closeHeaderMenu();
+            // The Tools menu closes on any click outside its button, including picking one of its actions.
+            document.querySelectorAll('details.co-tools[open]').forEach(menu => {
+                if (!menu.querySelector('summary').contains(event.target)) menu.open = false;
+            });
         });
         document.getElementById('coViewToggle')?.addEventListener('click', event => {
             const button = event.target.closest('[data-view]');
@@ -1036,7 +1049,6 @@
         document.getElementById('coIncludeFeatured')?.addEventListener('change', event => {
             navigateWith(params => { if (event.target.checked) params.set('includeFeatured', 'true'); else params.delete('includeFeatured'); });
         });
-        document.getElementById('coLoadAll')?.addEventListener('click', loadAll);
         document.getElementById('coPlaylist')?.addEventListener('click', openPlaylist);
         const sentinel = document.getElementById('coSentinel');
         if (sentinel && 'IntersectionObserver' in window) {

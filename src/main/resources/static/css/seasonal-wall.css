@@ -4,10 +4,6 @@
    (.co-page) for the toolbar, menu bar and KPI strip. Prefix: sw-
    ========================================================================== */
 
-.sw-page a.view-btn {
-    text-decoration: none;
-}
-
 .sw-summary {
     margin-top: 16px;
 }
@@ -424,11 +420,4 @@ a.sw-placeholder:hover {
     width: 100%;
     height: 100%;
     object-fit: cover;
-}
-
-/* Phones: the shared toolbar (mobile.css) shrinks view buttons to one letter */
-@media (max-width: 768px) {
-    .sw-page .view-btn[data-view="wall"]::before { content: 'W'; }
-    .sw-page .view-btn[data-view="seasonal"]::before { content: 'S'; }
-    .sw-page .view-btn[data-view="yearly"]::before { content: 'Y'; }
 }

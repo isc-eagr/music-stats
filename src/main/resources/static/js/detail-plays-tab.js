@@ -489,8 +489,10 @@
                 const name = el('span', 'dp-mv-n');
                 const dot = el('i');
                 dot.style.background = GENDER_DOT[m.otherGender] || GENDER_DOT.other;
-                const link = el('a', null, m.otherName);
+                const label = m.otherArtist ? m.otherArtist + ' - ' + m.otherName : m.otherName;
+                const link = el('a', null, label);
                 link.href = base + m.otherId;
+                link.title = label;
                 name.append(dot, document.createTextNode(m.up ? 'Passed ' : ''), link, document.createTextNode(m.up ? '' : ' moved ahead'));
                 row.append(el('span', 'dt-num dp-mv-d', m.date), ic, name,
                     el('span', 'dt-num dp-mv-r ' + (m.up ? 'is-up' : 'is-down'), '#' + fmt(m.from) + ' → #' + fmt(m.to)));

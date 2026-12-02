@@ -183,6 +183,100 @@
     margin: 0;
 }
 
+/* One line under the page menu: search, Filters, Reset, Sort, then the song tab's
+   Tools and Generate playlist pushed right. The filters fragment dissolves so its
+   applied-filter chips can drop to their own line below. */
+.co-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+}
+
+.co-controls .overview-filters {
+    display: contents;
+}
+
+.co-controls .overview-filter-search {
+    flex: 0 1 auto;
+}
+
+.co-controls .overview-filter-search input {
+    width: 340px;
+}
+
+.co-controls .active-filters {
+    order: 10;
+    flex: 1 0 100%;
+    margin-top: 0;
+}
+
+.co-controls .toolbar-sort-panel {
+    width: auto;
+}
+
+.co-tools {
+    position: relative;
+}
+
+.co-tools > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.co-tools > summary::-webkit-details-marker {
+    display: none;
+}
+
+.co-tools > summary::after {
+    content: '';
+    width: 14px;
+    height: 14px;
+    background: var(--tb-chevron) no-repeat center / 14px;
+}
+
+.co-tools-menu {
+    position: absolute;
+    z-index: 1200;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 240px;
+    padding: 6px;
+    border: 1px solid #2e2e33;
+    border-radius: 12px;
+    background: #121214;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+
+.co-tools-menu .co-eyebrow {
+    padding: 8px 12px 4px;
+}
+
+.co-tools-item {
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #d4d4d8;
+    font: 600 14px Inter, system-ui, sans-serif;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.co-tools-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+}
+
+.co-tools-item:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
 .co-page .overview-filter-search input {
     min-height: 44px;
     max-width: 420px;

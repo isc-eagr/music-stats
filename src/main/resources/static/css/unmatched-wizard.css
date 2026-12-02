@@ -154,14 +154,14 @@
 .unmatched-modal-body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px 18px 14px;
+    gap: 16px;
+    padding: 16px 18px 18px;
 }
 
 .unmatched-modal-footer {
     display: flex;
     gap: 8px;
-    padding: 10px 18px 12px;
+    padding: 12px 18px 14px;
     border-top: 1px solid var(--uw-hair);
     justify-content: flex-end;
 }
@@ -375,13 +375,23 @@
 .wizard-step.completed .uw-step-n { display: none; }
 .wizard-step.completed .uw-step-check { display: block; }
 
-/* ── The play being processed ── */
+/* ── The play being processed ──
+   Read-only summary: a raised, lighter card with a theme accent stripe, so it
+   never reads like the recessed dark input wells and result lists below it. */
+.uw-play-block {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 6px;
+}
+
 .uw-play {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-    border: 1px solid var(--uw-hair);
-    border-radius: 11px;
-    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.025) 100%);
+    box-shadow: inset 3px 0 0 var(--uw-c), 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 
 .uw-play--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -389,10 +399,10 @@
 .uw-play-cell {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 3px;
     min-width: 0;
-    padding: 5px 12px;
-    border-left: 1px solid var(--uw-hair);
+    padding: 9px 14px 10px;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .uw-play-cell:first-child { border-left: 0; }
@@ -406,10 +416,31 @@
 }
 
 .uw-play-v {
-    font-size: 13px;
-    font-weight: 600;
-    color: #f2f2f4;
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #fff;
     overflow-wrap: anywhere;
+}
+
+/* Artist / album picked in the earlier steps, under the play's value */
+.uw-play-pick {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--uw-t);
+    overflow-wrap: anywhere;
+}
+
+.uw-play-pick[hidden] { display: none; }
+
+.uw-play-pick .uw-ico {
+    flex: none;
+    width: 12px;
+    height: 12px;
 }
 
 .uw-play-count {
@@ -430,7 +461,7 @@
 .wizard-section.active {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 12px;
 }
 
 .uw-sec-head {
@@ -446,46 +477,11 @@
     color: #f2f2f4;
 }
 
-/* Picked artist / album carried over from the previous steps */
-.uw-context {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.uw-chip {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    max-width: 100%;
-    padding: 3px 9px;
-    border-radius: 999px;
-    border: 1px solid var(--uw-tintb);
-    background: var(--uw-tint);
-    font-size: 12px;
-    color: var(--uw-t);
-}
-
-.uw-chip-l {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--uw-lbl);
-}
-
-.uw-chip strong {
-    min-width: 0;
-    font-weight: 600;
-    color: #f2f2f4;
-    overflow-wrap: anywhere;
-}
-
 /* ── Fields ── */
 .uw-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
 }
 
@@ -497,7 +493,7 @@
 
 .uw-g2, .uw-g3 {
     display: grid;
-    gap: 8px;
+    gap: 10px 12px;
 }
 
 .uw-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -844,7 +840,8 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding-top: 10px;
+    margin-top: 4px;
+    padding-top: 14px;
     border-top: 1px solid var(--uw-hair);
 }
 
@@ -957,7 +954,7 @@
     .unmatched-modal { padding: 8px; }
     .unmatched-modal-content { max-height: calc(100vh - 16px); border-radius: 16px; }
     .unmatched-modal-header { padding: 10px 12px 8px; }
-    .unmatched-modal-body { padding: 10px 12px 12px; }
+    .unmatched-modal-body { gap: 12px; padding: 12px 12px 14px; }
     .unmatched-modal-footer { padding: 8px 12px 10px; }
     .uw-step-k { display: none; }
     .wizard-step { gap: 6px; padding: 5px 6px; }

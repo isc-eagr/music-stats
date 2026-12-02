@@ -36,7 +36,8 @@ public class DevDatabaseBuilder {
     /** Live tables that are old backups and never read by the app. */
     static final Set<String> SKIPPED_TABLES = Set.of("scrobble_old_backup", "song_old_backup");
     /** Live tables whose rows stay behind: the dev app rebuilds or never needs them. */
-    static final Set<String> EMPTY_TABLES = Set.of("play_import_automation_log", "play_import_automation_state");
+    static final Set<String> EMPTY_TABLES = Set.of("play_import_automation_log", "play_import_automation_state", "chart_regeneration_pending",
+            "period_chart_review_pending");
 
     final Connection live;
     final Connection dev;
@@ -320,6 +321,10 @@ public class DevDatabaseBuilder {
         }
         exec(dev, "UPDATE app_config SET config_value = 'false' WHERE config_key = 'automation.enabled'");
         exec(dev, "UPDATE app_config SET config_value = '' WHERE config_key = 'automation.apiKey'");
+        // The live DB gets saved_filter on the app's first start after the move off the properties file.
+        if (schemaObjects(live, "table").containsKey("saved_filter")) {
+            copy("saved_filter", "1 = 1");
+        }
 
         copyIn("Artist", "id", artists);
         copyIn("Album", "id", albums);
@@ -372,7 +377,7 @@ public class DevDatabaseBuilder {
         Set<String> handled = new HashSet<>(List.of("Gender", "Ethnicity", "Language", "Genre", "SubGenre", "Tag", "ArtistTheme", "Chart", "app_config",
                 "Artist", "Album", "Song", "Play", "SongFeaturedArtist", "ArtistMember", "ArtistImage", "AlbumImage", "SongImage", "ArtistImageTheme",
                 "ArtistTag", "AlbumTag", "SongTag", "ChartEntry", "billboard_hot100_entry", "billboard_hot100_debut", "trl_debut", "trl_chart_entry",
-                "vatos_cuntdown_entry", "playlist_shortcuts_queue", "song_link_group_member", "song_link_group", "ItunesSnapshot"));
+                "vatos_cuntdown_entry", "playlist_shortcuts_queue", "song_link_group_member", "song_link_group", "ItunesSnapshot", "saved_filter"));
         handled.addAll(EMPTY_TABLES);
         for (String table : schemaObjects(dev, "table").keySet()) {
             if (!handled.contains(table) && !table.startsWith("sqlite_")) {

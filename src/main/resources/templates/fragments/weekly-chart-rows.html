@@ -4,18 +4,19 @@
   Weekly chart table pieces (charts/weekly.html). One column set for every table on the page:
   run toggle, position (+ movement on phones), movement, cover, name + artist, plays, weeks, peak, weeks at peak.
   Plays, weeks and peak stay on the main row at every width; movement and weeks at peak move into the
-  expanded run panel on phones. mode: 'chart' (this week's chart), 'falloff' or 'contender' (live preview 21-50).
+  expanded run panel on phones. mode: 'chart' (this week's chart), 'falloff' (no Plays column, not sortable)
+  or 'contender' (live preview 21-50).
 -->
 <body>
 
-<thead th:fragment="head(kind, sortable)">
+<thead th:fragment="head(kind, mode)" th:with="sortable=${mode != 'falloff'}">
     <tr>
         <th class="wk-c-run" aria-label="Chart run"></th>
         <th class="wk-c-pos" th:attr="data-sort=${sortable ? 'number' : null}">#</th>
         <th class="wk-c-move wk-desk">Move</th>
         <th class="wk-c-cover" aria-label="Cover"></th>
         <th class="wk-c-name" th:attr="data-sort=${sortable ? 'text' : null}" th:text="${kind == 'album' ? 'Album' : 'Song'}">Song</th>
-        <th class="wk-c-num" th:attr="data-sort=${sortable ? 'number' : null}">Plays</th>
+        <th th:if="${mode != 'falloff'}" class="wk-c-num" th:attr="data-sort=${sortable ? 'number' : null}">Plays</th>
         <th class="wk-c-num" th:attr="data-sort=${sortable ? 'number' : null}"><span class="wk-desk">Weeks</span><span class="wk-mob">Wks</span></th>
         <th class="wk-c-peak" th:attr="data-sort=${sortable ? 'number' : null}">Peak</th>
         <th class="wk-c-num wk-desk" th:attr="data-sort=${sortable ? 'number' : null}">Wks at peak</th>
@@ -30,7 +31,7 @@
 </th:block>
 
 <th:block th:fragment="stats(entry, mode)">
-    <td class="wk-c-num" th:attr="data-sort-val=${entry.playCount != null ? entry.playCount : -1}">
+    <td th:if="${mode != 'falloff'}" class="wk-c-num" th:attr="data-sort-val=${entry.playCount != null ? entry.playCount : -1}">
         <span th:if="${entry.playBreakdownItems != null and !entry.playBreakdownItems.isEmpty()}"
               class="number-one-tooltip-trigger tooltip-enabled" tabindex="0" data-tooltip-title="Combined song versions:">
             <span class="wk-plays" th:text="${entry.playCount != null ? #numbers.formatInteger(entry.playCount, 1, 'COMMA') : '-'}">0</span>

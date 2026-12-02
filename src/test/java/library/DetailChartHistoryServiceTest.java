@@ -2,12 +2,13 @@ package library;
 
 import library.dto.ChartHistoryDTO;
 import library.dto.ChartHistoryViewDTO;
+import library.dto.ChartHistoryViewDTO.BoardCell;
+import library.dto.ChartHistoryViewDTO.BoardColumn;
+import library.dto.ChartHistoryViewDTO.BoardRow;
 import library.dto.ChartHistoryViewDTO.CalendarCell;
 import library.dto.ChartHistoryViewDTO.CalendarGrid;
 import library.dto.ChartHistoryViewDTO.HitCard;
 import library.dto.ChartHistoryViewDTO.HitSection;
-import library.dto.ChartHistoryViewDTO.Tile;
-import library.dto.ChartHistoryViewDTO.TileStat;
 import library.service.DetailChartHistoryService;
 import library.util.ChartAggregationUtils;
 import org.jsoup.Jsoup;
@@ -36,39 +37,45 @@ class DetailChartHistoryServiceTest {
     private final DetailChartHistoryService service = new DetailChartHistoryService();
 
     @Test
-    void artistTilesSpreadAndSectionsCoverEveryChart() {
+    void artistScoreboardAndSectionsCoverEveryChart() {
         ChartHistoryViewDTO view = artistView();
 
-        assertThat(view.tiles()).extracting(Tile::key)
+        // Charts across, songs and albums down, each with its own best peak
+        assertThat(view.board().columns()).extracting(BoardColumn::key)
                 .containsExactly("weekly", "seasonal", "yearly", "bb", "pc", "trl");
-        Tile weekly = view.tiles().get(0);
-        assertThat(weekly.bestPeak()).isEqualTo(1);
-        // Weeks at #1 add up across every entry that got there: Titi 4 + the album 9
-        assertThat(weekly.bestCount()).isEqualTo(13);
-        assertThat(weekly.bestLabel()).isEqualTo("weeks at #1");
-        assertThat(weekly.stats()).extracting(s -> s.value() + " " + s.label())
-                .containsExactly("3 songs", "1 album", "100 weeks", "2 at #1");
+        // Each column carries its own chart colour, as on the Charts pages
+        assertThat(view.board().columns()).extracting(BoardColumn::tone)
+                .containsExactly("weekly", "seasonal", "yearly", "bb", "pc", "trl");
+        assertThat(view.board().rows()).extracting(BoardRow::label).containsExactly("Songs", "Albums");
+        BoardRow songs = view.board().rows().get(0);
+        BoardCell weekly = songs.cells().get(0);
+        assertThat(weekly.key()).isEqualTo("weekly-songs");
         assertThat(weekly.target()).isEqualTo("weekly");
-        Tile seasonalTile = view.tiles().get(1);
-        assertThat(seasonalTile.target()).isEqualTo("calendar");
-        assertThat(seasonalTile.bestLabel()).isEqualTo("time at #1");
-        assertThat(seasonalTile.stats()).extracting(s -> s.value() + " " + s.label())
-                .containsExactly("2 seasons", "3 entries", "1 at #1");
-        assertThat(view.tiles().get(2).stats().get(0).label()).isEqualTo("year");
-        Tile trl = view.tiles().get(5);
+        assertThat(weekly.view()).isEqualTo("songs");
+        assertThat(weekly.bestPeak()).isEqualTo(1);
+        // Only the songs' weeks at #1 (Titi), the album's own #1 run sits on the Albums row
+        assertThat(weekly.bestCount()).isEqualTo(4);
+        assertThat(weekly.bestLabel()).isEqualTo("4 weeks at #1");
+        assertThat(meta(weekly)).isEqualTo("3 songs · 58 wks");
+        BoardCell seasonal = songs.cells().get(1);
+        assertThat(seasonal.target()).isEqualTo("calendar");
+        assertThat(seasonal.bestLabel()).isEqualTo("1 time at #1");
+        assertThat(meta(seasonal)).isEqualTo("3 songs · 2 seasons");
+        // A single placement names its period instead of counting to one
+        assertThat(meta(songs.cells().get(2))).isEqualTo("in 2022");
+        BoardCell trl = songs.cells().get(5);
         assertThat(trl.bestPeak()).isEqualTo(6);
         assertThat(trl.bestCount()).isEqualTo(2);
-        assertThat(trl.bestLabel()).isEqualTo("days at #6");
-        // No #1 on TRL, so the last stat counts the top 10 instead
-        assertThat(trl.stats()).extracting(s -> s.value() + " " + s.label()).containsExactly("1 song", "8 days", "1 top 10");
-        assertThat(view.firstTarget()).isEqualTo("weekly");
+        assertThat(trl.bestLabel()).isEqualTo("2 days at #6");
+        assertThat(meta(trl)).isEqualTo("1 song · 8 days");
 
-        // Where they peaked: #1, #2-5, #6-10, #11+ per chart, empty bands left out
-        assertThat(view.spread()).extracting(r -> r.name())
-                .containsExactly("Weekly songs", "Weekly albums", "Hot 100", "Vato's Cuntdown", "TRL");
-        assertThat(view.spread().get(0).segments()).extracting(s -> s.band() + "=" + s.count())
-                .containsExactly("one=1", "top5=1", "rest=1");
-        assertThat(view.spread().get(0).total()).isEqualTo(3);
+        BoardRow albums = view.board().rows().get(1);
+        assertThat(albums.cells().get(0).bestCount()).isEqualTo(9);
+        assertThat(meta(albums.cells().get(0))).isEqualTo("1 album · 42 wks");
+        assertThat(albums.cells()).extracting(c -> c.isCharted() ? c.key() : c.emptyLabel())
+                .containsExactly("weekly-albums", "Not charted", "Not charted", "No album chart", "No album chart", "No album chart");
+        assertThat(view.board().first().key()).isEqualTo("weekly-songs");
+        assertThat(view.firstTarget()).isEqualTo("weekly");
 
         HitSection weeklySection = view.sections().get(0);
         assertThat(weeklySection.hasBoth()).isTrue();
@@ -90,39 +97,38 @@ class DetailChartHistoryServiceTest {
         assertThat(bb.key()).isEqualTo("bb");
         assertThat(bb.songScale()).isEqualTo(100);
         HitCard bbCard = bb.songs().get(0);
-        assertThat(bbCard.debutLabel()).isEqualTo("13/04/2018");
+        assertThat(bbCard.debutLabel()).isEqualTo("13-Apr-2018");
         assertThat(bbCard.debutHref()).isEqualTo("/misc/billboard-hot-100/recaps?date=2018-04-13");
         assertThat(bbCard.total()).isEqualTo(32);
         assertThat(bbCard.atPeak()).isEqualTo(1);
         // Featured song from the toggle-scoped query is labelled like the weekly cards
         assertThat(bbCard.sub()).isEqualTo("feat. on Cardi B");
         assertThat(bbCard.subHref()).isEqualTo("/artists/77");
+        // Release date from the query's release_date column, shown like the weekly cards; none when missing
+        assertThat(bbCard.releaseLabel()).isEqualTo("06-Apr-2018");
+        assertThat(view.sections().get(2).songs().get(0).releaseLabel()).isNull();
         assertThat(view.sections().get(2).songs().get(0).sub()).isNull();
         assertThat(view.sections().get(2).unit()).isEqualTo("days");
         assertThat(view.sections().get(2).songs().get(0).total()).isEqualTo(46);
     }
 
     @Test
-    void seasonalAndYearlySpreadCountsEachSongByItsBestPlacement() {
-        ChartHistoryViewDTO view = artistView();
-
-        // Titi #1 and Vete #12 in Summer 2022, Safaera #4 in Spring 2020; Titi #1 year-end 2022
-        assertThat(view.periodSpread()).extracting(r -> r.name()).containsExactly("Seasonal songs", "Yearly songs");
-        assertThat(view.periodSpread().get(0).segments()).extracting(s -> s.band() + "=" + s.count())
-                .containsExactly("one=1", "top5=1", "rest=1");
-        assertThat(view.periodSpread().get(0).total()).isEqualTo(3);
-        assertThat(view.periodSpread().get(1).total()).isEqualTo(1);
-
+    void seasonalCellCountsEachSongOnceAndEverySeason() {
         List<Map<String, Object>> repeats = List.of(
                 placement("songId", 10, "songName", "Titi", "2022-Summer", 3),
                 placement("songId", 10, "songName", "Titi", "2022-Fall", 9),
                 placement("songId", 10, "songName", "Titi", "2023-Winter", 1));
         ChartHistoryViewDTO repeated = service.forArtist(1, List.of(), List.of(), repeats, List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of());
-        assertThat(repeated.periodSpread().get(0).total()).isEqualTo(1);
-        assertThat(repeated.periodSpread().get(0).segments()).extracting(s -> s.band()).containsExactly("one");
-        assertThat(repeated.spread()).isEmpty();
-        assertThat(repeated.hasSpread()).isTrue();
+
+        // Only the Seasonal column and the Songs row: nothing else charted
+        assertThat(repeated.board().columns()).extracting(BoardColumn::key).containsExactly("seasonal");
+        assertThat(repeated.board().rows()).extracting(BoardRow::label).containsExactly("Songs");
+        BoardCell seasonal = repeated.board().first();
+        assertThat(seasonal.bestPeak()).isEqualTo(1);
+        assertThat(seasonal.bestCount()).isEqualTo(1);
+        assertThat(meta(seasonal)).isEqualTo("1 song · 3 seasons");
+        assertThat(repeated.firstTarget()).isEqualTo("calendar");
     }
 
     @Test
@@ -193,21 +199,23 @@ class DetailChartHistoryServiceTest {
     void songPageUsesItsOwnStatsAndPlacements() {
         Map<String, Object> bbStats = Map.of("weeksOnChart", 40, "peakPosition", 4, "weeksAtPeak", 2,
                 "debutDate", "2022-05-21", "peakDate", "2022-07-02");
-        ChartHistoryViewDTO view = service.forSong(10, "Titi", 5, List.of(weekly(10, "Titi", "song", 1, 31, 4)),
+        ChartHistoryViewDTO view = service.forSong(10, "Titi", 5, "13-May-2022", List.of(weekly(10, "Titi", "song", 1, 31, 4)),
                 List.of(Map.of("position", 3, "periodKey", "2022-Spring")), List.of(), bbStats, null, null);
 
-        assertThat(view.tiles()).extracting(Tile::key).containsExactly("weekly", "seasonal", "bb");
-        // One song: no "1 song" / "1 top 10" / entries counts, only time on the chart (and periods + hits)
-        assertThat(view.tiles().get(0).stats()).extracting(TileStat::label).containsExactly("weeks");
-        assertThat(view.tiles().get(1).stats()).extracting(TileStat::label).containsExactly("season", "top 10");
-        assertThat(view.tiles().get(2).stats()).extracting(TileStat::label).containsExactly("weeks");
-        assertThat(view.hasSpread()).isFalse();
+        assertThat(view.board().columns()).extracting(BoardColumn::key).containsExactly("weekly", "seasonal", "bb");
+        // One row; no "1 song" counts, only the time on the chart, and the one season by name
+        assertThat(view.board().rows()).extracting(BoardRow::label).containsExactly("This song");
+        assertThat(view.board().rows().get(0).cells()).extracting(DetailChartHistoryServiceTest::meta)
+                .containsExactly("31 wks on chart", "Spring 2022", "40 wks on chart");
+        assertThat(view.board().rows().get(0).cells().get(2).bestCount()).isEqualTo(2);
         HitCard card = view.sections().get(1).songs().get(0);
         assertThat(card.name()).isEqualTo("Titi");
         assertThat(card.peak()).isEqualTo(4);
         assertThat(card.total()).isEqualTo(40);
         assertThat(card.runUrl()).isEqualTo("/charts/bb/song/10/run");
-        assertThat(card.peakLabel()).isEqualTo("02/07/2022");
+        assertThat(card.peakLabel()).isEqualTo("02-Jul-2022");
+        // The Hot 100 card carries the song's release date like the weekly one
+        assertThat(card.releaseLabel()).isEqualTo("13-May-2022");
         CalendarCell spring = view.calendar().songs().years().get(0).cells().get(1);
         assertThat(spring.best().name()).isEqualTo("Titi");
         assertThat(spring.best().href()).isEqualTo("/songs/10");
@@ -241,17 +249,27 @@ class DetailChartHistoryServiceTest {
         assertThat(weeklySection.songs()).extracting(HitCard::name).containsExactly("Moscow Mule");
         // No track number (or the album's shared release date) under the song name on the album page
         assertThat(weeklySection.songs().get(0).sub()).isNull();
+        assertThat(weeklySection.songs().get(0).releaseLabel()).isNull();
         assertThat(weeklySection.songs().get(0).fallbackUrl()).isEqualTo("/albums/5/image?thumbnail=true");
         assertThat(view.calendar().albums().years().get(0).cells().get(4).best().name()).isEqualTo("UVST");
         assertThat(view.calendar().songs()).isNull();
         assertThat(view.calendar().firstView()).isEqualTo("albums");
+
+        // The album's own charts first, then how its songs charted
+        assertThat(view.board().columns()).extracting(BoardColumn::key).containsExactly("weekly", "yearly");
+        assertThat(view.board().rows()).extracting(BoardRow::label).containsExactly("This album", "Its songs");
+        assertThat(view.board().rows().get(0).cells()).extracting(DetailChartHistoryServiceTest::meta)
+                .containsExactly("42 wks on chart", "in 2022");
+        assertThat(view.board().rows().get(1).cells()).extracting(c -> c.isCharted() ? meta(c) : c.emptyLabel())
+                .containsExactly("1 song · 14 wks", "Not charted");
+        assertThat(view.board().first().key()).isEqualTo("weekly-albums");
     }
 
     @Test
     void nothingChartedGivesAnEmptyView() {
-        ChartHistoryViewDTO view = service.forSong(1, "Song", null, List.of(), List.of(), List.of(), null, null, null);
+        ChartHistoryViewDTO view = service.forSong(1, "Song", null, null, List.of(), List.of(), List.of(), null, null, null);
         assertThat(view.isEmpty()).isTrue();
-        assertThat(view.spread()).isEmpty();
+        assertThat(view.board().rows()).isEmpty();
         assertThat(view.calendar().isPresent()).isFalse();
     }
 
@@ -259,16 +277,17 @@ class DetailChartHistoryServiceTest {
     void tabFragmentRendersTilesSectionsAndCalendar() {
         Document doc = renderTab(artistView());
 
-        assertThat(doc.select(".chh-tile")).hasSize(6);
-        assertThat(doc.select(".chh-tile.is-active").attr("data-chh-target")).isEqualTo("weekly");
+        assertThat(doc.select(".chh-board-cell")).hasSize(7);
+        assertThat(doc.select(".chh-board-empty")).hasSize(5);
+        assertThat(doc.select(".chh-board-cell.is-active").attr("data-chh-key")).isEqualTo("weekly-songs");
+        assertThat(doc.select(".chh-board-cell.is-active").attr("data-chh-target")).isEqualTo("weekly");
         assertThat(doc.select("[data-chh-section=weekly]").hasAttr("hidden")).isFalse();
         assertThat(doc.select("[data-chh-section=bb]").hasAttr("hidden")).isTrue();
         assertThat(doc.select("[data-chh-section=calendar]").hasAttr("hidden")).isTrue();
-        assertThat(doc.select(".chh-spread-rows > .chh-spread-row")).hasSize(7);
-        assertThat(doc.select(".chh-spread-group .chh-spread-row")).hasSize(2);
-        // Where they peaked comes before the chart tiles
-        assertThat(doc.select(".chh-spread ~ .chh-tiles")).hasSize(1);
-        assertThat(doc.select(".chh-tile").first().attr("data-chh-key")).isEqualTo("weekly");
+        // The scoreboard opens the tab; the old "Where they peaked" spread is gone
+        assertThat(doc.select(".chh > .chh-board:first-child")).hasSize(1);
+        assertThat(doc.select(".chh-spread")).isEmpty();
+        assertThat(doc.text()).doesNotContain("Where they peaked");
         assertThat(doc.select("[data-chh-section=weekly] .chh-grid[data-chh-view=songs] .chh-hit")).hasSize(3);
         assertThat(doc.select("[data-chh-section=weekly] .chh-grid[data-chh-view=albums]").hasAttr("hidden")).isTrue();
         assertThat(doc.select(".chh-hit").first().attr("data-run-url")).isEqualTo("/charts/song/10/run");
@@ -276,8 +295,8 @@ class DetailChartHistoryServiceTest {
         assertThat(doc.select(".chh-hit .chh-num.is-one")).isNotEmpty();
         // Debut and first peak date both on the card, the peak linked to its chart and gold at #1
         var bbDates = doc.select("[data-chh-section=bb] .chh-hit-dates").first();
-        assertThat(bbDates.select(".chh-hit-debut").text()).isEqualTo("Debut 13/04/2018");
-        assertThat(bbDates.select("a.chh-hit-peakdate.is-one").text()).isEqualTo("Peak 13/04/2018");
+        assertThat(bbDates.select(".chh-hit-debut").text()).isEqualTo("Debut 13-Apr-2018");
+        assertThat(bbDates.select("a.chh-hit-peakdate.is-one").text()).isEqualTo("Peak 13-Apr-2018");
         assertThat(bbDates.select("a.chh-hit-peakdate").attr("href")).isEqualTo("/misc/billboard-hot-100/recaps?date=2018-04-13");
         assertThat(doc.select(".chh-run[aria-haspopup=dialog]")).isNotEmpty();
         // Peak with its ×weeks badge, and the weeks on chart as a headline number
@@ -285,14 +304,30 @@ class DetailChartHistoryServiceTest {
         assertThat(titiCard.select(".chh-peak-line .chh-times.is-one").text()).isEqualTo("×4");
         assertThat(titiCard.select(".chh-times").attr("title")).isEqualTo("4 weeks at #1");
         assertThat(titiCard.select(".chh-hit-total").text()).isEqualTo("31 weeks on chart");
+        // The release date sits with the debut and peak dates, not under the name; no iTunes badge on the card
+        assertThat(titiCard.select(".chh-hit-dates.has-release > *")).extracting(e -> e.text())
+                .containsExactly("Released 06-May-2022", "Debut 14-May-2022", "Peak 21-May-2022");
+        assertThat(titiCard.select(".chh-hit-sub")).isEmpty();
+        assertThat(titiCard.select(".itunes-badge")).isEmpty();
+        assertThat(titiCard.select(".chh-hit-title.is-wrap .chh-hit-name").attr("title")).isEqualTo("Titi");
+        // A featured song keeps its "feat. on" line; a card without a release date keeps two date lines
+        var safaeraCard = doc.select("[data-chh-section=weekly] .chh-hit").get(1);
+        assertThat(safaeraCard.select(".chh-hit-sub").text()).isEqualTo("feat. on Cardi B");
+        assertThat(safaeraCard.select(".chh-hit-dates.has-release")).isEmpty();
         assertThat(doc.select("[data-chh-section=pc] .chh-hit-total").first().text()).isEqualTo("46 days on chart");
-        // Tiles: ×weeks at the best peak plus the headline counts; six tiles sit in rows of three
-        var weeklyTile = doc.select(".chh-tile[data-chh-key=weekly]").first();
-        assertThat(weeklyTile.select(".chh-times").text()).isEqualTo("×13");
-        assertThat(weeklyTile.select(".chh-times-label").text()).isEqualTo("weeks at #1");
-        assertThat(weeklyTile.select(".chh-tile-stat")).extracting(e -> e.text())
-                .containsExactly("3 songs", "1 album", "100 weeks", "2 at #1");
-        assertThat(doc.select(".chh-tiles").attr("style")).isEqualTo("--chh-tile-cols:3");
+        // Scoreboard: #peak with its ×time badge (the wording only in the hover), counts on the same line
+        var weeklyCell = doc.select(".chh-board-cell[data-chh-key=weekly-songs]").first();
+        assertThat(weeklyCell.select(".chh-num.is-one").text()).isEqualTo("#1");
+        assertThat(weeklyCell.select(".chh-times.is-one").text()).isEqualTo("×4");
+        assertThat(weeklyCell.select(".chh-times").attr("title")).isEqualTo("4 weeks at #1");
+        assertThat(weeklyCell.select(".chh-board-meta").text()).isEqualTo("3 songs · 58 wks");
+        assertThat(weeklyCell.attr("data-chh-row")).isEqualTo("songs");
+        assertThat(doc.select(".chh-board-cell[data-chh-key=weekly-albums]").attr("data-chh-row")).isEqualTo("albums");
+        assertThat(doc.select(".chh-board-cell[data-chh-key=yearly-songs] .chh-board-meta").text()).isEqualTo("in 2022");
+        assertThat(doc.select(".chh-board-rl")).extracting(e -> e.text()).containsExactly("Songs", "Albums");
+        assertThat(doc.select(".chh-board-ch")).extracting(e -> e.text())
+                .containsExactly("Weekly", "Seasonal", "Yearly", "Hot 100", "Vato's Cuntdown", "TRL");
+        assertThat(doc.select(".chh-board-grid").attr("style")).isEqualTo("--chh-board-cols:6");
         assertThat(doc.select(".chh-run-boxes")).isEmpty();
         assertThat(doc.select(".chh-cal-cell[data-chh-cell]")).hasSize(3);
         assertThat(doc.select(".chh-cal-cell.is-selected")).hasSize(1);
@@ -323,17 +358,27 @@ class DetailChartHistoryServiceTest {
 
     @Test
     void tabFragmentShowsTheEmptyState() {
-        ChartHistoryViewDTO empty = service.forSong(1, "Song", null, List.of(), List.of(), List.of(), null, null, null);
+        ChartHistoryViewDTO empty = service.forSong(1, "Song", null, null, List.of(), List.of(), List.of(), null, null, null);
         Document doc = renderTab(empty);
         assertThat(doc.select(".chh-empty").text()).isEqualTo("This artist has not charted.");
-        assertThat(doc.select(".chh-tile")).isEmpty();
+        assertThat(doc.select(".chh-board")).isEmpty();
     }
 
     // ── Fixtures ──
 
+    /** A cell's counts line as it reads on the page: "3 songs · 58 wks", "Winter 2024", "in 2022". */
+    private static String meta(BoardCell cell) {
+        return String.join(" · ", cell.stats().stream()
+                .map(s -> (s.before() + " " + s.value() + " " + s.after()).trim()).toList());
+    }
+
     private ChartHistoryViewDTO artistView() {
         ChartHistoryDTO titi = weekly(10, "Titi", "song", 1, 31, 4);
         titi.setHasImage(true);
+        titi.setReleaseDate("06-May-2022");
+        titi.setDebutDate("14-May-2022");
+        titi.setPeakDate("21-May-2022");
+        titi.setPeakWeek("2022-W20");
         titi.setAlbumId(5);
         titi.setDebutWeek("2022-W19");
         ChartHistoryDTO safaera = weekly(11, "Safaera", "song", 2, 19, 2);
@@ -354,6 +399,7 @@ class DetailChartHistoryServiceTest {
         featuredBb.put("owner_id", 77);
         featuredBb.put("owner_name", "Cardi B");
         featuredBb.put("featured_on", 1);
+        featuredBb.put("release_date", "2018-04-06");
         return service.forArtist(196, new ArrayList<>(List.of(vete, titi, safaera)), List.of(album),
                 seasonalSongs, yearlySongs, List.of(), List.of(),
                 List.of(featuredBb),

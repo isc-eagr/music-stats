@@ -83,12 +83,21 @@
                     </div>
                 </div>
 
-                <!-- Play being processed -->
-                <div class="uw-play" id="wizardPlayInfo">
-                    <div class="uw-play-cell"><span class="uw-play-l">Artist</span><span class="uw-play-v" id="wizardArtistName"></span></div>
-                    <div class="uw-play-cell"><span class="uw-play-l">Album</span><span class="uw-play-v" id="wizardAlbumName"></span></div>
-                    <div class="uw-play-cell"><span class="uw-play-l">Song</span><span class="uw-play-v" id="wizardSongName"></span></div>
-                    <div class="uw-play-cell uw-play-count"><span class="uw-play-l">Plays</span><span class="uw-play-v uw-num" id="wizardPlayCount"></span></div>
+                <!-- Play being processed, with the artist / album picked in the earlier steps under each value -->
+                <div class="uw-play-block">
+                    <span class="uw-cap">Last.fm play</span>
+                    <div class="uw-play" id="wizardPlayInfo">
+                        <div class="uw-play-cell">
+                            <span class="uw-play-l">Artist</span><span class="uw-play-v" id="wizardArtistName"></span>
+                            <span class="uw-play-pick" id="wizardArtistPick" hidden><svg class="uw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="wizardArtistPickText"></span></span>
+                        </div>
+                        <div class="uw-play-cell">
+                            <span class="uw-play-l">Album</span><span class="uw-play-v" id="wizardAlbumName"></span>
+                            <span class="uw-play-pick" id="wizardAlbumPick" hidden><svg class="uw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="wizardAlbumPickText"></span></span>
+                        </div>
+                        <div class="uw-play-cell"><span class="uw-play-l">Song</span><span class="uw-play-v" id="wizardSongName"></span></div>
+                        <div class="uw-play-cell uw-play-count"><span class="uw-play-l">Plays</span><span class="uw-play-v uw-num" id="wizardPlayCount"></span></div>
+                    </div>
                 </div>
 
                 <!-- Step 1: Artist Selection/Creation -->
@@ -194,9 +203,6 @@
                         <span class="uw-cap">Album</span>
                         <h3>Select or Create Album</h3>
                     </div>
-                    <div class="uw-context">
-                        <span class="uw-chip"><span class="uw-chip-l">Artist</span><strong id="selectedArtistDisplay"></strong></span>
-                    </div>
                     <div class="uw-fb">
                         <label class="uw-fb-l" for="wizardAlbumSelect">Select from artist's albums</label>
                         <select id="wizardAlbumSelect" onchange="syncWizardAlbumSelection()">
@@ -261,11 +267,6 @@
                     <div class="uw-sec-head">
                         <span class="uw-cap">Song</span>
                         <h3>Create Song</h3>
-                    </div>
-                    <div class="uw-context">
-                        <span class="uw-chip"><span class="uw-chip-l">Artist</span><strong id="selectedArtistDisplay2"></strong></span>
-                        <span class="uw-chip"><span class="uw-chip-l">Album</span><strong id="selectedAlbumDisplay"></strong></span>
-                        <span class="uw-chip" id="selectedAlbumReleaseDateRow" style="display: none;"><span class="uw-chip-l">Album Release</span><strong id="selectedAlbumReleaseDateDisplay"></strong></span>
                     </div>
                     <div class="uw-fb">
                         <label class="uw-fb-l" for="wizardSongNameInput">Song Name <span class="uw-req">*</span></label>
@@ -340,10 +341,13 @@
                 </button>
             </div>
             <div class="unmatched-modal-body">
-                <div class="uw-play uw-play--3" id="matchPlayInfo">
-                    <div class="uw-play-cell"><span class="uw-play-l">Artist</span><span class="uw-play-v" id="matchArtistName"></span></div>
-                    <div class="uw-play-cell"><span class="uw-play-l">Album</span><span class="uw-play-v" id="matchAlbumName"></span></div>
-                    <div class="uw-play-cell"><span class="uw-play-l">Song</span><span class="uw-play-v" id="matchSongName"></span></div>
+                <div class="uw-play-block">
+                    <span class="uw-cap">Last.fm play</span>
+                    <div class="uw-play uw-play--3" id="matchPlayInfo">
+                        <div class="uw-play-cell"><span class="uw-play-l">Artist</span><span class="uw-play-v" id="matchArtistName"></span></div>
+                        <div class="uw-play-cell"><span class="uw-play-l">Album</span><span class="uw-play-v" id="matchAlbumName"></span></div>
+                        <div class="uw-play-cell"><span class="uw-play-l">Song</span><span class="uw-play-v" id="matchSongName"></span></div>
+                    </div>
                 </div>
 
                 <div class="uw-g2">
@@ -402,19 +406,31 @@
         let unmatchedList = [];
 
         // ==================== Field Highlight Utilities ====================
+        // Marks a field just filled in by a lookup; typing in it clears the mark
         function highlightWizardField(elementId) {
             const el = document.getElementById(elementId);
-            if (el) {
-                el.classList.add('wizard-field-highlight');
-                // Remove highlight when field value changes
-                const removeHighlight = () => {
-                    el.classList.remove('wizard-field-highlight');
-                    el.removeEventListener('input', removeHighlight);
-                    el.removeEventListener('change', removeHighlight);
-                };
-                el.addEventListener('input', removeHighlight);
-                el.addEventListener('change', removeHighlight);
+            if (!el) return;
+            unhighlightWizardField(el);
+            el.classList.add('wizard-field-highlight');
+            el._wizardUnhighlight = () => unhighlightWizardField(el);
+            el.addEventListener('input', el._wizardUnhighlight);
+            el.addEventListener('change', el._wizardUnhighlight);
+        }
+
+        function unhighlightWizardField(el) {
+            el.classList.remove('wizard-field-highlight');
+            if (el._wizardUnhighlight) {
+                el.removeEventListener('input', el._wizardUnhighlight);
+                el.removeEventListener('change', el._wizardUnhighlight);
+                el._wizardUnhighlight = null;
             }
+        }
+
+        // Fields reset in code fire no input event, so lookup marks must be cleared explicitly
+        function clearWizardHighlights(containerId) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            container.querySelectorAll('.wizard-field-highlight').forEach(unhighlightWizardField);
         }
 
         // ==================== Wizard gender theme ====================
@@ -595,9 +611,12 @@
                     section.classList.add('active');
                 }
             }
+            wizardState.step = step;
+            updateWizardPicks();
         }
         
         function resetWizardForms() {
+            clearWizardHighlights('createWizardModal');
             document.getElementById('wizardArtistResults').innerHTML = '<div class="no-results">Search for an existing artist or create a new one</div>';
             document.getElementById('newArtistForm').style.display = 'none';
             document.getElementById('createNewArtistOption').classList.remove('selected');
@@ -871,10 +890,6 @@
                     return;
                 }
                 
-                // Update display and load albums
-                document.getElementById('selectedArtistDisplay').textContent = wizardState.selectedArtistName;
-                document.getElementById('selectedArtistDisplay2').textContent = wizardState.selectedArtistName;
-                
                 // Reset album selection
                 wizardState.selectedAlbumId = null;
                 wizardState.selectedAlbumName = null;
@@ -883,6 +898,7 @@
                 document.getElementById('createNewAlbumOption').classList.remove('selected');
                 
                 // Clear album form fields
+                clearWizardHighlights('wizardStep2');
                 document.getElementById('newAlbumName').value = wizardState.playData.album || '';
                 document.getElementById('newAlbumReleaseDate').value = '';
                 
@@ -922,9 +938,6 @@
                     syncWizardAlbumSelection();
                 }
                 
-                // Update display
-                document.getElementById('selectedAlbumDisplay').textContent = wizardState.selectedAlbumName || '(Single)';
-                
                 // Update release date label based on whether an album is selected
                 const releaseDateLabel = document.getElementById('releaseDateOptionalLabel');
                 if (wizardState.selectedAlbumId || wizardState.isNewAlbum) {
@@ -933,9 +946,10 @@
                     releaseDateLabel.textContent = '*';
                 }
 
-                updateWizardAlbumReleaseDateDisplay();
+                updateWizardPicks();
                 
                 // Clear song fields when entering step 3
+                clearWizardHighlights('wizardStep3');
                 document.getElementById('wizardSongReleaseDate').value = '';
                 document.getElementById('wizardSongLength').value = '';
                 document.getElementById('wizardSongLengthSeconds').value = '';
@@ -985,7 +999,7 @@
 
         function syncWizardAlbumSelection() {
             if (wizardState.isNewAlbum) {
-                updateWizardAlbumReleaseDateDisplay();
+                updateWizardPicks();
                 return;
             }
 
@@ -999,7 +1013,7 @@
                 ? select.options[select.selectedIndex].text
                 : '(Single)';
             wizardState.newAlbumReleaseDate = null;
-            updateWizardAlbumReleaseDateDisplay();
+            updateWizardPicks();
         }
 
         function handleWizardNewAlbumReleaseDateInput() {
@@ -1009,13 +1023,29 @@
 
             const releaseDateInput = document.getElementById('newAlbumReleaseDate');
             wizardState.newAlbumReleaseDate = releaseDateInput ? releaseDateInput.value.trim() : null;
-            updateWizardAlbumReleaseDateDisplay();
+            updateWizardPicks();
         }
 
-        function updateWizardAlbumReleaseDateDisplay() {
-            const row = document.getElementById('selectedAlbumReleaseDateRow');
-            const value = document.getElementById('selectedAlbumReleaseDateDisplay');
-            if (!row || !value) {
+        // "In library" / "New", plus the picked name only when it differs from the play's value
+        function wizardPickText(isNew, name, playValue) {
+            const same = !name || (playValue && name.trim().toLowerCase() === playValue.trim().toLowerCase());
+            return (isNew ? 'New' : 'In library') + (same ? '' : ': ' + name);
+        }
+
+        // Shows the artist / album picked in earlier steps under the play's values in the play bar
+        function updateWizardPicks() {
+            const step = wizardState.step || 1;
+            const play = wizardState.playData || {};
+
+            const artistPick = document.getElementById('wizardArtistPick');
+            artistPick.hidden = step < 2;
+            document.getElementById('wizardArtistPickText').textContent =
+                wizardPickText(wizardState.isNewArtist, wizardState.selectedArtistName, play.artist);
+
+            const albumPick = document.getElementById('wizardAlbumPick');
+            albumPick.hidden = step < 3;
+            if (!wizardState.isNewAlbum && !wizardState.selectedAlbumId) {
+                document.getElementById('wizardAlbumPickText').textContent = 'Single (no album)';
                 return;
             }
 
@@ -1028,13 +1058,9 @@
                 releaseDate = option ? (option.dataset.releaseDate || '') : '';
             }
 
-            if (releaseDate) {
-                value.textContent = releaseDate;
-                row.style.display = '';
-            } else {
-                value.textContent = '';
-                row.style.display = 'none';
-            }
+            document.getElementById('wizardAlbumPickText').textContent =
+                wizardPickText(wizardState.isNewAlbum, wizardState.selectedAlbumName, play.album)
+                + (releaseDate ? ' · Released ' + releaseDate : '');
         }
         
         function toggleCreateNewAlbum() {
@@ -1054,7 +1080,7 @@
                 syncWizardAlbumSelection();
             }
 
-            updateWizardAlbumReleaseDateDisplay();
+            updateWizardPicks();
         }
         
         async function createAndAssignSong() {
@@ -1569,10 +1595,8 @@
                         newAlbumInput.value = selectedItem.title;
                         highlightWizardField('newAlbumName');
                     }
-                    // Update wizard state and display
                     wizardState.selectedAlbumName = selectedItem.title;
-                    const selAlbumDisplay = document.getElementById('selectedAlbumDisplay');
-                    if (selAlbumDisplay) selAlbumDisplay.textContent = selectedItem.title;
+                    updateWizardPicks();
                 }
                 
                 // Update status

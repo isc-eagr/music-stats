@@ -46,7 +46,6 @@ public class AppConfigService {
     private static final String KEY_PAGE_SIZE_ALBUM_DETAIL_PLAYS = "pageSize.albumDetail.plays";
     private static final String KEY_PAGE_SIZE_SONG_DETAIL_PLAYS = "pageSize.songDetail.plays";
     private static final String KEY_PAGE_SIZE_WEEKLY_OVERVIEW = "pageSize.charts.weeklyOverview";
-    private static final String KEY_PAGE_SIZE_SEASONAL_OVERVIEW = "pageSize.charts.seasonalOverview";
     private static final String KEY_PAGE_SIZE_PC_OVERVIEW = "pageSize.misc.pcOverview";
     private static final String KEY_PAGE_SIZE_TRL_OVERVIEW = "pageSize.misc.trlOverview";
     private static final String KEY_PAGE_SIZE_BILLBOARD_OVERVIEW = "pageSize.misc.billboardHot100Overview";
@@ -114,7 +113,6 @@ public class AppConfigService {
         putDefault(KEY_PAGE_SIZE_ALBUM_DETAIL_PLAYS, "100");
         putDefault(KEY_PAGE_SIZE_SONG_DETAIL_PLAYS, "100");
         putDefault(KEY_PAGE_SIZE_WEEKLY_OVERVIEW, "100");
-        putDefault(KEY_PAGE_SIZE_SEASONAL_OVERVIEW, "100");
         putDefault(KEY_PAGE_SIZE_PC_OVERVIEW, "100");
         putDefault(KEY_PAGE_SIZE_TRL_OVERVIEW, "100");
         putDefault(KEY_PAGE_SIZE_BILLBOARD_OVERVIEW, "250");
@@ -154,7 +152,6 @@ public class AppConfigService {
                 getInt(KEY_PAGE_SIZE_ALBUM_DETAIL_PLAYS, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE),
                 getInt(KEY_PAGE_SIZE_SONG_DETAIL_PLAYS, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE),
                 getInt(KEY_PAGE_SIZE_WEEKLY_OVERVIEW, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE),
-                getInt(KEY_PAGE_SIZE_SEASONAL_OVERVIEW, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE),
                 getInt(KEY_PAGE_SIZE_PC_OVERVIEW, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE),
                 getInt(KEY_PAGE_SIZE_TRL_OVERVIEW, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE),
                 getInt(KEY_PAGE_SIZE_BILLBOARD_OVERVIEW, 250, MIN_PAGE_SIZE, MAX_PAGE_SIZE)
@@ -191,10 +188,6 @@ public class AppConfigService {
 
     public int getWeeklyOverviewPageSize() {
         return getInt(KEY_PAGE_SIZE_WEEKLY_OVERVIEW, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE);
-    }
-
-    public int getSeasonalOverviewPageSize() {
-        return getInt(KEY_PAGE_SIZE_SEASONAL_OVERVIEW, 100, MIN_PAGE_SIZE, MAX_PAGE_SIZE);
     }
 
     public int getPcOverviewPageSize() {
@@ -263,7 +256,6 @@ public class AppConfigService {
         putValue(KEY_PAGE_SIZE_ALBUM_DETAIL_PLAYS, Integer.toString(clamp(config.albumDetailPlaysPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
         putValue(KEY_PAGE_SIZE_SONG_DETAIL_PLAYS, Integer.toString(clamp(config.songDetailPlaysPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
         putValue(KEY_PAGE_SIZE_WEEKLY_OVERVIEW, Integer.toString(clamp(config.weeklyOverviewPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
-        putValue(KEY_PAGE_SIZE_SEASONAL_OVERVIEW, Integer.toString(clamp(config.seasonalOverviewPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
         putValue(KEY_PAGE_SIZE_PC_OVERVIEW, Integer.toString(clamp(config.pcOverviewPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
         putValue(KEY_PAGE_SIZE_TRL_OVERVIEW, Integer.toString(clamp(config.trlOverviewPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
         putValue(KEY_PAGE_SIZE_BILLBOARD_OVERVIEW, Integer.toString(clamp(config.billboardOverviewPageSize(), MIN_PAGE_SIZE, MAX_PAGE_SIZE)));
@@ -445,7 +437,6 @@ public class AppConfigService {
             int albumDetailPlaysPageSize,
             int songDetailPlaysPageSize,
             int weeklyOverviewPageSize,
-            int seasonalOverviewPageSize,
             int pcOverviewPageSize,
             int trlOverviewPageSize,
             int billboardOverviewPageSize) {

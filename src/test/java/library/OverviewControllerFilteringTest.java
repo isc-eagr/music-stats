@@ -3,7 +3,6 @@ package library;
 import library.controller.ChartsController;
 import library.controller.ChartOverviewController;
 import library.controller.ChartOverviewRedirectController;
-import library.dto.ChartSongOverviewRowDTO;
 import library.dto.BillboardHot100OverviewRowDTO;
 import library.dto.PcOverviewRowDTO;
 import library.entity.TrlDebut;
@@ -15,7 +14,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,33 +22,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OverviewControllerFilteringTest {
     @ParameterizedTest
     @ValueSource(strings = {"seasonal", "yearly"})
-    void namedFiltersReachInitialPageDataAndPlaylistExport(String source) throws Exception {
-        var config = config();
-        var service = mock(ChartService.class);
-        var first = song("Alpha", 1);
-        var second = song("Bravo", 2);
-        var third = song("Charlie", 3);
-        when(service.getChartOverviewSongRows(source)).thenReturn(List.of(first, second, third));
-        var controller = new ChartsController(service, config, mock(BillboardHot100Service.class), mock(PcService.class), mock(TrlService.class));
+    void retiredSeasonalAndYearlyTablesLandOnTheWall(String source) throws Exception {
+        var controller = new ChartsController(mock(ChartService.class), config(), mock(BillboardHot100Service.class),
+                mock(PcService.class), mock(TrlService.class));
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
         String path = "/charts/" + source + "/overview";
-        var page = mvc.perform(get(path).param("view", "table").param("totalChartSpan", "2").param("totalChartSpanMode", "gte")
-                        .param("sort", "song").param("dir", "asc"))
-                .andExpect(status().isOk()).andExpect(model().attribute("activeTotalCount", 2)).andReturn();
-        assertThat(page.getModelAndView().getModel().get("songRows")).isEqualTo(List.of(second));
-        mvc.perform(get(path + "/data").param("totalChartSpan", "2").param("totalChartSpanMode", "gte")
-                        .param("sort", "song").param("dir", "asc").param("page", "1").param("size", "1"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(2))
-                .andExpect(jsonPath("$.entries[0].songTitle").value("Charlie"))
-                .andExpect(jsonPath("$.hasMore").value(false));
-        mvc.perform(get(path + "/song-export").param("totalChartSpan", "2").param("totalChartSpanMode", "gte")
-                        .param("sort", "song").param("dir", "desc"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].songTitle").value("Charlie"));
-        mvc.perform(get(path + "/data").param("songTitle", "no match").param("page", "0"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0))
-                .andExpect(jsonPath("$.entries").isEmpty());
-        verify(service, times(4)).getChartOverviewSongRows(source);
+        // Old bookmarks of the table view (with its sorts and filters) open the Season wall on the same tab
+        mvc.perform(get(path).param("view", "table").param("overviewTab", "album").param("sort", "song").param("totalChartSpan", "2"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(path + "?overviewTab=album"));
+        // The table's data and playlist export endpoints are gone
+        mvc.perform(get(path + "/data")).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/song-export")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -111,16 +94,8 @@ class OverviewControllerFilteringTest {
     private AppConfigService config() {
         var config = mock(AppConfigService.class);
         when(config.getWeeklyOverviewPageSize()).thenReturn(1);
-        when(config.getSeasonalOverviewPageSize()).thenReturn(1);
         when(config.getBillboardOverviewPageSize()).thenReturn(1);
         when(config.normalizePageSize(any(), anyInt(), anyInt(), anyInt())).thenReturn(1);
         return config;
-    }
-
-    private ChartSongOverviewRowDTO song(String name, int span) {
-        var row = new ChartSongOverviewRowDTO();
-        row.setSongTitle(name); row.setArtistName("Artist"); row.setTotalChartSpan(span);
-        row.setFirstAppearanceSortValue("2026-01-01");
-        return row;
     }
 }

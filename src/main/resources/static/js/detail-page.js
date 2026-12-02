@@ -1,5 +1,5 @@
 /* Shared helpers of the artist, album and song detail pages (profile edit mode, form snapshot/restore,
-   tag chips, gallery navigation, field highlights). Loaded before the page scripts that call them. */
+   tag chips, gallery navigation, fetch result toast). Loaded before the page scripts that call them. */
 function cancelEdit() {
     exitEditMode();
 }
@@ -41,10 +41,6 @@ function captureFormState(formId) {
     });
 
     return { values, selectOptions };
-}
-
-function clearAllHighlights() {
-    document.querySelectorAll('.field-highlight').forEach(el => el.classList.remove('field-highlight'));
 }
 
 function cloneStateArray(items) {
@@ -102,25 +98,181 @@ function galleryNavigate(direction) {
     updateGalleryUI();
 }
 
-// External Metadata Search for Album Edit Mode
-// Marks the field box a fetched value landed in, until the user touches it
-function highlightField(fieldId) {
-    const field = document.getElementById(fieldId);
-    const box = field ? field.closest('.dt-fb') : null;
-    if (!box) {
+// One line of the fetch result toast: what came back for a field and whether it replaced the form value
+function fetchResultRow(label, previous, value) {
+    const before = previous == null ? '' : String(previous).trim();
+    const after = value == null ? '' : String(value).trim();
+    return { label, previous: before, value: after, status: before === after ? 'same' : 'changed' };
+}
+
+// Puts a fetched value into a text or date input (only when it differs) and returns its toast row
+function applyFetchedValue(fieldId, label, value) {
+    const input = document.getElementById(fieldId);
+    if (!input) {
+        return null;
+    }
+    const row = fetchResultRow(label, input.value, value);
+    if (row.status === 'changed') {
+        input.value = row.value;
+        if (input._flatpickr) {
+            input._flatpickr.setDate(row.value, false, 'd/m/Y');
+        }
+    }
+    return row;
+}
+
+// yyyy-MM-dd to dd/MM/yyyy; with allowPartial, yyyy-MM and yyyy are padded to the first day
+function fetchedDateToDisplay(value, allowPartial) {
+    const parts = String(value || '').split('-');
+    if (parts.length === 3) {
+        return parts[2] + '/' + parts[1] + '/' + parts[0];
+    }
+    if (!allowPartial) {
+        return '';
+    }
+    if (parts.length === 2) {
+        return '01/' + parts[1] + '/' + parts[0];
+    }
+    if (parts.length === 1 && parts[0].length === 4) {
+        return '01/01/' + parts[0];
+    }
+    return '';
+}
+
+// Toast for Local iTunes / External fetches: changed fields first with their old value, then the ones
+// that already matched or were skipped. Fetched values reach the form without input events, so the
+// orange "unsaved change" outline is refreshed here (it only shows where the value differs from the saved one)
+function showFetchResultToast(source, rows, note) {
+    if (typeof updateProfileDirtyState === 'function') {
+        updateProfileDirtyState();
+    }
+    const changedCount = rows.filter(row => row.status === 'changed').length;
+    const order = { changed: 0, same: 1, skipped: 2 };
+    const sorted = rows.slice().sort((a, b) => order[a.status] - order[b.status]);
+    const summary = rows.length === 0
+        ? 'Nothing found to fill in'
+        : changedCount === 0
+            ? 'Nothing changed, the form already had these values'
+            : changedCount + ' of ' + rows.length + (rows.length === 1 ? ' field' : ' fields') + ' changed';
+    const statusText = { changed: 'Changed', same: 'Same', skipped: 'Skipped' };
+
+    let html = '<div class="fetch-toast-summary">' + escapeHtml(summary) + '</div>';
+    if (note) {
+        html += '<div class="fetch-toast-note">' + escapeHtml(note) + '</div>';
+    }
+    if (sorted.length > 0) {
+        html += '<div class="fetch-toast-rows">' + sorted.map(row => {
+            let detail = '';
+            if (row.status === 'changed') {
+                detail = '<span class="fetch-toast-was">was ' + (row.previous ? escapeHtml(row.previous) : 'empty') + '</span>';
+            } else if (row.status === 'skipped' && row.reason) {
+                detail = '<span class="fetch-toast-was">' + escapeHtml(row.reason) + '</span>';
+            }
+            return '<div class="fetch-toast-row is-' + row.status + '">'
+                + '<span class="fetch-toast-label">' + escapeHtml(row.label) + '</span>'
+                + '<span class="fetch-toast-value">' + escapeHtml(row.value || '-') + detail + '</span>'
+                + '<span class="fetch-toast-status">' + statusText[row.status] + '</span>'
+                + '</div>';
+        }).join('') + '</div>';
+    }
+
+    const toast = showToast(html, changedCount > 0 ? 'success' : 'info', changedCount > 0 ? 8000 : 6000,
+        'Fetched from ' + source);
+    if (toast) {
+        toast.classList.add('fetch-toast');
+    }
+}
+
+// Artist field of the song / album edit form: type to search, pick a result to set the hidden artistId.
+// Leaving the field without picking puts the current artist's name back.
+function initArtistPicker(onPick) {
+    const input = document.getElementById('artistPickerInput');
+    const hidden = document.getElementById('artistId');
+    const menu = document.getElementById('artistPickerMenu');
+    if (!input || !hidden || !menu || input.dataset.ready) {
         return;
     }
-    box.classList.remove('field-highlight');
-    void box.offsetWidth; // restart the highlight
-    box.classList.add('field-highlight');
-    const removeHighlight = () => {
-        box.classList.remove('field-highlight');
-        box.removeEventListener('input', removeHighlight);
-        box.removeEventListener('change', removeHighlight);
+    input.dataset.ready = 'true';
+    input.dataset.currentName = input.value;
+    let timer = null;
+    let requestSeq = 0;
+
+    const close = () => {
+        menu.hidden = true;
+        menu.innerHTML = '';
     };
-    box.addEventListener('input', removeHighlight);
-    box.addEventListener('change', removeHighlight);
-    updateProfileDirtyState();
+    const pick = (id, name) => {
+        input.value = name;
+        input.dataset.currentName = name;
+        close();
+        if (hidden.value !== String(id)) {
+            hidden.value = id;
+            hidden.dispatchEvent(new Event('change', { bubbles: true }));
+            if (onPick) {
+                onPick(id, name);
+            }
+        }
+    };
+
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const query = input.value.trim();
+        if (!query) {
+            close();
+            return;
+        }
+        timer = setTimeout(() => {
+            const seq = ++requestSeq;
+            fetch('/songs/api/artists/search?q=' + encodeURIComponent(query))
+                .then(response => response.json())
+                .then(artists => {
+                    if (seq !== requestSeq || document.activeElement !== input) {
+                        return;
+                    }
+                    menu.innerHTML = artists.length === 0
+                        ? '<div class="dt-artist-picker-empty">No artists found</div>'
+                        : artists.map(artist => '<button type="button" class="dt-artist-picker-item" data-id="'
+                            + artist.artistId + '">' + escapeHtml(artist.artistName) + '</button>').join('');
+                    menu.hidden = false;
+                })
+                .catch(close);
+        }, 150);
+    });
+    // mousedown so the pick lands before the input's blur closes the menu
+    menu.addEventListener('mousedown', event => {
+        const item = event.target.closest('.dt-artist-picker-item');
+        if (item) {
+            event.preventDefault();
+            pick(item.dataset.id, item.textContent);
+        }
+    });
+    input.addEventListener('blur', () => {
+        clearTimeout(timer);
+        requestSeq++;
+        close();
+        input.value = input.dataset.currentName || '';
+    });
+    input.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !menu.hidden) {
+            event.stopPropagation();
+            close();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            const first = menu.hidden ? null : menu.querySelector('.dt-artist-picker-item');
+            if (first) {
+                pick(first.dataset.id, first.textContent);
+            }
+        }
+    });
+}
+
+// Discard puts the saved artist back (the hidden artistId is restored with the rest of the form)
+function resetArtistPicker() {
+    const input = document.getElementById('artistPickerInput');
+    if (input) {
+        input.value = input.dataset.initialName || '';
+        input.dataset.currentName = input.value;
+    }
 }
 
 function initializeTagChipSelect() {

@@ -12,7 +12,10 @@ public final class ChartOverviewRows {
     private ChartOverviewRows() {
     }
 
-    /** One song's run on a chart. {@code tiers} holds the span at #1, Top 5, Top 10 (and Top 20 / 50 / 100 on the Hot 100). */
+    /**
+     * One song's run on a chart. {@code tiers} holds the span at #1, Top 5, Top 10 (and Top 20 / 50 / 100 on the Hot 100).
+     * {@code releaseDate}: the song's (else its album's) release date, filled in only for the rows of the page shown.
+     */
     public record SongRow(
             String runKey,
             Integer songId,
@@ -39,10 +42,20 @@ public final class ChartOverviewRows {
             int[] tiers,
             boolean retired,
             int rawVariantCount,
-            List<String> linkedSongTitles) {
+            List<String> linkedSongTitles,
+            String releaseDate) {
+
+        public SongRow withReleaseDate(String date) {
+            return new SongRow(runKey, songId, albumId, artistId, title, artistName, albumName, gender, matched, coverUrl,
+                    coverHoverUrl, span, actualSpan, peak, spanAtPeak, debutPosition, debutDate, debutKey, peakDate, peakKey,
+                    lastDate, lastKey, tiers, retired, rawVariantCount, linkedSongTitles, date);
+        }
     }
 
-    /** One album's songs (or the album itself, on the weekly album chart) on a chart. */
+    /**
+     * One album's songs (or the album itself, on the weekly album chart) on a chart.
+     * {@code releaseDate}: the album's release date, filled in only for the rows of the page shown.
+     */
     public record AlbumRow(
             Integer albumId,
             Integer artistId,
@@ -63,7 +76,14 @@ public final class ChartOverviewRows {
             String peakKey,
             String lastDate,
             String lastKey,
-            List<String> numberOneTitles) {
+            List<String> numberOneTitles,
+            String releaseDate) {
+
+        public AlbumRow withReleaseDate(String date) {
+            return new AlbumRow(albumId, artistId, albumName, artistName, gender, coverUrl, songs, span, peak, spanAtPeak,
+                    numberOnes, spanAtNumberOne, debutPosition, debutDate, debutKey, peakDate, peakKey, lastDate, lastKey,
+                    numberOneTitles, date);
+        }
     }
 
     /** One artist's totals on a chart, song side and album side. */

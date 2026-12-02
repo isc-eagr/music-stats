@@ -47,12 +47,14 @@
     </span>
 </a>
 
-<!-- Listening span as First play / Last play rows (no title: the rows speak for themselves).
-     Dates cover every play, primary and legacy alike.
+<!-- Release date plus listening span as First play / Last play rows (no title: the rows speak for themselves).
+     Play dates cover every play, primary and legacy alike.
+     showRelease adds the Release date row on top (album and song pages); release / releaseRec are its date and recency.
      firstRec / lastRec (DateFormatUtils.Recency) add how long ago each was, with the list Table view recency dot.
      firstSong / lastSong (anything with id and name) add the song behind each end; null leaves it out. -->
-<div th:fragment="hero-span(first, firstRec, firstSong, last, lastRec, lastSong)" class="dt-hero-span">
+<div th:fragment="hero-span(showRelease, release, releaseRec, first, firstRec, firstSong, last, lastRec, lastSong)" class="dt-hero-span">
         <dl class="dt-run-rows">
+            <div th:if="${showRelease}"><dt>Release date</dt><dd><th:block th:text="${release != null ? release : 'N/A'}">N/A</th:block><span th:if="${releaseRec != null}" class="dt-ago"><span class="dt-rec-dot" th:classappend="${releaseRec.level()}" aria-hidden="true"></span><th:block th:text="${releaseRec.ago()}">1 year ago</th:block></span></dd></div>
             <div><dt>First play</dt><dd><a th:if="${firstSong != null}" th:href="@{'/songs/' + ${firstSong.id}}" th:text="${firstSong.name}" th:title="${firstSong.name}">Song</a><th:block th:text="${first != null ? first : 'N/A'}">N/A</th:block><span th:if="${firstRec != null}" class="dt-ago"><span class="dt-rec-dot" th:classappend="${firstRec.level()}" aria-hidden="true"></span><th:block th:text="${firstRec.ago()}">1 year ago</th:block></span></dd></div>
             <div><dt>Last play</dt><dd><a th:if="${lastSong != null}" th:href="@{'/songs/' + ${lastSong.id}}" th:text="${lastSong.name}" th:title="${lastSong.name}">Song</a><th:block th:text="${last != null ? last : 'N/A'}">N/A</th:block><span th:if="${lastRec != null}" class="dt-ago"><span class="dt-rec-dot" th:classappend="${lastRec.level()}" aria-hidden="true"></span><th:block th:text="${lastRec.ago()}">1 year ago</th:block></span></dd></div>
         </dl>

@@ -220,7 +220,7 @@
             html += '<div class="wk-sub">' + sectionHead('Close calls', 'Just missed the countdown.') + closeCallsHtml(closeCalls) + '</div>';
         }
         if (fallOffs.length) {
-            html += '<div class="wk-sub">' + sectionHead('Fall-offs', 'Dropped out since the previous chart. # is the last position held.') + tableHtml(fallOffs, 'falloff') + '</div>';
+            html += '<div class="wk-sub">' + sectionHead('Fall-offs') + tableHtml(fallOffs, 'falloff') + '</div>';
         }
         content.innerHTML = html + '</section>';
     }

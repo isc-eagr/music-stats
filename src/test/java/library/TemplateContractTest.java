@@ -30,7 +30,6 @@ class TemplateContractTest {
         for (String file : List.of("global.css", "catalog-detail.css", "config.css", "playground.css")) {
             assertThat(Files.readString(css.resolve(file), StandardCharsets.UTF_8)).as(file).contains(frame);
         }
-        assertThat(read("charts/overview.html")).contains(frame);
         // The Number Ones pages use the shared .container frame and the chart overview tokens
         assertThat(read("charts/number-ones.html")).contains("class=\"container co-page n1-page\"");
         // The weekly chart and the recap pages use the shared .container frame from global.css
@@ -59,8 +58,20 @@ class TemplateContractTest {
 
         // Only desktop-only columns carry wk-desk; Plays must not, so phones show it without expanding the row
         assertThat(rows)
-                .contains("<th class=\"wk-c-num\" th:attr=\"data-sort=${sortable ? 'number' : null}\">Plays</th>")
-                .contains("<td class=\"wk-c-num\" th:attr=\"data-sort-val=${entry.playCount != null ? entry.playCount : -1}\">");
+                .contains("<th th:if=\"${mode != 'falloff'}\" class=\"wk-c-num\" th:attr=\"data-sort=${sortable ? 'number' : null}\">Plays</th>")
+                .contains("<td th:if=\"${mode != 'falloff'}\" class=\"wk-c-num\" th:attr=\"data-sort-val=${entry.playCount != null ? entry.playCount : -1}\">");
+    }
+
+    @Test
+    void weeklyFallOffsHaveNoPlaysColumnOrHelperText() throws IOException {
+        String weekly = read("charts/weekly.html");
+
+        assertThat(weekly)
+                .contains("head('song', 'falloff')")
+                .contains("head('album', 'falloff')")
+                .doesNotContain("Dropped out since");
+        assertThat(Files.readString(Path.of("src/main/resources/static/js/chart-recap.js"), StandardCharsets.UTF_8))
+                .doesNotContain("Dropped out since");
     }
 
     @Test
@@ -83,7 +94,7 @@ class TemplateContractTest {
 
         assertThat(recap)
                 .contains("window.chartRecapConfig = /*[[${recapConfig}]]*/ {};")
-                .contains("@{/js/chart-run.js(v=1)}")
+                .contains("@{/js/chart-run.js(v=3)}")
                 .contains("@{/js/chart-recap.js}")
                 .contains("id=\"recapContent\"");
     }
@@ -177,7 +188,8 @@ class TemplateContractTest {
             assertThat(html).contains("switchView('card')");
             assertThat(html).contains("switchView('table')");
             assertThat(html).doesNotContain("switchView('graphs')", "fragments/graphs-view", "chartjs-plugin-datalabels");
-            assertThat(doc.select("#viewToggle .view-btn").eachText()).containsExactly("Cards", "Table");
+            assertThat(doc.select(".page-nav #viewToggle .page-nav-tab").eachText()).containsExactly("Cards", "Table");
+            assertThat(doc.select(".catalog-toolbar-heading .view-toggle, .catalog-toolbar-heading #viewToggle")).isEmpty();
             assertThat(doc.select(".catalog-toolbar-actions [data-graphs-source='" + page.entityType() + "']"))
                     .hasSize(1).extracting(Element::text).containsExactly("Explore graphs");
         }
@@ -230,8 +242,8 @@ class TemplateContractTest {
         }
 
         Document artists = parse("artists/list.html");
-        Element scope = artists.selectFirst(".catalog-toolbar-heading > #viewToggle + .scope-toggles");
-        assertThat(scope).describedAs("Include toggles sit right after Cards/Table").isNotNull();
+        Element scope = artists.selectFirst(".page-nav-row > #viewToggle + .page-nav-spacer + .scope-toggles");
+        assertThat(scope).describedAs("Include toggles sit at the right end of the View row").isNotNull();
         assertThat(scope.select(".scope-toggle input[type=checkbox]")).extracting(Element::id)
                 .containsExactly("artistIncludeMainToggle", "artistIncludeGroupsToggle", "artistIncludeFeaturedToggle");
         assertThat(artists.select(".catalog-toolbar-search-row .scope-toggles, .toggles-container")).isEmpty();

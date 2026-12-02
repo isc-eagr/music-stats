@@ -479,11 +479,15 @@ public class AlbumService {
         }
     }
     
+    @Transactional
     public Album saveAlbum(Album album) {
-        // Get the old album name to check if it changed
-        String oldName = jdbcTemplate.queryForObject(
-            "SELECT name FROM Album WHERE id = ?", String.class, album.getId());
-        
+        // Get the old album name and artist to check if they changed
+        Map<String, Object> oldData = jdbcTemplate.queryForMap(
+            "SELECT name, artist_id FROM Album WHERE id = ?", album.getId());
+        String oldName = (String) oldData.get("name");
+        Integer oldArtistId = oldData.get("artist_id") != null ? ((Number) oldData.get("artist_id")).intValue() : null;
+        boolean artistChanged = oldArtistId != null && album.getArtistId() != null && !oldArtistId.equals(album.getArtistId());
+
         String sql = """
             UPDATE Album 
             SET name = ?, artist_id = ?, release_date = ?, 
@@ -510,10 +514,25 @@ public class AlbumService {
             album.getId()
         );
         
-        // If album name changed, update all associated plays and try to match unmatched ones
-        if (oldName != null && !oldName.equals(album.getName())) {
+        // A new album artist takes along the album's songs credited to the old one (songs by other
+        // artists, like compilation tracks, keep their artist), and their plays get the new artist name
+        if (artistChanged) {
+            jdbcTemplate.update("UPDATE Song SET artist_id = ?, update_date = CURRENT_TIMESTAMP WHERE album_id = ? AND artist_id = ?",
+                album.getArtistId(), album.getId(), oldArtistId);
+            jdbcTemplate.update("""
+                UPDATE Play
+                SET artist = (SELECT name FROM Artist WHERE id = ?)
+                WHERE song_id IN (SELECT id FROM Song WHERE album_id = ? AND artist_id = ?)
+                """, album.getArtistId(), album.getId(), album.getArtistId());
+        }
+
+        // If album name changed, update all associated plays
+        boolean nameChanged = oldName != null && !oldName.equals(album.getName());
+        if (nameChanged) {
             updatePlaysForAlbumNameChange(album.getId(), album.getName());
-            // Only try to match unmatched plays if name changed (expensive operation)
+        }
+        // Only try to match unmatched plays if name or artist changed (expensive operation)
+        if (nameChanged || artistChanged) {
             tryMatchUnmatchedPlaysForAlbum(album.getId(), album.getName());
         }
         

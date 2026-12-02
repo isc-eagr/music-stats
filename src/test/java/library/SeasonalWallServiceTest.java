@@ -177,11 +177,11 @@ class SeasonalWallServiceTest {
         assertThat(document.select(".sw-grid:not(.sw-head) > .sw-tile")).hasSize(10);
         assertThat(document.select(".sw-tile.sw-crowned .sw-title").text()).isEqualTo("Bidi Bidi Bom Bom");
         assertThat(document.select(".sw-tile.sw-yeartile")).hasSize(2);
-        assertThat(document.select(".co-menubar a.co-tone-seasonal.active").text()).isEqualTo("Seasonal / Yearly");
-        assertThat(document.select(".view-toggle a")).extracting(link -> link.attr("href"))
-                .containsExactly("/charts/seasonal/overview?overviewTab=song",
-                        "/charts/seasonal/overview?overviewTab=song&view=table",
-                        "/charts/yearly/overview?overviewTab=song&view=table");
+        assertThat(document.select(".page-nav a.page-nav-tab.co-tone-seasonal.active").text()).isEqualTo("Seasonal / Yearly");
+        assertThat(document.select(".page-nav a.page-nav-link").eachText()).containsExactly("Latest season", "Latest year");
+        // The old Seasonal / Yearly table views were retired: no view switcher, nothing links to view=table
+        assertThat(document.select(".view-toggle")).isEmpty();
+        assertThat(document.select("a[href*=view=table]")).isEmpty();
         assertThat(document.select(".sw-tile.sw-empty a.sw-placeholder").attr("href")).isEqualTo("/charts/seasonal/2024-Summer");
         assertThat(document.select(".sw-foot .sw-d.bub")).hasSize(1);
         assertThat(document.select("#swArtistBoard")).isEmpty();
@@ -236,6 +236,6 @@ class SeasonalWallServiceTest {
         assertThat(document.select("#swArtistBoard tbody tr.sw-female .sw-artist-name").text()).isEqualTo("Selena");
         assertThat(document.select(".sw-grid, .co-summary, .view-toggle")).isEmpty();
         assertThat(document.select("script[src='/js/seasonal-artists.js']")).hasSize(1);
-        assertThat(document.select("#swIncludeFeatured[checked]")).hasSize(1);
+        assertThat(document.select(".page-nav-row:first-child #swIncludeFeatured[checked]")).hasSize(1);
     }
 }

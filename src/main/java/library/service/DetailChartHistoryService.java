@@ -2,6 +2,11 @@ package library.service;
 
 import library.dto.ChartHistoryDTO;
 import library.dto.ChartHistoryViewDTO;
+import library.dto.ChartHistoryViewDTO.Board;
+import library.dto.ChartHistoryViewDTO.BoardCell;
+import library.dto.ChartHistoryViewDTO.BoardColumn;
+import library.dto.ChartHistoryViewDTO.BoardRow;
+import library.dto.ChartHistoryViewDTO.BoardStat;
 import library.dto.ChartHistoryViewDTO.Calendar;
 import library.dto.ChartHistoryViewDTO.CalendarCell;
 import library.dto.ChartHistoryViewDTO.CalendarGrid;
@@ -9,10 +14,6 @@ import library.dto.ChartHistoryViewDTO.CalendarItem;
 import library.dto.ChartHistoryViewDTO.CalendarYear;
 import library.dto.ChartHistoryViewDTO.HitCard;
 import library.dto.ChartHistoryViewDTO.HitSection;
-import library.dto.ChartHistoryViewDTO.Segment;
-import library.dto.ChartHistoryViewDTO.SpreadRow;
-import library.dto.ChartHistoryViewDTO.Tile;
-import library.dto.ChartHistoryViewDTO.TileStat;
 import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
@@ -27,7 +28,7 @@ import java.util.TreeMap;
 
 /**
  * Builds the Chart History tab of the detail pages from the chart data the controllers already load
- * (no queries of its own): chart tiles, the "Where they peaked" spread, the hit cards per run chart
+ * (no queries of its own): the overview scoreboard, the hit cards per run chart
  * and the Seasonal + Yearly calendar.
  */
 @Service
@@ -43,10 +44,18 @@ public class DetailChartHistoryService {
     public record Placement(String name, String href, String periodKey, int position, String note) {
     }
 
+    /** page: artist, album or song (the detail page the tab sits on). */
     record Charts(List<HitCard> weeklySongs, List<HitCard> weeklyAlbums,
                   List<HitCard> bb, List<HitCard> pc, List<HitCard> trl,
                   List<Placement> seasonalSongs, List<Placement> yearlySongs,
-                  List<Placement> seasonalAlbums, List<Placement> yearlyAlbums, boolean singleSong) {
+                  List<Placement> seasonalAlbums, List<Placement> yearlyAlbums, String page) {
+        boolean singleSong() {
+            return "song".equals(page);
+        }
+
+        boolean albumPage() {
+            return "album".equals(page);
+        }
     }
 
     /** bb / pc / trl rows may carry owner_id, owner_name and featured_on (the toggle-scoped artist queries). */
@@ -58,7 +67,7 @@ public class DetailChartHistoryService {
         return build(new Charts(weeklyCards(songs), weeklyCards(albums),
                 recapCards(bb, "bb", artistId), recapCards(pc, "pc", artistId), recapCards(trl, "trl", artistId),
                 placements(seasonalSongs, "song"), placements(yearlySongs, "song"),
-                placements(seasonalAlbums, "album"), placements(yearlyAlbums, "album"), false));
+                placements(seasonalAlbums, "album"), placements(yearlyAlbums, "album"), "artist"));
     }
 
     public ChartHistoryViewDTO forAlbum(int albumId, String albumName, List<ChartHistoryDTO> albumHistory,
@@ -71,64 +80,27 @@ public class DetailChartHistoryService {
         return build(new Charts(albumSongCards(albumSongs, albumId), weeklyCards(albumHistory),
                 recapCards(bb, "bb", null), recapCards(pc, "pc", null), recapCards(trl, "trl", null),
                 placements(seasonalSongs, "song"), placements(yearlySongs, "song"),
-                itemPlacements(seasonalAlbum, albumName, albumHref), itemPlacements(yearlyAlbum, albumName, albumHref), false));
+                itemPlacements(seasonalAlbum, albumName, albumHref), itemPlacements(yearlyAlbum, albumName, albumHref), "album"));
     }
 
-    public ChartHistoryViewDTO forSong(int songId, String songName, Integer albumId, List<ChartHistoryDTO> songHistory,
+    /** releaseLabel: the song's release date (its album's when it has none) as dd-MMM-yyyy, or null. */
+    public ChartHistoryViewDTO forSong(int songId, String songName, Integer albumId, String releaseLabel,
+                                       List<ChartHistoryDTO> songHistory,
                                        List<Map<String, Object>> seasonal, List<Map<String, Object>> yearly,
                                        Map<String, Object> bbStats, Map<String, Object> pcStats,
                                        Map<String, Object> trlStats) {
         String songHref = "/songs/" + songId;
         return build(new Charts(weeklyCards(songHistory), List.of(),
-                songStatsCard(bbStats, "bb", songId, songName, albumId),
-                songStatsCard(pcStats, "pc", songId, songName, albumId),
-                songStatsCard(trlStats, "trl", songId, songName, albumId),
+                songStatsCard(bbStats, "bb", songId, songName, albumId, releaseLabel),
+                songStatsCard(pcStats, "pc", songId, songName, albumId, releaseLabel),
+                songStatsCard(trlStats, "trl", songId, songName, albumId, releaseLabel),
                 itemPlacements(seasonal, songName, songHref), itemPlacements(yearly, songName, songHref),
-                List.of(), List.of(), true));
+                List.of(), List.of(), "song"));
     }
 
     ChartHistoryViewDTO build(Charts c) {
-        List<Tile> tiles = new ArrayList<>();
-        List<HitCard> weekly = concat(c.weeklySongs(), c.weeklyAlbums());
-        if (!weekly.isEmpty()) {
-            tiles.add(cardTile("weekly", "Weekly", "weekly", c.weeklySongs(), c.weeklyAlbums(), "week", "weekly", c.singleSong()));
-        }
-        List<Placement> seasonal = concat(c.seasonalSongs(), c.seasonalAlbums());
-        if (!seasonal.isEmpty()) {
-            tiles.add(placementTile("seasonal", "Seasonal", seasonal, "season", c.singleSong()));
-        }
-        List<Placement> yearly = concat(c.yearlySongs(), c.yearlyAlbums());
-        if (!yearly.isEmpty()) {
-            tiles.add(placementTile("yearly", "Yearly", yearly, "year", c.singleSong()));
-        }
-        if (!c.bb().isEmpty()) {
-            tiles.add(cardTile("bb", "Hot 100", "bb", c.bb(), List.of(), "week", "bb", c.singleSong()));
-        }
-        if (!c.pc().isEmpty()) {
-            tiles.add(cardTile("pc", "Vato's Cuntdown", "pc", c.pc(), List.of(), "day", "pc", c.singleSong()));
-        }
-        if (!c.trl().isEmpty()) {
-            tiles.add(cardTile("trl", "TRL", "trl", c.trl(), List.of(), "day", "trl", c.singleSong()));
-        }
-
-        // No "Where they peaked" spread on the song page: every bar would be a single entry.
-        List<SpreadRow> spread = new ArrayList<>();
-        List<SpreadRow> periodSpread = new ArrayList<>();
-        if (!c.singleSong()) {
-            addSpread(spread, "Weekly songs", "weekly", c.weeklySongs());
-            addSpread(spread, "Weekly albums", "weekly", c.weeklyAlbums());
-            addSpread(spread, "Hot 100", "bb", c.bb());
-            addSpread(spread, "Vato's Cuntdown", "pc", c.pc());
-            addSpread(spread, "TRL", "trl", c.trl());
-
-            addPeriodSpread(periodSpread, "Seasonal songs", c.seasonalSongs());
-            addPeriodSpread(periodSpread, "Seasonal albums", c.seasonalAlbums());
-            addPeriodSpread(periodSpread, "Yearly songs", c.yearlySongs());
-            addPeriodSpread(periodSpread, "Yearly albums", c.yearlyAlbums());
-        }
-
         List<HitSection> sections = new ArrayList<>();
-        if (!weekly.isEmpty()) {
+        if (!c.weeklySongs().isEmpty() || !c.weeklyAlbums().isEmpty()) {
             sections.add(new HitSection("weekly", "Weekly hits", "wks", WEEKLY_SONG_SCALE, WEEKLY_ALBUM_SCALE,
                     "/charts/weekly/{key}", sorted(c.weeklySongs()), sorted(c.weeklyAlbums())));
         }
@@ -138,54 +110,122 @@ public class DetailChartHistoryService {
 
         Calendar calendar = new Calendar(grid("songs", c.seasonalSongs(), c.yearlySongs()),
                 grid("albums", c.seasonalAlbums(), c.yearlyAlbums()));
-        return new ChartHistoryViewDTO(tiles, spread, periodSpread, sections, calendar);
+        return new ChartHistoryViewDTO(board(c), sections, calendar);
     }
 
-    // ── Tiles and spread ──
+    // ── Scoreboard ──
 
     /**
-     * Run chart tile: best peak with the weeks (or days) spent there across every entry that reached it,
-     * then songs / albums, total time on the chart and how many entries hit #1 (top 10 when none did).
-     * singleSong (song page): only the time on the chart, since the counts would always read 1.
+     * Charts across (only those with entries), songs and albums down. Artist page: Songs then Albums; album page:
+     * This album then Its songs; song page: This song only. A row is left out when it has no entries at all.
      */
-    private Tile cardTile(String key, String name, String tone, List<HitCard> songs, List<HitCard> albums,
-                          String timeUnit, String target, boolean singleSong) {
-        List<HitCard> cards = concat(songs, albums);
+    Board board(Charts c) {
+        List<BoardColumn> columns = new ArrayList<>();
+        if (!c.weeklySongs().isEmpty() || !c.weeklyAlbums().isEmpty()) columns.add(new BoardColumn("weekly", "Weekly", "weekly"));
+        if (!c.seasonalSongs().isEmpty() || !c.seasonalAlbums().isEmpty()) columns.add(new BoardColumn("seasonal", "Seasonal", "seasonal"));
+        if (!c.yearlySongs().isEmpty() || !c.yearlyAlbums().isEmpty()) columns.add(new BoardColumn("yearly", "Yearly", "yearly"));
+        if (!c.bb().isEmpty()) columns.add(new BoardColumn("bb", "Hot 100", "bb"));
+        if (!c.pc().isEmpty()) columns.add(new BoardColumn("pc", "Vato's Cuntdown", "pc"));
+        if (!c.trl().isEmpty()) columns.add(new BoardColumn("trl", "TRL", "trl"));
+
+        boolean hasSongs = !c.weeklySongs().isEmpty() || !c.seasonalSongs().isEmpty() || !c.yearlySongs().isEmpty()
+                || !c.bb().isEmpty() || !c.pc().isEmpty() || !c.trl().isEmpty();
+        boolean hasAlbums = !c.weeklyAlbums().isEmpty() || !c.seasonalAlbums().isEmpty() || !c.yearlyAlbums().isEmpty();
+        BoardRow songs = hasSongs
+                ? boardRow("songs", c.singleSong() ? "This song" : c.albumPage() ? "Its songs" : "Songs", columns, c, c.singleSong())
+                : null;
+        BoardRow albums = hasAlbums
+                ? boardRow("albums", c.albumPage() ? "This album" : "Albums", columns, c, c.albumPage())
+                : null;
+        List<BoardRow> rows = new ArrayList<>();
+        for (BoardRow row : c.albumPage() ? new BoardRow[]{albums, songs} : new BoardRow[]{songs, albums}) {
+            if (row != null) rows.add(row);
+        }
+        return new Board(columns, rows);
+    }
+
+    /** singleItem: the row is the page's own song or album, so counts of songs / albums would always read 1. */
+    private BoardRow boardRow(String view, String label, List<BoardColumn> columns, Charts c, boolean singleItem) {
+        boolean songs = "songs".equals(view);
+        List<BoardCell> cells = new ArrayList<>();
+        for (BoardColumn col : columns) {
+            String key = col.key() + "-" + view;
+            cells.add(switch (col.key()) {
+                case "weekly" -> runCell(key, col, view, songs ? c.weeklySongs() : c.weeklyAlbums(), "week", singleItem);
+                case "seasonal" -> placementCell(key, col, view, songs ? c.seasonalSongs() : c.seasonalAlbums(), true, singleItem);
+                case "yearly" -> placementCell(key, col, view, songs ? c.yearlySongs() : c.yearlyAlbums(), false, singleItem);
+                default -> songs
+                        ? runCell(key, col, view, "bb".equals(col.key()) ? c.bb() : "pc".equals(col.key()) ? c.pc() : c.trl(),
+                                "bb".equals(col.key()) ? "week" : "day", singleItem)
+                        : emptyCell(key, col, view, "No album chart");
+            });
+        }
+        return new BoardRow(view, label, cells);
+    }
+
+    /**
+     * Run chart cell: best peak with the weeks (or days) spent there across every entry that reached it,
+     * then how many songs / albums charted and their total time on the chart.
+     */
+    private BoardCell runCell(String key, BoardColumn col, String view, List<HitCard> cards, String unit, boolean singleItem) {
+        if (cards.isEmpty()) {
+            return emptyCell(key, col, view, "Not charted");
+        }
         int best = cards.stream().mapToInt(HitCard::peak).min().orElse(0);
         int atBest = cards.stream().filter(card -> card.peak() == best).mapToInt(card -> intOr(card.atPeak())).sum();
-        List<TileStat> stats = new ArrayList<>();
-        if (!singleSong && !songs.isEmpty()) stats.add(new TileStat(number(songs.size()), plural(songs.size(), "song")));
-        if (!singleSong && !albums.isEmpty()) stats.add(new TileStat(number(albums.size()), plural(albums.size(), "album")));
         int time = cards.stream().mapToInt(HitCard::total).sum();
-        stats.add(new TileStat(number(time), plural(time, timeUnit)));
-        if (!singleSong) stats.add(hitsStat(cards.stream().map(HitCard::peak).toList()));
-        return new Tile(key, name, tone, best, atBest, plural(atBest, timeUnit) + " at #" + best, stats, target);
+        String shortUnit = "week".equals(unit) ? "wk" : "day";
+        List<BoardStat> stats = new ArrayList<>();
+        if (singleItem) {
+            stats.add(new BoardStat("", number(time), plural(time, shortUnit) + " on chart"));
+        } else {
+            stats.add(new BoardStat("", number(cards.size()), plural(cards.size(), "songs".equals(view) ? "song" : "album")));
+            stats.add(new BoardStat("", number(time), plural(time, shortUnit)));
+        }
+        return new BoardCell(key, col.key(), col.tone(), col.key(), view, best, atBest, count(atBest, unit) + " at #" + best, stats, null);
     }
 
     /**
-     * Seasonal / yearly tile: best placement with how many times it was reached, periods, entries, #1s.
-     * singleSong (song page): no entries count, since it always equals the periods.
+     * Seasonal / yearly cell: best placement with how many times it was reached. A single placement names its
+     * period ("Winter 2024", "in 2024"); several count the songs / albums and the periods.
      */
-    private Tile placementTile(String key, String name, List<Placement> placements, String periodUnit, boolean singleSong) {
+    private BoardCell placementCell(String key, BoardColumn col, String view, List<Placement> placements,
+                                    boolean seasonal, boolean singleItem) {
+        if (placements.isEmpty()) {
+            return emptyCell(key, col, view, "Not charted");
+        }
         int best = placements.stream().mapToInt(Placement::position).min().orElse(0);
         int atBest = (int) placements.stream().filter(p -> p.position() == best).count();
-        Set<String> periods = new HashSet<>();
-        placements.forEach(p -> periods.add(p.periodKey()));
-        List<TileStat> stats = new ArrayList<>();
-        stats.add(new TileStat(number(periods.size()), plural(periods.size(), periodUnit)));
-        if (!singleSong) stats.add(new TileStat(number(placements.size()), plural(placements.size(), "entry")));
-        stats.add(hitsStat(placements.stream().map(Placement::position).toList()));
-        return new Tile(key, name, "weekly", best, atBest, plural(atBest, "time") + " at #" + best, stats, "calendar");
+        List<BoardStat> stats = new ArrayList<>();
+        if (placements.size() == 1) {
+            stats.add(periodStat(placements.get(0).periodKey(), seasonal));
+        } else {
+            if (!singleItem) {
+                Set<String> items = new HashSet<>();
+                placements.forEach(p -> items.add(p.href() != null ? p.href() : String.valueOf(p.name())));
+                stats.add(new BoardStat("", number(items.size()), plural(items.size(), "songs".equals(view) ? "song" : "album")));
+            }
+            Set<String> periods = new HashSet<>();
+            placements.forEach(p -> periods.add(p.periodKey()));
+            stats.add(new BoardStat("", number(periods.size()), plural(periods.size(), seasonal ? "season" : "year")));
+        }
+        return new BoardCell(key, col.key(), col.tone(), "calendar", view, best, atBest, count(atBest, "time") + " at #" + best, stats, null);
     }
 
-    /** Entries that reached #1, or the top 10 when none did. */
-    private static TileStat hitsStat(List<Integer> peaks) {
-        long ones = peaks.stream().filter(p -> p == 1).count();
-        if (ones > 0) {
-            return new TileStat(number(ones), "at #1");
+    /** "2024-Winter" reads Winter 2024, "2024" reads in 2024. */
+    private static BoardStat periodStat(String periodKey, boolean seasonal) {
+        String[] parts = periodKey == null ? new String[0] : periodKey.split("-");
+        if (seasonal && parts.length == 2) {
+            return new BoardStat(parts[1], parts[0], "");
         }
-        return new TileStat(number(peaks.stream().filter(p -> p <= 10).count()), "top 10");
+        return new BoardStat(seasonal ? "" : "in", String.valueOf(periodKey), "");
     }
+
+    private static BoardCell emptyCell(String key, BoardColumn col, String view, String label) {
+        return new BoardCell(key, col.key(), col.tone(), null, view, 0, 0, null, List.of(), label);
+    }
+
+    // ── Spread ──
 
     private static String number(long value) {
         return String.format(java.util.Locale.ENGLISH, "%,d", value);
@@ -197,36 +237,6 @@ public class DetailChartHistoryService {
         return counted.substring(counted.indexOf(' ') + 1);
     }
 
-    private void addSpread(List<SpreadRow> rows, String name, String tone, List<HitCard> cards) {
-        addSpreadRow(rows, name, tone, cards.stream().map(HitCard::peak).toList());
-    }
-
-    /** One count per song or album: its best placement across the periods. */
-    private void addPeriodSpread(List<SpreadRow> rows, String name, List<Placement> placements) {
-        Map<String, Integer> best = new java.util.LinkedHashMap<>();
-        for (Placement p : placements) {
-            String key = p.href() != null ? p.href() : String.valueOf(p.name());
-            best.merge(key, p.position(), Math::min);
-        }
-        addSpreadRow(rows, name, "weekly", List.copyOf(best.values()));
-    }
-
-    private void addSpreadRow(List<SpreadRow> rows, String name, String tone, List<Integer> peaks) {
-        if (peaks.isEmpty()) {
-            return;
-        }
-        int[] counts = new int[4];
-        peaks.forEach(peak -> counts[bandIndex(peak)]++);
-        String[] bands = {"one", "top5", "top10", "rest"};
-        List<Segment> segments = new ArrayList<>();
-        for (int i = 0; i < 4; i++) {
-            if (counts[i] > 0) {
-                segments.add(new Segment(bands[i], counts[i]));
-            }
-        }
-        rows.add(new SpreadRow(name, tone, segments, peaks.size()));
-    }
-
     private void addRecapSection(List<HitSection> sections, String key, String title, String unit, int scale,
                                  String periodHref, List<HitCard> cards) {
         if (!cards.isEmpty()) {
@@ -234,20 +244,12 @@ public class DetailChartHistoryService {
         }
     }
 
-    static int bandIndex(int position) {
-        if (position <= 1) return 0;
-        if (position <= 5) return 1;
-        if (position <= 10) return 2;
-        return 3;
-    }
-
+    /** Calendar cell colour: one (#1), top5 (#2-#5), top10 (#6-#10) or rest. */
     static String band(int position) {
-        return switch (bandIndex(position)) {
-            case 0 -> "one";
-            case 1 -> "top5";
-            case 2 -> "top10";
-            default -> "rest";
-        };
+        if (position <= 1) return "one";
+        if (position <= 5) return "top5";
+        if (position <= 10) return "top10";
+        return "rest";
     }
 
     // ── Calendar ──
@@ -356,16 +358,14 @@ public class DetailChartHistoryService {
             if (d.getSourceArtistName() != null && (d.isFeaturedOn() || d.isFromGroup())) {
                 sub = (d.isFeaturedOn() ? "feat. on " : "by ") + d.getSourceArtistName();
                 subHref = d.getSourceArtistId() != null ? "/artists/" + d.getSourceArtistId() : null;
-            } else if (d.getReleaseDate() != null) {
-                sub = "Released " + d.getReleaseDate();
             }
             cards.add(new HitCard(album ? "album" : "song", d.getId(), d.getName(),
                     (album ? "/albums/" : "/songs/") + d.getId(), sub, subHref, cover, fallback, initials(d.getName()),
-                    d.getPeakPosition(), intOr(d.getTotalWeeks()), d.getWeeksAtPeak(),
+                    d.getPeakPosition(), intOr(d.getTotalWeeks()), d.getWeeksAtPeak(), d.getReleaseDate(),
                     d.getDebutDate(), d.getDebutWeek() != null ? "/charts/weekly/" + d.getDebutWeek() : null,
                     d.getPeakDate(), d.getPeakWeek() != null ? "/charts/weekly/" + d.getPeakWeek() : null,
                     (album ? "/charts/album/" : "/charts/song/") + d.getId() + "/run",
-                    d.getInItunes(), d.getTotalWeekBreakdownItems()));
+                    d.getTotalWeekBreakdownItems()));
         }
         return cards;
     }
@@ -382,10 +382,10 @@ public class DetailChartHistoryService {
             String peakWeek = str(s.get("peakWeek"));
             cards.add(new HitCard("song", id, name, "/songs/" + id, null, null,
                     songImage(id), albumImage(albumId), initials(name),
-                    peak, intOr(toInt(s.get("totalWeeks"))), toInt(s.get("weeksAtPeak")),
+                    peak, intOr(toInt(s.get("totalWeeks"))), toInt(s.get("weeksAtPeak")), null,
                     str(s.get("debutDate")), debutWeek != null ? "/charts/weekly/" + debutWeek : null,
                     str(s.get("peakDate")), peakWeek != null ? "/charts/weekly/" + peakWeek : null,
-                    "/charts/song/" + id + "/run", s.get("inItunes") instanceof Boolean b ? b : null, null));
+                    "/charts/song/" + id + "/run", null));
         }
         return cards;
     }
@@ -416,15 +416,16 @@ public class DetailChartHistoryService {
             }
             cards.add(new HitCard("song", id, name, "/songs/" + id, sub, subHref, songImage(id), null, initials(name),
                     peak, intOr(toInt(r.get(bb ? "weeks_on_chart" : "days_on_countdown"))),
-                    toInt(r.get(bb ? "weeks_at_peak" : "days_at_peak")),
+                    toInt(r.get(bb ? "weeks_at_peak" : "days_at_peak")), releaseLabel(r.get("release_date")),
                     displayDate(debut), recapHref(chart, debut), displayDate(peakDate), recapHref(chart, peakDate),
-                    "/charts/" + chart + "/song/" + id + "/run", null, null));
+                    "/charts/" + chart + "/song/" + id + "/run", null));
         }
         return cards;
     }
 
-    /** The song page's own Hot 100 / Cuntdown / TRL stats (weeksOnChart or daysOnCountdown, ...). */
-    List<HitCard> songStatsCard(Map<String, Object> stats, String chart, int songId, String songName, Integer albumId) {
+    /** The song page's own Hot 100 / Cuntdown / TRL stats (weeksOnChart or daysOnCountdown, ...); releaseLabel: dd-MMM-yyyy or null. */
+    List<HitCard> songStatsCard(Map<String, Object> stats, String chart, int songId, String songName, Integer albumId,
+                                String releaseLabel) {
         if (stats == null) return List.of();
         Integer peak = toInt(stats.get("peakPosition"));
         if (peak == null) return List.of();
@@ -434,9 +435,9 @@ public class DetailChartHistoryService {
         return List.of(new HitCard("song", songId, songName, "/songs/" + songId, null, null,
                 songImage(songId), albumId != null ? albumImage(albumId) : null, initials(songName),
                 peak, intOr(toInt(stats.get(bb ? "weeksOnChart" : "daysOnCountdown"))),
-                toInt(stats.get(bb ? "weeksAtPeak" : "daysAtPeak")),
+                toInt(stats.get(bb ? "weeksAtPeak" : "daysAtPeak")), releaseLabel,
                 displayDate(debut), recapHref(chart, debut), displayDate(peakDate), recapHref(chart, peakDate),
-                "/charts/" + chart + "/song/" + songId + "/run", null, null));
+                "/charts/" + chart + "/song/" + songId + "/run", null));
     }
 
     /** Artist / album song placements (songId+songName or albumId+albumName, featuredOn, fromGroup). */
@@ -509,12 +510,22 @@ public class DetailChartHistoryService {
         return sb.isEmpty() ? "-" : sb.toString();
     }
 
-    /** yyyy-MM-dd to dd/MM/yyyy; anything else is returned as is. */
+    /** A release date column (yyyy-MM-dd...) as dd-MMM-yyyy, the format the weekly cards use; null when missing. */
+    static String releaseLabel(Object value) {
+        String date = str(value);
+        if (date == null || date.length() < 10) return null;
+        return displayDate(date);
+    }
+
+    /**
+     * yyyy-MM-dd (time part ignored) to dd-MMM-yyyy, so Hot 100 / Cuntdown / TRL cards read like the weekly ones;
+     * anything else is returned as is.
+     */
     static String displayDate(String value) {
         if (value == null || value.isBlank()) return null;
         String day = value.length() > 10 ? value.substring(0, 10) : value;
         if (day.matches("\\d{4}-\\d{2}-\\d{2}")) {
-            return day.substring(8, 10) + "/" + day.substring(5, 7) + "/" + day.substring(0, 4);
+            return library.util.DateFormatUtils.formatIsoDateForDisplay(day);
         }
         return value;
     }

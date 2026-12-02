@@ -80,7 +80,10 @@
     text-decoration: none;
 }
 
-.chh-tone-weekly { --chh-tone: var(--ad-c); --chh-tone-rgb: var(--ad-rgb); --chh-tone-text: var(--ad-t); }
+/* Each chart's identity colour, matching the Charts pages (Seasonal green, Yearly violet as on the Season wall) */
+.chh-tone-weekly { --chh-tone: #a3e635; --chh-tone-rgb: 163, 230, 53; --chh-tone-text: #d9f99d; }
+.chh-tone-seasonal { --chh-tone: #34d399; --chh-tone-rgb: 52, 211, 153; --chh-tone-text: #a7f3d0; }
+.chh-tone-yearly { --chh-tone: #a78bfa; --chh-tone-rgb: 167, 139, 250; --chh-tone-text: #c4b5fd; }
 .chh-tone-bb { --chh-tone: #22d3ee; --chh-tone-rgb: 34, 211, 238; --chh-tone-text: #93deea; }
 .chh-tone-pc { --chh-tone: #fa8072; --chh-tone-rgb: 250, 128, 114; --chh-tone-text: #ffd1ca; }
 .chh-tone-trl { --chh-tone: #d1ae58; --chh-tone-rgb: 209, 174, 88; --chh-tone-text: #e5c97f; }
@@ -224,128 +227,110 @@
     color: var(--ad-ink);
 }
 
-/* ── Chart tiles ── */
-/* One column per tile up to four, then rows of three (--chh-tile-cols is set by the template) */
-.chh-tiles {
+/* ── Overview scoreboard ── */
+/* Charts across (--chh-board-cols is set by the template), songs / albums down; scrolls sideways on narrow screens */
+.chh-board {
+    padding: 10px 18px 16px;
+}
+
+.chh-board-scroll {
+    overflow-x: auto;
+}
+
+.chh-board-grid {
     display: grid;
-    grid-template-columns: repeat(var(--chh-tile-cols, 3), minmax(0, 1fr));
-    gap: 12px;
-}
-
-.chh-tile {
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    padding: 16px 16px 14px;
-    border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: #0d0d10;
-    color: #f2f2f4;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-    transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.chh-tile-top {
-    display: flex;
-    justify-content: space-between;
+    grid-template-columns: 104px repeat(var(--chh-board-cols, 4), minmax(170px, 1fr));
+    gap: 8px 10px;
     align-items: center;
-    gap: 8px;
 }
 
-.chh-tile:hover {
-    border-color: rgba(var(--chh-tone-rgb), 0.45);
-}
-
-.chh-tile.is-active {
-    border-color: var(--chh-tone);
-    background: rgba(var(--chh-tone-rgb), 0.12);
-}
-
-.chh-tile-name {
+.chh-board-ch {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    padding: 8px 12px 2px;
+    font-size: 13px;
     font-weight: 700;
     color: var(--chh-soft);
+    white-space: nowrap;
 }
 
-.chh-tile.is-active .chh-tile-name {
-    color: var(--chh-tone-text);
-}
-
-.chh-tile-peak {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-}
-
-.chh-tile-peak .chh-num {
-    font-size: 36px;
-}
-
-.chh-tile-peak .chh-times {
-    font-size: 15px;
-    padding: 3px 8px;
-}
-
-.chh-tile-peak-label {
-    font-size: 10px;
+.chh-board-rl {
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--chh-muted);
 }
 
-.chh-times-label {
-    font-size: 12px;
-    color: var(--chh-soft);
-}
-
-/* Headline counts: big number over a small label, split by hairlines */
-.chh-tile-stats {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.chh-tile.is-active .chh-tile-stats {
-    border-top-color: rgba(var(--chh-tone-rgb), 0.25);
-}
-
-.chh-tile-stat {
+.chh-board-cell {
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    color: #f2f2f4;
     display: flex;
-    flex-direction: column;
-    gap: 3px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 10px;
     min-width: 0;
-    padding: 0 8px;
+    min-height: 58px;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--ad-hair);
+    background: rgba(255, 255, 255, 0.02);
+    transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.chh-tile-stat:first-child {
-    padding-left: 0;
+.chh-board-cell:hover {
+    border-color: rgba(var(--chh-tone-rgb), 0.45);
 }
 
-.chh-tile-stat + .chh-tile-stat {
-    border-left: 1px solid rgba(255, 255, 255, 0.07);
+.chh-board-cell.is-active {
+    border-color: var(--chh-tone);
+    background: rgba(var(--chh-tone-rgb), 0.13);
 }
 
-.chh-tile-stat b {
-    font-size: 19px;
-    color: #fff;
+.chh-board-peak {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
-.chh-tile-stat small {
-    font-size: 11px;
+.chh-board-peak .chh-num {
+    font-size: 28px;
+}
+
+/* The ×n badge takes the chart's colour (Hot 100 cyan, Cuntdown salmon, TRL gold), gold at #1 */
+.chh-board-cell .chh-times:not(.is-one) {
+    color: var(--chh-tone-text);
+    background: rgba(var(--chh-tone-rgb), 0.16);
+    border-color: rgba(var(--chh-tone-rgb), 0.3);
+}
+
+.chh-board-meta {
+    font-size: 12.5px;
     color: var(--chh-muted);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+}
+
+.chh-board-meta b {
+    font-family: var(--chh-num);
+    font-size: 14px;
+    color: #f2f2f4;
+}
+
+.chh-board-empty {
+    display: flex;
+    align-items: center;
+    min-height: 58px;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px dashed rgba(255, 255, 255, 0.1);
+    font-size: 13px;
+    color: #8b8f99;
 }
 
 /* "×19": time spent at the peak, next to the peak itself */
@@ -367,92 +352,6 @@
     color: #fcd34d;
     background: rgba(251, 191, 36, 0.14);
     border-color: rgba(251, 191, 36, 0.4);
-}
-
-/* ── Where they peaked ── */
-.chh-spread-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-/* Seasonal + yearly rows sit apart from the run charts */
-.chh-spread-group {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-top: 6px;
-    padding-top: 16px;
-    border-top: 1px dashed var(--ad-hair);
-}
-
-.chh-spread-rows + .chh-spread-group {
-    margin-top: 10px;
-}
-
-.chh-spread-group-label {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--ad-lbl);
-}
-
-.chh-spread-group-label span {
-    font-weight: 500;
-    letter-spacing: 0.02em;
-    text-transform: none;
-    color: var(--chh-muted);
-}
-
-.chh-spread-row {
-    display: grid;
-    grid-template-columns: 150px minmax(0, 1fr) 64px;
-    gap: 14px;
-    align-items: center;
-}
-
-.chh-spread-name {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #e5e7eb;
-}
-
-.chh-spread-bar {
-    display: flex;
-    gap: 3px;
-    height: 30px;
-    min-width: 0;
-}
-
-.chh-seg {
-    flex-basis: 0;
-    flex-shrink: 1;
-    min-width: 30px;
-    border-radius: 6px;
-    background: var(--chh-band);
-    color: var(--chh-band-ink);
-    font-family: var(--chh-num);
-    font-size: 13px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    padding-left: 10px;
-}
-
-.chh-spread-total {
-    text-align: right;
-    font-size: 12px;
-    color: var(--chh-muted);
-}
-
-.chh-spread-total b {
-    font-family: var(--chh-num);
-    font-size: 15px;
-    color: #f2f2f4;
 }
 
 /* ── Hit cards ── */
@@ -532,6 +431,25 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Detail cards: the name gets up to two lines (two lines plus a "feat. on" line still fit the cover's height) */
+.chh-hit-title.is-wrap .chh-hit-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 17px;
+}
+
+.chh-hit-title.is-wrap {
+    gap: 1px;
+}
+
+.chh-hit-title.is-wrap .chh-hit-sub {
+    line-height: 16px;
 }
 
 .chh-hit-name:hover {
@@ -694,6 +612,18 @@ a.chh-hit-sub:hover {
     line-height: 16px;
 }
 
+/* A gap that lost its label for room (chart-run.js labels the longest ones): a thin dotted break, length in the hover */
+.chh-run-bars .chh-gap.is-quiet,
+.chh-run-bars.is-dense .chh-gap.is-quiet,
+.chh-run-bars.is-large .chh-gap.is-quiet {
+    min-width: 3px;
+    margin: 0 1px;
+}
+
+.chh-run-bars .chh-gap.is-quiet::before {
+    top: 0;
+}
+
 .chh-hit-foot {
     display: flex;
     justify-content: space-between;
@@ -735,6 +665,12 @@ a.chh-hit-sub:hover {
     gap: 2px;
     margin-left: auto;
     text-align: right;
+}
+
+/* With the release date there are three lines: packed tighter so they take the height of the weeks-on-chart block */
+.chh-hit-dates.has-release {
+    gap: 0;
+    line-height: 13px;
 }
 
 .chh-hit-dates b {
@@ -1254,44 +1190,16 @@ a.chh-period-item[href]:hover {
         border-radius: 16px;
     }
 
-    .chh-tiles {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+    .chh-board {
+        padding: 8px 12px 12px;
     }
 
-    .chh-tile {
-        padding: 12px;
-        gap: 10px;
+    .chh-board-grid {
+        grid-template-columns: 84px repeat(var(--chh-board-cols, 4), minmax(150px, 1fr));
     }
 
-    .chh-tile-peak .chh-num {
-        font-size: 28px;
-    }
-
-    .chh-times-label {
-        display: none;
-    }
-
-    /* Two stats per row on a phone */
-    .chh-tile-stats {
-        grid-auto-flow: row;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px 0;
-    }
-
-    .chh-tile-stat:nth-child(odd) {
-        padding-left: 0;
-        border-left: none;
-    }
-
-    .chh-spread-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 6px 10px;
-    }
-
-    .chh-spread-bar {
-        grid-column: 1 / -1;
-        grid-row: 2;
+    .chh-board-peak .chh-num {
+        font-size: 24px;
     }
 
     .chh-grid {

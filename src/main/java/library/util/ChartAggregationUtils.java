@@ -16,6 +16,14 @@ public final class ChartAggregationUtils {
     }
 
     /**
+     * A charted song's release date (yyyy-MM-dd), falling back to its album's, as a scalar subquery over a
+     * CTE named {@code stats} with a {@code song_id} column (the Hot 100 / Cuntdown / TRL chart-history queries).
+     */
+    public static final String SONG_RELEASE_DATE_SQL =
+            "(SELECT COALESCE(rs.release_date, ra.release_date) FROM song rs LEFT JOIN album ra ON ra.id = rs.album_id "
+                    + "WHERE rs.id = stats.song_id)";
+
+    /**
      * Map a lower-cased gender name to the CSS gender class used for styling.
      */
     public static String genderClass(String genderName) {

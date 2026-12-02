@@ -211,6 +211,7 @@ public class ChartService {
         if (!entries.isEmpty()) {
             chartEntryRepository.saveAll(entries);
         }
+        clearPendingRegeneration(periodKey, "song");
     }
 
     /**
@@ -239,6 +240,7 @@ public class ChartService {
         if (!entries.isEmpty()) {
             chartEntryRepository.saveAll(entries);
         }
+        clearPendingRegeneration(periodKey, "album");
     }
 
     public List<ChartEntryDTO> getWeeklyChartFallOffs(String periodKey, List<ChartEntryDTO> currentEntries) {
@@ -378,6 +380,14 @@ public class ChartService {
      * Official chart generation continues to use the default top-20 overload.
      */
     public List<ChartEntryDTO> getWeeklySongChartPreview(String periodKey, int resultLimit) {
+        return buildWeeklySongChartPreview(periodKey, resultLimit, true);
+    }
+
+    /**
+     * Ranks the week's songs exactly like chart generation does. With enrich=false only the
+     * positions and play counts are filled (no chart history stats), which is all a staleness check needs.
+     */
+    private List<ChartEntryDTO> buildWeeklySongChartPreview(String periodKey, int resultLimit, boolean enrich) {
         if (resultLimit < 1) {
             return Collections.emptyList();
         }
@@ -388,8 +398,10 @@ public class ChartService {
 
         if (appConfigService.isCombineLinkedSongsEnabled()) {
             List<ChartEntryDTO> preview = getCombinedWeeklySongChartPreview(startDate, endDate, resultLimit);
-            applySongPlayBreakdowns(preview, startDate, endDate);
-            enrichWeeklySongPreviewStats(preview, periodKey);
+            if (enrich) {
+                applySongPlayBreakdowns(preview, startDate, endDate);
+                enrichWeeklySongPreviewStats(preview, periodKey);
+            }
             return preview;
         }
 
@@ -439,7 +451,9 @@ public class ChartService {
             result.add(dto);
         }, startDate.toString(), endDate.toString(), resultLimit);
 
-        enrichWeeklySongPreviewStats(result, periodKey);
+        if (enrich) {
+            enrichWeeklySongPreviewStats(result, periodKey);
+        }
         return result;
     }
 
@@ -788,6 +802,10 @@ public class ChartService {
      * Only shows basic info: artist, album, plays - no chart history stats.
      */
     public List<ChartEntryDTO> getWeeklyAlbumChartPreview(String periodKey) {
+        return buildWeeklyAlbumChartPreview(periodKey, true);
+    }
+
+    private List<ChartEntryDTO> buildWeeklyAlbumChartPreview(String periodKey, boolean enrich) {
         LocalDate[] dateRange = parsePeriodKeyToDateRange(periodKey);
         LocalDate startDate = dateRange[0];
         LocalDate endDate = dateRange[1];
@@ -833,7 +851,9 @@ public class ChartService {
             result.add(dto);
         }, startDate.toString(), endDate.toString(), TOP_ALBUMS_COUNT);
 
-        enrichWeeklyAlbumPreviewStats(result, periodKey);
+        if (enrich) {
+            enrichWeeklyAlbumPreviewStats(result, periodKey);
+        }
         return result;
     }
 
@@ -1290,10 +1310,256 @@ public class ChartService {
             }
         });
         generationThread.start();
-        
+
         return sessionId;
     }
-    
+
+    // ---------------------------------------------------------------------------------------------
+    // Weekly charts waiting for a regeneration (flagged by song merges, cleared by any regeneration)
+
+    @jakarta.annotation.PostConstruct
+    public void initializePendingRegenerationTable() {
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS chart_regeneration_pending (
+                period_key TEXT NOT NULL,
+                chart_type TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (period_key, chart_type)
+            )
+            """);
+    }
+
+    /**
+     * Weekly chart periods whose stored chart could change when these songs' plays move:
+     * the song had plays inside the chart's dates, or sits in the chart. W00 is never charted.
+     */
+    public List<String> getWeeklyChartKeysTouchingSongs(Collection<Integer> songIds) {
+        if (songIds == null || songIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(songIds.size(), "?"));
+        List<Object> params = new ArrayList<>(songIds);
+        params.addAll(songIds);
+        return jdbcTemplate.queryForList("""
+            SELECT DISTINCT c.period_key
+            FROM Chart c
+            WHERE c.period_type = 'weekly'
+              AND c.chart_type IN ('song', 'album')
+              AND c.period_key NOT LIKE '%%-W00'
+              AND (EXISTS (SELECT 1 FROM Play p
+                           WHERE p.song_id IN (%1$s)
+                             AND DATE(p.play_date) BETWEEN c.period_start_date AND c.period_end_date)
+                   OR EXISTS (SELECT 1 FROM ChartEntry ce WHERE ce.chart_id = c.id AND ce.song_id IN (%1$s)))
+            ORDER BY c.period_key
+            """.formatted(placeholders), String.class, params.toArray());
+    }
+
+    /**
+     * Compares each period's stored song and album charts with a fresh ranking and flags the ones
+     * that would come out different. Returns how many periods are now waiting for a regeneration.
+     */
+    public int flagStaleWeeklyCharts(Collection<String> periodKeys) {
+        if (periodKeys == null || periodKeys.isEmpty()) {
+            return 0;
+        }
+        String now = java.time.LocalDateTime.now().toString();
+        Set<String> flagged = new LinkedHashSet<>();
+        for (String periodKey : periodKeys) {
+            if (chartExists("song", periodKey) && !storedEntries("song", periodKey).equals(
+                    buildWeeklySongChartPreview(periodKey, TOP_SONGS_COUNT, false).stream()
+                            .filter(entry -> entry.getSongId() != null)
+                            .map(entry -> List.of(entry.getSongId(), entry.getPlayCount()))
+                            .toList())) {
+                markPendingRegeneration(periodKey, "song", now);
+                flagged.add(periodKey);
+            }
+            if (chartExists("album", periodKey) && !storedEntries("album", periodKey).equals(
+                    buildWeeklyAlbumChartPreview(periodKey, false).stream()
+                            .filter(entry -> entry.getAlbumId() != null)
+                            .map(entry -> List.of(entry.getAlbumId(), entry.getPlayCount()))
+                            .toList())) {
+                markPendingRegeneration(periodKey, "album", now);
+                flagged.add(periodKey);
+            }
+        }
+        return flagged.size();
+    }
+
+    /** Periods (oldest first) with a song or album chart still waiting for a regeneration. */
+    public List<String> getWeeksPendingRegeneration() {
+        return jdbcTemplate.queryForList("""
+            SELECT DISTINCT pr.period_key
+            FROM chart_regeneration_pending pr
+            WHERE EXISTS (SELECT 1 FROM Chart c
+                          WHERE c.period_key = pr.period_key AND c.chart_type = pr.chart_type AND c.period_type = 'weekly')
+            ORDER BY pr.period_key
+            """, String.class);
+    }
+
+    private boolean chartExists(String chartType, String periodKey) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM Chart WHERE chart_type = ? AND period_key = ? AND period_type = 'weekly'",
+            Integer.class, chartType, periodKey);
+        return count != null && count > 0;
+    }
+
+    private List<List<Integer>> storedEntries(String chartType, String periodKey) {
+        String idColumn = "song".equals(chartType) ? "ce.song_id" : "ce.album_id";
+        return jdbcTemplate.query("""
+            SELECT %s AS item_id, ce.play_count
+            FROM ChartEntry ce
+            JOIN Chart c ON c.id = ce.chart_id
+            WHERE c.chart_type = ? AND c.period_key = ? AND c.period_type = 'weekly'
+            ORDER BY ce.position
+            """.formatted(idColumn), (rs, i) -> List.of(rs.getInt("item_id"), rs.getInt("play_count")),
+            chartType, periodKey);
+    }
+
+    private void markPendingRegeneration(String periodKey, String chartType, String now) {
+        jdbcTemplate.update(
+            "INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at) VALUES (?, ?, ?)",
+            periodKey, chartType, now);
+    }
+
+    private void clearPendingRegeneration(String periodKey, String chartType) {
+        jdbcTemplate.update("DELETE FROM chart_regeneration_pending WHERE period_key = ? AND chart_type = ?",
+            periodKey, chartType);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Seasonal / yearly charts to review (hand-curated, so a song merge flags them instead of regenerating)
+
+    /** How a seasonal / yearly chart lines up with its live play counts, compared before and after a merge. */
+    public record PeriodChartSnapshot(List<Integer> positionsByPlays, boolean hasDuplicate, boolean outsiderAboveLowest) {}
+
+    /** A seasonal or yearly period with a song or album chart waiting for a review. */
+    public record PeriodChartReview(String periodType, String periodKey) {
+        public String href() {
+            return "/charts/" + periodType + "/" + periodKey;
+        }
+    }
+
+    @jakarta.annotation.PostConstruct
+    public void initializePeriodChartReviewTable() {
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS period_chart_review_pending (
+                chart_id INTEGER PRIMARY KEY,
+                created_at TEXT NOT NULL
+            )
+            """);
+    }
+
+    /**
+     * Snapshots every seasonal / yearly song and album chart these songs touch (plays inside the period,
+     * or a chart entry), keyed by chart id. Take it before the plays move, then pass it to
+     * {@link #flagMisalignedPeriodCharts(Map)}.
+     */
+    public Map<Integer, PeriodChartSnapshot> snapshotPeriodChartsTouchingSongs(Collection<Integer> songIds) {
+        if (songIds == null || songIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(songIds.size(), "?"));
+        List<Object> params = new ArrayList<>(songIds);
+        params.addAll(songIds);
+        List<Integer> chartIds = jdbcTemplate.queryForList("""
+            SELECT c.id
+            FROM Chart c
+            WHERE c.period_type IN ('seasonal', 'yearly')
+              AND c.chart_type IN ('song', 'album')
+              AND (EXISTS (SELECT 1 FROM Play p
+                           WHERE p.song_id IN (%1$s)
+                             AND p.play_date >= c.period_start_date AND p.play_date < DATE(c.period_end_date, '+1 day'))
+                   OR EXISTS (SELECT 1 FROM ChartEntry ce WHERE ce.chart_id = c.id AND ce.song_id IN (%1$s)))
+            ORDER BY c.id
+            """.formatted(placeholders), Integer.class, params.toArray());
+        Map<Integer, PeriodChartSnapshot> snapshots = new LinkedHashMap<>();
+        for (Integer chartId : chartIds) {
+            snapshots.put(chartId, snapshotPeriodChart(chartId));
+        }
+        return snapshots;
+    }
+
+    /**
+     * Flags the snapshotted charts that no longer line up: their entries' play-count order changed, the same
+     * item now sits twice, or an item outside the chart now outplays its lowest entry. Returns how many
+     * seasonal / yearly periods are now waiting for a review.
+     */
+    public int flagMisalignedPeriodCharts(Map<Integer, PeriodChartSnapshot> before) {
+        if (before == null || before.isEmpty()) {
+            return 0;
+        }
+        String now = java.time.LocalDateTime.now().toString();
+        Set<String> flaggedPeriods = new LinkedHashSet<>();
+        before.forEach((chartId, previous) -> {
+            PeriodChartSnapshot current = snapshotPeriodChart(chartId);
+            boolean misaligned = !current.positionsByPlays().equals(previous.positionsByPlays())
+                    || (current.hasDuplicate() && !previous.hasDuplicate())
+                    || (current.outsiderAboveLowest() && !previous.outsiderAboveLowest());
+            if (misaligned) {
+                jdbcTemplate.update("INSERT OR IGNORE INTO period_chart_review_pending (chart_id, created_at) VALUES (?, ?)",
+                    chartId, now);
+                flaggedPeriods.add(jdbcTemplate.queryForObject(
+                    "SELECT period_type || '/' || period_key FROM Chart WHERE id = ?", String.class, chartId));
+            }
+        });
+        return flaggedPeriods.size();
+    }
+
+    /** Seasonal / yearly periods (oldest first, seasons before years) with a chart still waiting for a review. */
+    public List<PeriodChartReview> getPeriodChartsNeedingReview() {
+        return jdbcTemplate.query("""
+            SELECT DISTINCT c.period_type, c.period_key
+            FROM period_chart_review_pending r
+            JOIN Chart c ON c.id = r.chart_id
+            WHERE c.period_type IN ('seasonal', 'yearly')
+            ORDER BY c.period_type, c.period_key
+            """, (rs, i) -> new PeriodChartReview(rs.getString("period_type"), rs.getString("period_key")));
+    }
+
+    private PeriodChartSnapshot snapshotPeriodChart(Integer chartId) {
+        Map<String, Object> chart = jdbcTemplate.queryForMap(
+            "SELECT chart_type, period_start_date, period_end_date FROM Chart WHERE id = ?", chartId);
+        boolean song = "song".equals(chart.get("chart_type"));
+        Object start = chart.get("period_start_date");
+        Object end = chart.get("period_end_date");
+        String inPeriod = "p.play_date >= ? AND p.play_date < DATE(?, '+1 day')";
+
+        String entrySql = song
+            ? "SELECT ce.position, ce.song_id AS item_id, (SELECT COUNT(*) FROM Play p WHERE p.song_id = ce.song_id AND "
+                + inPeriod + ") AS plays FROM ChartEntry ce WHERE ce.chart_id = ? AND ce.song_id IS NOT NULL AND ce.position <= ?"
+            : "SELECT ce.position, ce.album_id AS item_id, (SELECT COUNT(*) FROM Play p JOIN Song s ON s.id = p.song_id "
+                + "WHERE s.album_id = ce.album_id AND " + inPeriod + ") AS plays FROM ChartEntry ce "
+                + "WHERE ce.chart_id = ? AND ce.album_id IS NOT NULL AND ce.position <= ?";
+        List<int[]> entries = jdbcTemplate.query(entrySql,
+            (rs, i) -> new int[]{rs.getInt("position"), rs.getInt("item_id"), rs.getInt("plays")},
+            start, end, chartId, SEASONAL_YEARLY_SONGS_COUNT);
+        if (entries.isEmpty()) {
+            return new PeriodChartSnapshot(List.of(), false, false);
+        }
+
+        List<Integer> positionsByPlays = entries.stream()
+            .sorted(Comparator.<int[]>comparingInt(e -> -e[2]).thenComparingInt(e -> e[0]))
+            .map(e -> e[0])
+            .toList();
+        boolean hasDuplicate = entries.stream().map(e -> e[1]).distinct().count() < entries.size();
+        int lowest = entries.stream().mapToInt(e -> e[2]).min().orElse(0);
+
+        String outsiderSql = song
+            ? "SELECT COUNT(*) AS plays FROM Play p WHERE " + inPeriod + " AND p.song_id IS NOT NULL "
+                + "AND p.song_id NOT IN (SELECT song_id FROM ChartEntry WHERE chart_id = ? AND song_id IS NOT NULL AND position <= ?) "
+                + "GROUP BY p.song_id ORDER BY plays DESC LIMIT 1"
+            : "SELECT COUNT(*) AS plays FROM Play p JOIN Song s ON s.id = p.song_id WHERE " + inPeriod + " AND s.album_id IS NOT NULL "
+                + "AND s.album_id NOT IN (SELECT album_id FROM ChartEntry WHERE chart_id = ? AND album_id IS NOT NULL AND position <= ?) "
+                + "GROUP BY s.album_id ORDER BY plays DESC LIMIT 1";
+        List<Integer> outsider = jdbcTemplate.queryForList(outsiderSql, Integer.class, start, end, chartId, SEASONAL_YEARLY_SONGS_COUNT);
+        boolean outsiderAboveLowest = !outsider.isEmpty() && outsider.get(0) > lowest;
+        return new PeriodChartSnapshot(positionsByPlays, hasDuplicate, outsiderAboveLowest);
+    }
+
+    private void clearPeriodChartReview(Integer chartId) {
+        jdbcTemplate.update("DELETE FROM period_chart_review_pending WHERE chart_id = ?", chartId);
+    }
+
     /**
      * Get progress of bulk generation.
      */
@@ -1444,6 +1710,8 @@ public class ChartService {
 
                     progress.setCompletedWeeks(i + 1);
                 }
+                // Every weekly chart was rebuilt from scratch, so nothing is waiting anymore
+                jdbcTemplate.update("DELETE FROM chart_regeneration_pending");
                 progress.setComplete(true);
                 progress.setCurrentWeek(null);
             } catch (Exception e) {
@@ -2136,6 +2404,7 @@ public class ChartService {
         if (!newEntries.isEmpty()) {
             chartEntryRepository.saveAll(newEntries);
         }
+        clearPeriodChartReview(chartId);
     }
     
     /**
@@ -2183,6 +2452,8 @@ public class ChartService {
         albumChart.setIsFinalized(true);
         chartRepository.save(songChart);
         chartRepository.save(albumChart);
+        clearPeriodChartReview(songChartId);
+        clearPeriodChartReview(albumChartId);
     }
     
     /**
@@ -2223,6 +2494,7 @@ public class ChartService {
         
         chart.setIsFinalized(true);
         chartRepository.save(chart);
+        clearPeriodChartReview(chartId);
     }
 
     /**
@@ -2955,6 +3227,29 @@ public class ChartService {
         });
     }
     
+    /** Song id to release date (yyyy-MM-dd), the album's when the song has none; songs without either are left out. */
+    public Map<Integer, String> getSongReleaseDates(java.util.Collection<Integer> songIds) {
+        return releaseDates("SELECT s.id, COALESCE(s.release_date, a.release_date) AS release_date FROM Song s "
+                + "LEFT JOIN Album a ON a.id = s.album_id WHERE s.id IN (%s)", songIds);
+    }
+
+    /** Album id to release date (yyyy-MM-dd); albums without one are left out. */
+    public Map<Integer, String> getAlbumReleaseDates(java.util.Collection<Integer> albumIds) {
+        return releaseDates("SELECT a.id, a.release_date FROM Album a WHERE a.id IN (%s)", albumIds);
+    }
+
+    private Map<Integer, String> releaseDates(String sqlTemplate, java.util.Collection<Integer> ids) {
+        Map<Integer, String> out = new HashMap<>();
+        if (ids == null || ids.isEmpty()) return out;
+        List<Integer> distinct = new ArrayList<>(new java.util.LinkedHashSet<>(ids));
+        String placeholders = String.join(",", java.util.Collections.nCopies(distinct.size(), "?"));
+        jdbcTemplate.query(String.format(sqlTemplate, placeholders), (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+            String date = rs.getString(2);
+            if (date != null && date.length() >= 10) out.put(rs.getInt(1), date.substring(0, 10));
+        }, distinct.toArray());
+        return out;
+    }
+
     public List<ChartSongOverviewRowDTO> getChartOverviewSongRows(String periodType) {
         return buildChartOverviewSongRows(periodType);
     }

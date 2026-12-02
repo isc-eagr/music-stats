@@ -1,5 +1,5 @@
 /* Detail pages Chart History tab (fragments/detail-chart-history.html):
-   chart tiles switch sections, Songs / Albums switches, run bars loaded lazily from each
+   scoreboard cells switch sections (and their Songs / Albums view), Songs / Albums switches, run bars loaded lazily from each
    card's run endpoint (click the bars for the run modal, both drawn by chart-run.js), and the Seasonal + Yearly calendar. */
 (function () {
     'use strict';
@@ -12,7 +12,7 @@
 
     function init() {
         document.querySelectorAll('.chh').forEach(function (root) {
-            bindTiles(root);
+            bindBoard(root);
             bindSwitches(root);
             bindCalendar(root);
             restoreState(root);
@@ -21,25 +21,30 @@
     }
 
     // State kept in the URL (detail-state.js) so a reload or an Include toggle comes back here:
-    // chart = tile key, chartView = songs / albums, chartPeriod = calendar cell id
+    // chart = scoreboard cell key, chartView = songs / albums, chartPeriod = calendar cell id
     function record(name, value, defaultValue) {
         if (window.DetailState) {
             window.DetailState.setParam(name, value, defaultValue);
         }
     }
 
+    // Opens the saved scoreboard cell (else the first one, so its songs / albums view shows), then any saved view or period
     function restoreState(root) {
-        if (!window.DetailState) {
+        var state = window.DetailState;
+        // chart is a cell key (weekly-songs); an older bare chart name (weekly) takes that chart's first cell
+        var chart = state ? state.getParam('chart') : null;
+        var boardCell = chart ? (root.querySelector('.chh-board-cell[data-chh-key="' + cssEscape(chart) + '"]')
+            || root.querySelector('.chh-board-cell[data-chh-chart="' + cssEscape(chart) + '"]')) : null;
+        boardCell = boardCell || root.querySelector('.chh-board-cell');
+        if (boardCell) {
+            activateCell(root, boardCell);
+        }
+        if (!state) {
             return;
         }
-        var chart = window.DetailState.getParam('chart');
-        var tile = chart ? root.querySelector('.chh-tile[data-chh-key="' + cssEscape(chart) + '"]') : null;
-        if (tile) {
-            activateTile(root, tile);
-        }
-        var period = window.DetailState.getParam('chartPeriod');
+        var period = state.getParam('chartPeriod');
         var cell = period ? root.querySelector('[data-chh-cell="' + cssEscape(period) + '"]') : null;
-        var view = window.DetailState.getParam('chartView');
+        var view = state.getParam('chartView');
         var section = visibleSection(root);
         if (cell && section && section.contains(cell)) {
             view = cell.closest('[data-chh-view]').dataset.chhView;
@@ -48,6 +53,7 @@
             var btn = section.querySelector('[data-chh-view-btn="' + cssEscape(view) + '"]');
             if (btn) {
                 activateView(section, btn);
+                syncCell(root, section, view);
             }
         }
         if (cell) {
@@ -73,29 +79,56 @@
         init();
     }
 
-    // ── Tiles: show the section the tile targets ──
-    function bindTiles(root) {
-        var tiles = root.querySelectorAll('.chh-tile');
-        var firstKey = tiles.length ? tiles[0].dataset.chhKey : null;
-        tiles.forEach(function (tile) {
-            tile.addEventListener('click', function () {
-                activateTile(root, tile);
-                record('chart', tile.dataset.chhKey, firstKey);
+    // ── Scoreboard: a cell shows the section it targets, on its songs / albums view ──
+    function firstCellKey(root) {
+        var first = root.querySelector('.chh-board-cell');
+        return first ? first.dataset.chhKey : null;
+    }
+
+    function bindBoard(root) {
+        root.querySelectorAll('.chh-board-cell').forEach(function (cell) {
+            cell.addEventListener('click', function () {
+                activateCell(root, cell);
+                record('chart', cell.dataset.chhKey, firstCellKey(root));
                 record('chartView', null);
             });
         });
     }
 
-    function activateTile(root, tile) {
-        root.querySelectorAll('.chh-tile').forEach(function (t) {
-            var on = t === tile;
-            t.classList.toggle('is-active', on);
-            t.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-        var target = tile.dataset.chhTarget;
+    function activateCell(root, cell) {
+        markCell(root, cell);
+        var target = cell.dataset.chhTarget;
+        var shown = null;
         root.querySelectorAll('[data-chh-section]').forEach(function (section) {
             section.hidden = section.dataset.chhSection !== target;
+            if (!section.hidden) shown = section;
         });
+        var btn = shown && shown.querySelector('[data-chh-view-btn="' + cssEscape(cell.dataset.chhRow) + '"]');
+        if (btn) {
+            activateView(shown, btn);
+        }
+    }
+
+    function markCell(root, cell) {
+        root.querySelectorAll('.chh-board-cell').forEach(function (c) {
+            var on = c === cell;
+            c.classList.toggle('is-active', on);
+            c.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+
+    // After a Songs / Albums switch, light the same chart's cell on that row (when it charted there)
+    function syncCell(root, section, view) {
+        var active = root.querySelector('.chh-board-cell.is-active');
+        if (!active || active.dataset.chhTarget !== section.dataset.chhSection) {
+            return null;
+        }
+        var match = root.querySelector('.chh-board-cell[data-chh-chart="' + cssEscape(active.dataset.chhChart)
+            + '"][data-chh-row="' + cssEscape(view) + '"]');
+        if (match) {
+            markCell(root, match);
+        }
+        return match;
     }
 
     // ── Songs / Albums switch inside a section ──
@@ -105,7 +138,13 @@
             group.querySelectorAll('[data-chh-view-btn]').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     activateView(section, btn);
-                    record('chartView', btn.dataset.chhViewBtn);
+                    var match = syncCell(root, section, btn.dataset.chhViewBtn);
+                    if (match) {
+                        record('chart', match.dataset.chhKey, firstCellKey(root));
+                        record('chartView', null);
+                    } else {
+                        record('chartView', btn.dataset.chhViewBtn);
+                    }
                 });
             });
         });

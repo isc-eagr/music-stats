@@ -42,8 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Controller
 @RequestMapping("/songs")
@@ -65,8 +63,6 @@ public class SongController {
     private final DetailPlaysService detailPlaysService;
     private final DetailAssociationsService detailAssociationsService;
     private final DetailChartHistoryService detailChartHistoryService;
-    private static final Pattern PARENTHETICAL_PATTERN = Pattern.compile("\\(([^)]*)\\)");
-    private static final Pattern BRACKET_PATTERN = Pattern.compile("\\[([^]]*)\\]");
 
     public SongController(SongService songService, ChartService chartService, ArtistService artistService,
                          AlbumService albumService, iTunesLibraryService iTunesLibraryService, LookupRepository lookupRepository,
@@ -818,17 +814,6 @@ public class SongController {
         String albumName = song.get().getAlbumId() != null ? 
                           songService.getAlbumName(song.get().getAlbumId()) : null;
 
-        String whoSampledUrl = null;
-        String whoSampledSearchUrl = null;
-        if (artistName != null && song.get().getName() != null) {
-            whoSampledUrl = "https://www.whosampled.com" + buildWhoSampledUrl(artistName, song.get().getName());
-            try {
-                whoSampledSearchUrl = buildWhoSampledSearchUrl(artistName, song.get().getName());
-            } catch (java.io.UnsupportedEncodingException e) {
-                System.out.println("Unable to build WhoSampled search URL for song " + id + ": " + e.getMessage());
-            }
-        }
-        
         model.addAttribute("currentSection", "songs");
         model.addAttribute("song", song.get());
         model.addAttribute("hasImage", hasImage);
@@ -837,8 +822,6 @@ public class SongController {
         model.addAttribute("artistGender", artistGender);
         model.addAttribute("artistCountry", artistCountry);
         model.addAttribute("albumName", albumName);
-        model.addAttribute("whoSampledUrl", whoSampledUrl);
-        model.addAttribute("whoSampledSearchUrl", whoSampledSearchUrl);
         List<library.dto.LinkedSongDTO> linkedSongs = songLinkService.getLinkedSongs(id);
         model.addAttribute("linkedSongs", linkedSongs);
         // Plays split across linked versions, only when the song's play counts combine them
@@ -878,6 +861,9 @@ public class SongController {
         java.sql.Date releaseDateValue = songEntity.getReleaseDate() != null ? songEntity.getReleaseDate()
                 : (album != null ? album.getReleaseDate() : null);
         java.time.LocalDate effectiveReleaseDate = releaseDateValue != null ? releaseDateValue.toLocalDate() : null;
+        String heroReleaseDate = effectiveReleaseDate != null ? DateFormatUtils.formatIsoDateForDisplay(effectiveReleaseDate.toString()) : null;
+        model.addAttribute("heroReleaseDate", heroReleaseDate);
+        model.addAttribute("heroReleaseRecency", DateFormatUtils.recency(heroReleaseDate));
         model.addAttribute("showLegacy", library.util.LegacyPlays.worthShowing(songLegacyPlays,
                 effectiveReleaseDate, DateFormatUtils.parseDisplayDate(songFirstListened)));
         model.addAttribute("lastListenedDate", songService.getLastListenedDateForSong(id));
@@ -990,7 +976,8 @@ public class SongController {
         model.addAttribute("pcStats", pcStats);
         model.addAttribute("billboardHot100Stats", billboardHot100Stats);
         model.addAttribute("chartHistoryView", detailChartHistoryService.forSong(id, songEntity.getName(),
-                songEntity.getAlbumId(), songChartHistory, seasonalChartHistory, yearlyChartHistory,
+                songEntity.getAlbumId(), (String) model.getAttribute("heroReleaseDate"),
+                songChartHistory, seasonalChartHistory, yearlyChartHistory,
                 billboardHot100Stats, pcStats, trlStats));
 
         // Extended stats for detail page - age at release
@@ -1150,86 +1137,6 @@ public class SongController {
             e.printStackTrace();
             return "error";
         }
-    }
-
-    /**
-     * Build WhoSampled URL path from artist and song name.
-     * Format: /Artist-Name/Song-Name/
-     * WhoSampled keeps most punctuation but URL-encodes it.
-     */
-    private String buildWhoSampledUrl(String artist, String song) {
-        // Remove featuring artists (e.g., "feat. Someone")
-        artist = artist.replaceAll("(?i)\\s+feat\\..*$", "");
-        artist = artist.replaceAll("(?i)\\s+ft\\..*$", "");
-        artist = artist.replaceAll("(?i)\\s+featuring.*$", "");
-
-        song = normalizeWhoSampledSongTitle(song);
-        
-        // Replace spaces with hyphens
-        artist = artist.replaceAll("\\s+", "-");
-        song = song.replaceAll("\\s+", "-");
-        
-        // URL encode the segments to handle special characters properly
-        try {
-            artist = java.net.URLEncoder.encode(artist, "UTF-8")
-                    .replace("+", "-")  // URLEncoder uses + for spaces, we want -
-                    .replace("%2D", "-");  // Keep hyphens as-is
-            song = java.net.URLEncoder.encode(song, "UTF-8")
-                    .replace("+", "-")
-                    .replace("%2D", "-");
-        } catch (Exception e) {
-            // Fallback: just remove problematic characters
-            artist = artist.replaceAll("[^a-zA-Z0-9\\s-]", "");
-            song = song.replaceAll("[^a-zA-Z0-9\\s-]", "");
-        }
-        
-        return "/" + artist + "/" + song + "/";
-    }
-
-    private String normalizeWhoSampledSongTitle(String song) {
-        if (song == null || song.isBlank()) {
-            return "";
-        }
-
-        String normalizedSong = stripFeaturingDelimitedClause(song, PARENTHETICAL_PATTERN, '(', ')');
-        normalizedSong = stripFeaturingDelimitedClause(normalizedSong, BRACKET_PATTERN, '[', ']');
-
-        normalizedSong = stripFeaturingClause(normalizedSong)
-                .replaceAll("\\s+", " ")
-            .replaceAll("\\s+\\)", ")")
-            .replaceAll("\\s+\\]", "]")
-            .replaceAll("\\(\\s+", "(")
-            .replaceAll("\\[\\s+", "[")
-                .trim();
-
-        return normalizedSong;
-    }
-
-    private String stripFeaturingDelimitedClause(String value, Pattern pattern, char openChar, char closeChar) {
-        Matcher matcher = pattern.matcher(value);
-        StringBuffer normalized = new StringBuffer();
-        while (matcher.find()) {
-            String cleaned = stripFeaturingClause(matcher.group(1));
-            String replacement = cleaned.isBlank() ? "" : openChar + cleaned + closeChar;
-            matcher.appendReplacement(normalized, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(normalized);
-        return normalized.toString();
-    }
-
-    private String stripFeaturingClause(String value) {
-        if (value == null || value.isBlank()) {
-            return "";
-        }
-
-        return value
-                .replaceAll("(?i)\\s*(?:[,/&+-]|and)?\\s*(feat\\.?|ft\\.?|featuring)\\s+.*$", "")
-                .replaceAll("\\s+", " ")
-                .trim();
-    }
-
-    private String buildWhoSampledSearchUrl(String artistName, String songName) throws java.io.UnsupportedEncodingException {
-        return "https://www.whosampled.com/search/?q=" + java.net.URLEncoder.encode(artistName + " " + songName, "UTF-8");
     }
 
     /**

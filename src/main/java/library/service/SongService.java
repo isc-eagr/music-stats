@@ -1223,13 +1223,15 @@ public class SongService {
     }
     
     public Song saveSong(Song song) {
-        // Get the old song data to check if name or album changed
+        // Get the old song data to check if name, artist or album changed
         String oldName = null;
+        Integer oldArtistId = null;
         Integer oldAlbumId = null;
         try {
             Map<String, Object> oldData = jdbcTemplate.queryForMap(
-                "SELECT name, album_id FROM Song WHERE id = ?", song.getId());
+                "SELECT name, artist_id, album_id FROM Song WHERE id = ?", song.getId());
             oldName = (String) oldData.get("name");
+            oldArtistId = oldData.get("artist_id") != null ? ((Number) oldData.get("artist_id")).intValue() : null;
             oldAlbumId = oldData.get("album_id") != null ? ((Number) oldData.get("album_id")).intValue() : null;
         } catch (Exception e) {
             // Ignore if song doesn't exist
@@ -1281,10 +1283,16 @@ public class SongService {
             String newAlbumName = song.getAlbumId() != null ? getAlbumName(song.getAlbumId()) : null;
             updatePlaysForSongAlbumChange(song.getId(), newAlbumName);
         }
-        
-        // Only try to match unmatched plays if name or album changed (expensive operation)
+
+        // If artist changed, update plays with the new artist name
+        boolean artistChanged = oldArtistId != null && song.getArtistId() != null && !oldArtistId.equals(song.getArtistId());
+        if (artistChanged) {
+            jdbcTemplate.update("UPDATE Play SET artist = ? WHERE song_id = ?", getArtistName(song.getArtistId()), song.getId());
+        }
+
+        // Only try to match unmatched plays if name, artist or album changed (expensive operation)
         boolean nameChanged = oldName != null && !oldName.equals(song.getName());
-        if (nameChanged || albumChanged) {
+        if (nameChanged || artistChanged || albumChanged) {
             tryMatchUnmatchedPlaysForSong(song);
         }
         

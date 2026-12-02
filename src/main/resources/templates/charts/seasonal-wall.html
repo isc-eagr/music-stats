@@ -20,32 +20,37 @@
             <div class="catalog-toolbar-header">
                 <div class="catalog-toolbar-heading">
                     <h1 class="catalog-toolbar-title">Chart Overview</h1>
-                    <div class="view-toggle" role="group" aria-label="View" th:unless="${artistTab}">
-                        <a class="view-btn active" data-view="wall" aria-current="page" th:href="@{${overviewBase}(overviewTab=${overviewTab})}">Wall</a>
-                        <a class="view-btn" data-view="seasonal" th:href="@{/charts/seasonal/overview(overviewTab=${overviewTab},view='table')}">Seasonal table</a>
-                        <a class="view-btn" data-view="yearly" th:href="@{/charts/yearly/overview(overviewTab=${overviewTab},view='table')}">Yearly table</a>
-                    </div>
-                </div>
-                <div class="catalog-toolbar-actions">
-                    <a class="toolbar-btn" th:href="@{/charts/seasonal}">Latest season</a>
-                    <a class="toolbar-btn" th:href="@{/charts/yearly}">Latest year</a>
                 </div>
             </div>
 
-            <nav class="co-menubar" aria-label="Chart overview menu">
-                <a th:each="item : ${charts}"
-                   class="co-menu-tab" th:classappend="${'co-tone-' + item.key()}"
-                   th:href="@{/charts/overview(chart=${item.key()},tab=${overviewTab})}">
-                    <span class="co-dot"></span><span th:text="${item.label()}">Weekly</span>
-                </a>
-                <span class="co-menu-divider" aria-hidden="true"></span>
-                <a class="co-menu-tab co-tone-seasonal active" aria-current="page"
-                   th:href="@{${overviewBase}(overviewTab=${overviewTab})}"><span class="co-dot"></span>Seasonal / Yearly</a>
-                <div class="co-menu-side">
-                    <span class="co-menu-label">Show</span>
-                    <a class="co-menu-tab" th:href="@{${overviewBase}(overviewTab='song')}" th:classappend="${overviewTab == 'song'} ? 'active' : ''">Songs</a>
-                    <a class="co-menu-tab" th:href="@{${overviewBase}(overviewTab='album')}" th:classappend="${overviewTab == 'album'} ? 'active' : ''">Albums</a>
-                    <a class="co-menu-tab" th:href="@{${overviewBase}(overviewTab='artist')}" th:classappend="${artistTab} ? 'active' : ''">Artists</a>
+            <!-- Same page menu as the other chart overviews (chart-overview.html) -->
+            <nav class="page-nav" aria-label="Chart overview menu">
+                <div class="page-nav-row">
+                    <span class="page-nav-label">Chart</span>
+                    <a th:each="item : ${charts}"
+                       class="page-nav-tab" th:classappend="${'co-tone-' + item.key()}"
+                       th:href="@{/charts/overview(chart=${item.key()},tab=${overviewTab})}">
+                        <span class="co-dot"></span><span th:text="${item.label()}">Weekly</span>
+                    </a>
+                    <span class="page-nav-divider" aria-hidden="true"></span>
+                    <a class="page-nav-tab co-tone-seasonal active" aria-current="page"
+                       th:href="@{${overviewBase}(overviewTab=${overviewTab})}"><span class="co-dot"></span>Seasonal / Yearly</a>
+                    <th:block th:if="${artistTab}">
+                        <span class="page-nav-spacer"></span>
+                        <label class="co-toggle page-nav-option">
+                            <input type="checkbox" id="swIncludeFeatured" th:checked="${includeFeatured}"> Count featured songs
+                        </label>
+                    </th:block>
+                </div>
+                <div class="page-nav-row">
+                    <span class="page-nav-label">Show</span>
+                    <a class="page-nav-tab" th:href="@{${overviewBase}(overviewTab='song')}" th:classappend="${overviewTab == 'song'} ? 'active' : ''">Songs</a>
+                    <a class="page-nav-tab" th:href="@{${overviewBase}(overviewTab='album')}" th:classappend="${overviewTab == 'album'} ? 'active' : ''">Albums</a>
+                    <a class="page-nav-tab" th:href="@{${overviewBase}(overviewTab='artist')}" th:classappend="${artistTab} ? 'active' : ''">Artists</a>
+                    <span class="page-nav-spacer"></span>
+                    <span class="page-nav-label">Seasonal / Yearly pages</span>
+                    <a class="page-nav-link" th:href="@{/charts/seasonal}">Latest season</a>
+                    <a class="page-nav-link" th:href="@{/charts/yearly}">Latest year</a>
                 </div>
             </nav>
         </div>
@@ -56,9 +61,6 @@
                 <label class="sw-search">
                     <span class="co-eyebrow">Search</span>
                     <input type="search" id="swArtistSearch" placeholder="Filter artists..." autocomplete="off">
-                </label>
-                <label class="co-toggle">
-                    <input type="checkbox" id="swIncludeFeatured" th:checked="${includeFeatured}"> Count featured songs
                 </label>
                 <span class="sw-board-hint">Points = 31 minus position (a #1 is worth 30). Bubbling under (seasonal 31-35) earns no points. Click a header to sort.</span>
                 <span class="sw-board-count" id="swArtistCount" th:text="${#lists.size(artists) + ' artists'}">0 artists</span>

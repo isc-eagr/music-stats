@@ -388,6 +388,155 @@
     background: #2a2a2e;
 }
 
+/* Page menu: the tab card under the page title. Chart Overview stacks two rows
+   (Chart, then Show / As with the chart's own pages on the right); the catalog lists
+   use one View row. Every tab shares one look: the active one takes its chart colour
+   (--co-tone from chart-overview.css) or lime. */
+.page-nav {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #232327;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #141417 0%, #0e0e10 100%);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.page-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.page-nav-row::-webkit-scrollbar {
+    display: none;
+}
+
+.page-nav-row + .page-nav-row {
+    border-top: 1px solid #232327;
+    border-radius: 0 0 13px 13px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.page-nav-label {
+    flex: none;
+    padding: 0 10px 0 8px;
+    color: #8b8b94;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.page-nav-group {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+}
+
+.page-nav-divider {
+    flex: none;
+    width: 1px;
+    height: 22px;
+    margin: 0 6px;
+    background: #2e2e33;
+}
+
+.page-nav-spacer {
+    flex: 1 1 auto;
+}
+
+.page-nav-tab {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #a1a1aa;
+    font: 600 14px Inter, system-ui, sans-serif;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.page-nav-tab:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+    text-decoration: none;
+}
+
+.page-nav-tab.active {
+    background: color-mix(in srgb, var(--co-tone, #bef264) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--co-tone, #bef264) 45%, transparent);
+    color: #fff;
+}
+
+.page-nav-tab .co-dot {
+    background: var(--co-tone);
+}
+
+.page-nav-link {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    color: #d4d4d8;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.page-nav-link:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+    text-decoration: none;
+}
+
+/* Arrow after a link to another page; the up-right one marks a tab that leaves this page */
+.page-nav-link::after,
+.page-nav-ext::after {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E") no-repeat center / 14px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E") no-repeat center / 14px;
+}
+
+.page-nav-ext::after {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7'/%3E%3Cpath d='M8 7h9v9'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7'/%3E%3Cpath d='M8 7h9v9'/%3E%3C/svg%3E");
+}
+
+/* A checkbox option at the right end of a row (Count featured songs, Include) */
+.page-nav-option {
+    flex: none;
+    padding: 0 10px;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .page-nav-row {
+        flex-wrap: wrap;
+    }
+
+    /* Rows wrap on a phone, so a divider would dangle at a line end */
+    .page-nav-divider {
+        display: none;
+    }
+}
+
 /* Desktop-only toolbar layout. Unused sort levels look empty (dashed, grey number,
    no direction button) and level 3 stays hidden until level 2 is set.
    Mobile keeps its own stacked layout and sort summary. */

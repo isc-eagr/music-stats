@@ -35,7 +35,7 @@
                 </div>
                 <div class="catalog-toolbar-actions wk-actions">
                     <span th:unless="${bothFinal}" class="pd-save-state" id="pdSaveState" aria-live="polite"></span>
-                    <a class="toolbar-btn" href="/charts/seasonal/overview">Chart overview</a>
+                    <a class="toolbar-btn" th:href="${seasonal ? '/charts/seasonal/overview' : '/charts/yearly/overview'}" href="/charts/seasonal/overview">Chart overview</a>
                     <button type="button" class="toolbar-btn wk-desk" data-pd-list="songs" title="Opens the Songs list filtered to this period's plays">Open in Songs list</button>
                     <button th:if="${bothFinal}" type="button" class="toolbar-btn" id="pdEditBtn"
                             title="Turns both charts back into drafts so they can be edited">Edit chart</button>

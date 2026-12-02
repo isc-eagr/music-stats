@@ -924,7 +924,8 @@ public class TrlService {
             "SELECT song_id, song_name, owner_id, owner_name, featured_on, days_on_countdown, peak_position, actual_days, debut_date, peak_date, " +
             "       (SELECT COUNT(*) FROM trl_chart_entry ce2 " +
             "        JOIN trl_debut t2 ON ce2.debut_id = t2.id " +
-            "        WHERE t2.song_id = stats.song_id AND ce2.position = stats.peak_position) AS days_at_peak " +
+            "        WHERE t2.song_id = stats.song_id AND ce2.position = stats.peak_position) AS days_at_peak, " +
+            "       " + ChartAggregationUtils.SONG_RELEASE_DATE_SQL + " AS release_date " +
             "FROM stats WHERE days_on_countdown > 0 " +
             "ORDER BY CASE WHEN peak_position IS NULL THEN 999999 ELSE peak_position END ASC, days_at_peak DESC, song_name ASC";
         return jdbcTemplate.queryForList(sql, scope.params().toArray());

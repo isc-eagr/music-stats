@@ -494,11 +494,12 @@ public class BillboardHot100Service {
 
         String sql =
             "WITH stats AS ( " +
-            "    SELECT COUNT(*) AS weeks_on_chart, MIN(position) AS peak_position " +
+            "    SELECT COUNT(*) AS weeks_on_chart, MIN(position) AS peak_position, MIN(chart_date) AS debut_date " +
             "    FROM billboard_hot100_entry WHERE song_id = ? " +
             ") " +
-            "SELECT weeks_on_chart, peak_position, " +
-            "       (SELECT COUNT(*) FROM billboard_hot100_entry WHERE song_id = ? AND position = stats.peak_position) AS weeks_at_peak " +
+            "SELECT weeks_on_chart, peak_position, debut_date, " +
+            "       (SELECT COUNT(*) FROM billboard_hot100_entry WHERE song_id = ? AND position = stats.peak_position) AS weeks_at_peak, " +
+            "       (SELECT MIN(chart_date) FROM billboard_hot100_entry WHERE song_id = ? AND position = stats.peak_position) AS peak_date " +
             "FROM stats WHERE weeks_on_chart > 0";
 
         List<Map<String, Object>> rows = jdbcTemplate.query(sql, (rs, rowNum) -> {
@@ -506,8 +507,13 @@ public class BillboardHot100Service {
             result.put("weeksOnChart", rs.getInt("weeks_on_chart"));
             result.put("peakPosition", rs.getInt("peak_position"));
             result.put("weeksAtPeak", rs.getInt("weeks_at_peak"));
+            // Debut and first week at the peak, for the song page's Chart History card
+            String debutDate = rs.getString("debut_date");
+            if (debutDate != null) result.put("debutDate", debutDate);
+            String peakDate = rs.getString("peak_date");
+            if (peakDate != null) result.put("peakDate", peakDate);
             return result;
-        }, songId, songId);
+        }, songId, songId, songId);
 
         return rows.isEmpty() ? null : rows.get(0);
     }
@@ -919,7 +925,8 @@ public class BillboardHot100Service {
             "    GROUP BY s.id, s.name, s.artist_id, ar.name " +
             ") " +
             "SELECT song_id, song_name, owner_id, owner_name, featured_on, weeks_on_chart, peak_position, debut_date, peak_date, " +
-            "       (SELECT COUNT(*) FROM billboard_hot100_entry e2 WHERE e2.song_id = stats.song_id AND e2.position = stats.peak_position) AS weeks_at_peak " +
+            "       (SELECT COUNT(*) FROM billboard_hot100_entry e2 WHERE e2.song_id = stats.song_id AND e2.position = stats.peak_position) AS weeks_at_peak, " +
+            "       " + ChartAggregationUtils.SONG_RELEASE_DATE_SQL + " AS release_date " +
             "FROM stats WHERE weeks_on_chart > 0 " +
             "ORDER BY peak_position ASC, weeks_on_chart DESC, song_name ASC";
         return jdbcTemplate.queryForList(sql, scope.params().toArray());

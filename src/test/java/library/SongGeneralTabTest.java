@@ -151,7 +151,6 @@ class SongGeneralTabTest {
         assertThat(delete.hasAttr("disabled")).isTrue();
         assertThat(delete.text()).contains("Locked while the song has 150 plays");
         assertThat(profile.select("#deletePlaysBtn")).hasSize(1);
-        assertThat(profile.select("#btnViewSamples")).hasSize(1);
     }
 
     @Test
@@ -215,7 +214,7 @@ class SongGeneralTabTest {
         Element stats = doc.selectFirst("#generalSectionContent section.dt-card.dt-stats");
         assertThat(stats).isNotNull();
 
-        // Header: overall standing on the left, First / Last play with how long ago and a recency dot on the right
+        // Header: overall standing on the left, Release date and First / Last play with how long ago and a recency dot on the right
         Element hero = stats.child(0);
         assertThat(hero.hasClass("dt-hero")).isTrue();
         Element standing = hero.selectFirst(".dt-hero-plays a.dt-standing");
@@ -227,12 +226,12 @@ class SongGeneralTabTest {
         // Hovering it shows the songs ranked around this one overall
         assertThat(standing.attr("data-rank-attr")).isEqualTo("overall");
         assertThat(standing.attr("data-rank-noun")).isEqualTo("songs");
-        assertThat(hero.select(".dt-hero-span .dt-run-rows dt").eachText()).containsExactly("First play", "Last play");
+        assertThat(hero.select(".dt-hero-span .dt-run-rows dt").eachText()).containsExactly("Release date", "First play", "Last play");
         assertThat(hero.select(".dt-hero-span .dt-run-rows dd").eachText())
-                .containsExactly("01-Jun-20224 years ago", "02-Jul-20251 year ago");
-        assertThat(hero.select(".dt-hero-span .dt-ago").eachText()).containsExactly("4 years ago", "1 year ago");
+                .containsExactly("15-Mar-20197 years ago", "01-Jun-20224 years ago", "02-Jul-20251 year ago");
+        assertThat(hero.select(".dt-hero-span .dt-ago").eachText()).containsExactly("7 years ago", "4 years ago", "1 year ago");
         assertThat(hero.select(".dt-hero-span .dt-ago .dt-rec-dot").eachAttr("class"))
-                .containsExactly("dt-rec-dot stale", "dt-rec-dot aging");
+                .containsExactly("dt-rec-dot old", "dt-rec-dot stale", "dt-rec-dot aging");
         assertThat(stats.select(".dt-tl")).isEmpty();
 
         // Only the Consistency ledger: plays, length, release and library facts already show in the sidebar
@@ -305,13 +304,16 @@ class SongGeneralTabTest {
         assertThat(form.attr("method")).isEqualTo("post");
         assertThat(form.attr("th:action")).isEqualTo("@{'/songs/' + ${song.id}}");
         assertThat(form.select(".dt-fb[data-field]").eachAttr("data-field")).containsExactly(
-                "name", "albumId", "lengthFormatted", "trackNumber", "releaseDate",
+                "name", "artistId", "albumId", "lengthFormatted", "trackNumber", "releaseDate",
                 "overrideGenderId", "overrideEthnicityId", "overrideGenreId", "overrideSubgenreId", "overrideLanguageId",
                 "isSingle", "organized", "featuredArtists", "tags");
         for (String name : List.of("name", "albumId", "lengthSeconds", "trackNumber", "releaseDate", "overrideGenderId",
                 "overrideEthnicityId", "overrideGenreId", "overrideSubgenreId", "overrideLanguageId", "isSingle", "organized", "artistId")) {
             assertThat(form.select("[name=" + name + "]")).describedAs(name).hasSize(1);
         }
+        // Artist is picked by name search; the pick lands in the hidden artistId inside the same field box
+        assertThat(form.select(".dt-artist-picker[data-field=artistId] input#artistPickerInput:not([name])")).hasSize(1);
+        assertThat(form.select(".dt-artist-picker [name=artistId][type=hidden]")).hasSize(1);
         assertThat(form.select(".dt-switch input[type=checkbox]")).hasSize(2);
         assertThat(form.select("select option[value='']").eachAttr("th:text")).hasSize(5)
                 .allSatisfy(text -> assertThat(text).startsWith("'Inherit ("));
@@ -400,6 +402,8 @@ class SongGeneralTabTest {
         model.put("ranksByYear", ranksByYear);
         model.put("firstListenedDate", "01-Jun-2022");
         model.put("lastListenedDate", "02-Jul-2025");
+        model.put("heroReleaseDate", "15-Mar-2019");
+        model.put("heroReleaseRecency", new library.util.DateFormatUtils.Recency("7 years ago", "old"));
         model.put("firstListenedRecency", new library.util.DateFormatUtils.Recency("4 years ago", "stale"));
         model.put("lastListenedRecency", new library.util.DateFormatUtils.Recency("1 year ago", "aging"));
         model.put("consistencyPeriods", List.of(

@@ -500,24 +500,6 @@
         flex: 0 0 auto;
     }
 
-    .catalog-toolbar-heading .view-btn::before {
-        font-size: 11px;
-        font-weight: 700;
-        line-height: 1;
-    }
-
-    #viewBtn-card::before {
-        content: 'C';
-    }
-
-    #viewBtn-table::before {
-        content: 'T';
-    }
-
-    #viewBtn-graphs::before {
-        content: 'G';
-    }
-
     .catalog-toolbar-actions.mobile-actions-stashed {
         display: none !important;
     }

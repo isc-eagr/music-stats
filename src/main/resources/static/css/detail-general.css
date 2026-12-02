@@ -1006,10 +1006,120 @@ a.dt-tag:hover {
     box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.2);
 }
 
-/* Value just filled in by Fetch external */
-.dt-fb.field-highlight {
-    border-color: var(--ad-c);
-    box-shadow: 0 0 0 3px var(--ad-tintb);
+/* Artist field of the song / album edit form: search results drop below the input */
+.dt-artist-picker {
+    position: relative;
+}
+
+.dt-artist-picker-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 30;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--ad-hair);
+    border-radius: 10px;
+    background: #16181e;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.dt-artist-picker-item {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #e5e7eb;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dt-artist-picker-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.dt-artist-picker-empty {
+    padding: 8px 10px;
+    color: #6b7280;
+    font-style: italic;
+}
+
+/* Local iTunes / External fetch result toast: one row per fetched field, changed ones marked in orange */
+.toast.fetch-toast {
+    max-width: 460px;
+}
+
+.fetch-toast-summary {
+    font-weight: 600;
+    opacity: 1;
+}
+
+.fetch-toast-note {
+    margin-top: 2px;
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.fetch-toast-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.fetch-toast-row {
+    display: grid;
+    grid-template-columns: 96px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-left: 3px solid transparent;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.fetch-toast-row.is-changed {
+    border-left-color: #fb923c;
+    background: rgba(0, 0, 0, 0.32);
+}
+
+.fetch-toast-row.is-same,
+.fetch-toast-row.is-skipped {
+    opacity: 0.7;
+}
+
+.fetch-toast-label {
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.fetch-toast-value {
+    display: flex;
+    flex-direction: column;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.fetch-toast-was {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.8;
+}
+
+.fetch-toast-status {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.fetch-toast-row.is-changed .fetch-toast-status {
+    color: #fdba74;
 }
 
 .dt-fb-l {

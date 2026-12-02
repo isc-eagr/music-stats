@@ -139,7 +139,30 @@ public class ChartOverviewService {
         int from = (int) Math.min((long) safePage * size, rows.size());
         int to = Math.min(rows.size(), from + size);
         Map<String, Object> summary = safePage == 0 ? summarize(safeTab, rows) : null;
-        return new Page(new ArrayList<>(rows.subList(from, to)), rows.size(), to < rows.size(), safePage, summary);
+        return new Page(withReleaseDates(rows.subList(from, to)), rows.size(), to < rows.size(), safePage, summary);
+    }
+
+    /** Adds the release date to the song / album rows of one page (one lookup per page, not per chart). */
+    private List<?> withReleaseDates(List<?> pageRows) {
+        List<Integer> songIds = new ArrayList<>();
+        List<Integer> albumIds = new ArrayList<>();
+        for (Object row : pageRows) {
+            if (row instanceof SongRow song && song.songId() != null) songIds.add(song.songId());
+            if (row instanceof AlbumRow album && album.albumId() != null) albumIds.add(album.albumId());
+        }
+        Map<Integer, String> songDates = songIds.isEmpty() ? Map.of() : chartService.getSongReleaseDates(songIds);
+        Map<Integer, String> albumDates = albumIds.isEmpty() ? Map.of() : chartService.getAlbumReleaseDates(albumIds);
+        List<Object> out = new ArrayList<>(pageRows.size());
+        for (Object row : pageRows) {
+            if (row instanceof SongRow song && song.songId() != null && songDates != null) {
+                out.add(song.withReleaseDate(songDates.get(song.songId())));
+            } else if (row instanceof AlbumRow album && album.albumId() != null && albumDates != null) {
+                out.add(album.withReleaseDate(albumDates.get(album.albumId())));
+            } else {
+                out.add(row);
+            }
+        }
+        return out;
     }
 
     /** Forgets the cached rows of an external chart so the next page shows edits made a moment ago. */
@@ -212,7 +235,7 @@ public class ChartOverviewService {
                 r.getPeakAppearanceSortValue(), r.getPeakAppearanceKey(),
                 r.getLastAppearanceSortValue(), r.getLastAppearanceKey(),
                 new int[]{r.getSpanAtTop1(), r.getSpanAtTop5(), r.getSpanAtTop10()},
-                false, 0, r.getLinkedSongTitles());
+                false, 0, r.getLinkedSongTitles(), null);
     }
 
     static SongRow billboardSong(BillboardHot100OverviewRowDTO r) {
@@ -223,7 +246,7 @@ public class ChartOverviewService {
                 r.getWeeksOnChart(), null, r.getPeakPosition(), r.getWeeksAtPeak(), r.getDebutPosition(),
                 r.getFirstWeek(), r.getFirstWeek(), r.getPeakWeek(), r.getPeakWeek(), r.getLastWeek(), r.getLastWeek(),
                 new int[]{r.getWeeksAtTop1(), r.getWeeksAtTop5(), r.getWeeksAtTop10(), r.getWeeksAtTop20(), r.getWeeksAtTop50(), r.getWeeksAtTop100()},
-                false, 0, null);
+                false, 0, null, null);
     }
 
     static SongRow trlSong(TrlDebut r) {
@@ -234,7 +257,7 @@ public class ChartOverviewService {
                 orZero(r.getDaysOnCountdown()), r.getActualDays(), r.getPeakPosition(), orZero(r.getDaysAtPeak()), r.getDebutPosition(),
                 r.getDebutDate(), r.getDebutDate(), r.getPeakDate(), r.getPeakDate(), r.getLastAppearanceDate(), r.getLastAppearanceDate(),
                 new int[]{r.getDaysAtTop1(), r.getDaysAtTop5(), r.getDaysAtTop10()},
-                r.isRetired(), 0, null);
+                r.isRetired(), 0, null, null);
     }
 
     static SongRow pcSong(PcOverviewRowDTO r) {
@@ -245,7 +268,7 @@ public class ChartOverviewService {
                 r.getDaysOnCountdown(), null, r.getPeakPosition(), r.getDaysAtPeak(), r.getDebutPosition(),
                 r.getFirstWeek(), r.getFirstWeek(), r.getPeakWeek(), r.getPeakWeek(), r.getLastWeek(), r.getLastWeek(),
                 new int[]{r.getDaysAtTop1(), r.getDaysAtTop5(), r.getDaysAtTop10()},
-                false, r.getRawVariantCount(), null);
+                false, r.getRawVariantCount(), null, null);
     }
 
     static AlbumRow album(ChartAlbumOverviewRowDTO r) {
@@ -256,7 +279,7 @@ public class ChartOverviewService {
                 isoOr(r.getFirstDebutSortValue(), r.getFirstDebutDate()), keyOr(r.getFirstDebutKey(), r.getFirstDebutDate()),
                 isoOr(r.getPeakAppearanceSortValue(), r.getPeakAppearanceDate()), keyOr(r.getPeakAppearanceKey(), r.getPeakAppearanceDate()),
                 isoOr(r.getLastAppearanceSortValue(), r.getLastAppearanceDate()), keyOr(r.getLastAppearanceKey(), r.getLastAppearanceDate()),
-                r.getNumberOneSongTitles());
+                r.getNumberOneSongTitles(), null);
     }
 
     static ArtistRow artist(ChartArtistOverviewRowDTO r, Integer topSong, Integer topAlbum) {

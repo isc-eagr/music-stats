@@ -101,13 +101,38 @@
         return peak;
     }
 
+    /* Long runs squeeze the strip, so every period first gets a minimum bar width (2px, 4px in the modal) and every gap a
+       thin dotted break (5px). Gap labels ("80w", about 26px, 36px in the modal) go to the longest gaps while the width
+       left over allows, never taking more than 40% of the strip; the others stay unlabeled (the length is in the hover). */
+    var GAP_LABEL_SHARE = 0.4;
+    var QUIET_GAP_WIDTH = 5;
+    /* Past this many bars and gaps the strip drops the 1px spacing between bars. */
+    var DENSE_SEGMENTS = 60;
+
+    function isDense(segs, large) {
+        return !large && segs.length > DENSE_SEGMENTS;
+    }
+
+    function labeledGaps(segs, width, large) {
+        var labelWidth = large ? 36 : 26;
+        var gaps = segs.filter(function (s) { return s.gap; });
+        var bars = segs.length - gaps.length;
+        var spacing = isDense(segs, large) ? 0 : (segs.length - 1) * (large ? 2 : 1);
+        var free = width - bars * (large ? 4 : 2) - gaps.length * QUIET_GAP_WIDTH - spacing;
+        var room = Math.min(Math.floor(width * GAP_LABEL_SHARE / labelWidth),
+            Math.floor(Math.max(0, free) / (labelWidth - QUIET_GAP_WIDTH)));
+        gaps.sort(function (a, b) { return b.gap.length - a.gap.length; });
+        return gaps.slice(0, Math.max(0, room));
+    }
+
     /* One bar per period, taller is better; the peak periods get their own color and long gaps show their length. */
     function renderBars(container, weeks, scale, unit, large) {
         var segs = segments(weeks);
         var peak = peakOf(weeks);
         container.textContent = '';
-        var chartedCount = segs.filter(function (s) { return s.week; }).length;
-        container.classList.toggle('is-dense', !large && chartedCount > 70);
+        container.classList.toggle('is-dense', isDense(segs, large));
+        // A strip that is hidden (another section or view) has no width yet: assume a card's
+        var labeled = labeledGaps(segs, container.clientWidth || 300, large);
         segs.forEach(function (s) {
             var node = document.createElement('span');
             if (s.week) {
@@ -118,9 +143,13 @@
                 node.className = 'chh-bar is-off';
                 node.title = weekLabel(s.off) + ': off the chart';
             } else {
-                node.className = 'chh-gap';
                 node.title = gapTitle(s.gap, unit);
-                node.appendChild(el('span', 'chh-gap-label', gapShort(s.gap.length, unit)));
+                if (labeled.indexOf(s) >= 0) {
+                    node.className = 'chh-gap';
+                    node.appendChild(el('span', 'chh-gap-label', gapShort(s.gap.length, unit)));
+                } else {
+                    node.className = 'chh-gap is-quiet';
+                }
             }
             container.appendChild(node);
         });

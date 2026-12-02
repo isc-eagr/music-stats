@@ -10,8 +10,8 @@
     <link rel="stylesheet" th:href="@{/css/catalog-table.css}">
     <link rel="stylesheet" th:href="@{/css/chart-overview.css}">
     <link rel="stylesheet" th:href="@{/css/weekly-chart.css}">
-    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=11)}">
-    <script th:src="@{/js/chart-run.js(v=2)}" defer></script>
+    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=13)}">
+    <script th:src="@{/js/chart-run.js(v=3)}" defer></script>
 </head>
 <body class="weekly-chart-page">
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -105,7 +105,7 @@
                 </div>
                 <div class="table-scroll wk-table-shell">
                     <table id="songsChartTable" class="sticky-head catalog-table wk-table">
-                        <thead th:replace="~{fragments/weekly-chart-rows :: head('song', true)}"></thead>
+                        <thead th:replace="~{fragments/weekly-chart-rows :: head('song', 'chart')}"></thead>
                         <tbody>
                             <th:block th:each="entry : ${entries}">
                                 <tr th:replace="~{fragments/weekly-chart-rows :: songRow(${entry}, 'chart')}"></tr>
@@ -122,7 +122,7 @@
                     </div>
                     <div class="table-scroll wk-table-shell">
                         <table class="sticky-head catalog-table wk-table">
-                            <thead th:replace="~{fragments/weekly-chart-rows :: head('song', true)}"></thead>
+                            <thead th:replace="~{fragments/weekly-chart-rows :: head('song', 'contender')}"></thead>
                             <tbody>
                                 <th:block th:each="entry : ${contenderEntries}">
                                     <tr th:replace="~{fragments/weekly-chart-rows :: songRow(${entry}, 'contender')}"></tr>
@@ -135,11 +135,10 @@
                 <div th:if="${!isPreview and fallOffEntries != null and !fallOffEntries.isEmpty()}" class="wk-sub">
                     <div class="wk-section-head">
                         <h2 class="wk-section-title">Fall-offs</h2>
-                        <span class="co-hint">Dropped out since the last available chart. # is the last position held.</span>
                     </div>
                     <div class="table-scroll wk-table-shell">
                         <table class="sticky-head catalog-table wk-table">
-                            <thead th:replace="~{fragments/weekly-chart-rows :: head('song', false)}"></thead>
+                            <thead th:replace="~{fragments/weekly-chart-rows :: head('song', 'falloff')}"></thead>
                             <tbody>
                                 <th:block th:each="entry : ${fallOffEntries}">
                                     <tr th:replace="~{fragments/weekly-chart-rows :: songRow(${entry}, 'falloff')}"></tr>
@@ -161,7 +160,7 @@
                 </div>
                 <div class="table-scroll wk-table-shell">
                     <table id="albumsChartTable" class="sticky-head catalog-table wk-table">
-                        <thead th:replace="~{fragments/weekly-chart-rows :: head('album', true)}"></thead>
+                        <thead th:replace="~{fragments/weekly-chart-rows :: head('album', 'chart')}"></thead>
                         <tbody>
                             <th:block th:each="entry : ${albumEntries}">
                                 <tr th:replace="~{fragments/weekly-chart-rows :: albumRow(${entry}, 'chart')}"></tr>
@@ -173,11 +172,10 @@
                 <div th:if="${!isPreview and albumFallOffEntries != null and !albumFallOffEntries.isEmpty()}" class="wk-sub">
                     <div class="wk-section-head">
                         <h2 class="wk-section-title">Fall-offs</h2>
-                        <span class="co-hint">Dropped out since the last available chart. # is the last position held.</span>
                     </div>
                     <div class="table-scroll wk-table-shell">
                         <table class="sticky-head catalog-table wk-table">
-                            <thead th:replace="~{fragments/weekly-chart-rows :: head('album', false)}"></thead>
+                            <thead th:replace="~{fragments/weekly-chart-rows :: head('album', 'falloff')}"></thead>
                             <tbody>
                                 <th:block th:each="entry : ${albumFallOffEntries}">
                                     <tr th:replace="~{fragments/weekly-chart-rows :: albumRow(${entry}, 'falloff')}"></tr>

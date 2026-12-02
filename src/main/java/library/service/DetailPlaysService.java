@@ -256,16 +256,16 @@ public class DetailPlaysService {
                 }, params);
     }
 
-    /** Ranking definition per catalog: the item key, the join that ties a play to it, and its gender. */
-    private record Ranking(String table, String key, String join, String gender, String name) {}
+    /** Ranking definition per catalog: the item key, the join that ties a play to it, its gender and its artist's name. */
+    private record Ranking(String table, String key, String join, String gender, String name, String artist) {}
 
     private static Ranking ranking(Kind kind) {
         return switch (kind) {
-            case ARTIST -> new Ranking("Artist e", "e.id", "JOIN Song s ON s.artist_id = e.id", "e.gender_id", "e.name");
+            case ARTIST -> new Ranking("Artist e", "e.id", "JOIN Song s ON s.artist_id = e.id", "e.gender_id", "e.name", "NULL");
             case ALBUM -> new Ranking("Album e JOIN Artist ar ON ar.id = e.artist_id", "e.id",
-                    "JOIN Song s ON s.album_id = e.id", "ar.gender_id", "e.name");
+                    "JOIN Song s ON s.album_id = e.id", "ar.gender_id", "e.name", "ar.name");
             case SONG -> new Ranking("Song s JOIN Artist ar ON ar.id = s.artist_id", "s.id", "",
-                    "COALESCE(s.override_gender_id, ar.gender_id)", "s.name");
+                    "COALESCE(s.override_gender_id, ar.gender_id)", "s.name", "ar.name");
         };
     }
 
@@ -302,7 +302,8 @@ public class DetailPlaysService {
         return result;
     }
 
-    public record RankMove(String date, boolean up, int from, int to, int otherId, String otherName, String otherGender) {}
+    /** otherArtist is the other album's / song's artist; null on artist pages. */
+    public record RankMove(String date, boolean up, int from, int to, int otherId, String otherName, String otherArtist, String otherGender) {}
 
     public record RankMoves(Integer rank, long ups, long downs, List<RankMove> moves) {}
 
@@ -314,8 +315,10 @@ public class DetailPlaysService {
     public RankMoves rankMoves(Kind kind, int id) {
         Ranking r = ranking(kind);
         Map<Integer, Object[]> info = new HashMap<>();
-        jdbcTemplate.query("SELECT " + r.key() + " AS id, " + r.name() + " AS name, " + r.gender() + " AS gender_id FROM " + r.table(),
-                (RowCallbackHandler) rs -> info.put(rs.getInt("id"), new Object[]{rs.getString("name"), (Integer) rs.getObject("gender_id")}),
+        jdbcTemplate.query("SELECT " + r.key() + " AS id, " + r.name() + " AS name, " + r.gender() + " AS gender_id, "
+                        + r.artist() + " AS artist_name FROM " + r.table(),
+                (RowCallbackHandler) rs -> info.put(rs.getInt("id"),
+                        new Object[]{rs.getString("name"), (Integer) rs.getObject("gender_id"), rs.getString("artist_name")}),
                 new Object[0]);
         TreeMap<String, Map<Integer, Long>> byDay = new TreeMap<>();
         jdbcTemplate.query("SELECT " + r.key() + " AS id, date(p.play_date) AS day, COUNT(*) AS n FROM " + r.table() + " " + r.join()
@@ -324,7 +327,7 @@ public class DetailPlaysService {
         return replay(id, byDay, info);
     }
 
-    /** Rank moves from per-day play counts ({@code day -> item -> plays}); {@code info} holds each item's name and gender id. */
+    /** Rank moves from per-day play counts ({@code day -> item -> plays}); {@code info} holds each item's name, gender id and artist name. */
     static RankMoves replay(int id, TreeMap<String, Map<Integer, Long>> byDay, Map<Integer, Object[]> info) {
         Map<Integer, Long> totals = new HashMap<>();
         Map<Integer, Boolean> ahead = new HashMap<>();
@@ -369,9 +372,9 @@ public class DetailPlaysService {
     }
 
     private static RankMove move(String date, boolean up, int from, int to, int other, Map<Integer, Object[]> info) {
-        Object[] o = info.getOrDefault(other, new Object[]{"Unknown", null});
+        Object[] o = info.getOrDefault(other, new Object[]{"Unknown", null, null});
         Integer gender = (Integer) o[1];
         String g = Integer.valueOf(2).equals(gender) ? "male" : Integer.valueOf(1).equals(gender) ? "female" : "other";
-        return new RankMove(date, up, from, to, other, (String) o[0], g);
+        return new RankMove(date, up, from, to, other, (String) o[0], (String) o[2], g);
     }
 }

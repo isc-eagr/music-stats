@@ -139,9 +139,9 @@ class DetailPlaysServiceTest {
         byDay.put("2024-01-04", Map.of(3, 9L));
         byDay.put("2024-01-05", Map.of(2, 1L));
         Map<Integer, Object[]> info = new HashMap<>();
-        info.put(1, new Object[]{"Selena", 1});
-        info.put(2, new Object[]{"Bad Bunny", 2});
-        info.put(3, new Object[]{"Grupo", 2});
+        info.put(1, new Object[]{"Selena", 1, null});
+        info.put(2, new Object[]{"Bad Bunny", 2, null});
+        info.put(3, new Object[]{"Grupo", 2, null});
 
         var result = callReplay(1, byDay, info);
         assertThat(result.rank()).isEqualTo(2);
@@ -169,9 +169,14 @@ class DetailPlaysServiceTest {
         play("2024-01-01 10:00", 200, "vatito");
         play("2024-01-02 10:00", 100, "vatito");
         play("2024-01-03 11:00", 100, "vatito");
-        assertThat(service.rankMoves(Kind.ARTIST, 1).moves()).extracting(DetailPlaysService.RankMove::otherName).containsExactly("Bad Bunny");
+        var artistMove = service.rankMoves(Kind.ARTIST, 1).moves();
+        assertThat(artistMove).extracting(DetailPlaysService.RankMove::otherName).containsExactly("Bad Bunny");
+        // Artist pages name only the other artist; album and song pages add the other item's artist
+        assertThat(artistMove.getFirst().otherArtist()).isNull();
         assertThat(service.rankMoves(Kind.ALBUM, 10).rank()).isEqualTo(1);
-        assertThat(service.rankMoves(Kind.SONG, 200).moves().getFirst().up()).isFalse();
+        var songMove = service.rankMoves(Kind.SONG, 200).moves().getFirst();
+        assertThat(songMove.up()).isFalse();
+        assertThat(songMove.otherArtist()).isEqualTo("Selena");
         assertThat(service.rankMoves(Kind.SONG, 101).rank()).isNull();
     }
 
@@ -275,7 +280,7 @@ class DetailPlaysServiceTest {
             String self = type.substring(0, type.length() - 1);
             assertThat(template).contains("fragments/detail-plays-tab :: tab(${playsTab}")
                     .contains("fragments/detail-plays-history :: history(${plays}")
-                    .contains("detail-plays.css(v=3)").contains("detail-plays-tab.js(v=3)")
+                    .contains("detail-plays.css(v=3)").contains("detail-plays-tab.js(v=4)")
                     .contains("view='table',highlight=${" + self + ".id}")
                     .doesNotContain("view='table')}")
                     .doesNotContain("playsByYearChart").doesNotContain("chartjs-plugin-annotation")

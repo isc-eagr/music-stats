@@ -91,7 +91,6 @@ public class ConfigController {
             @RequestParam int albumDetailPlaysPageSize,
             @RequestParam int songDetailPlaysPageSize,
             @RequestParam int weeklyOverviewPageSize,
-            @RequestParam int seasonalOverviewPageSize,
             @RequestParam int pcOverviewPageSize,
             @RequestParam int trlOverviewPageSize,
             @RequestParam int billboardOverviewPageSize) {
@@ -123,7 +122,6 @@ public class ConfigController {
                 albumDetailPlaysPageSize,
                 songDetailPlaysPageSize,
                 weeklyOverviewPageSize,
-                seasonalOverviewPageSize,
                 pcOverviewPageSize,
                 trlOverviewPageSize,
                 billboardOverviewPageSize

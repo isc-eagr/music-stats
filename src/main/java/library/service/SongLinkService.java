@@ -247,6 +247,22 @@ public class SongLinkService {
         return impactedSongIds;
     }
 
+    /** Takes a song out of its link group; a group left with a single song is dissolved. */
+    @Transactional
+    public void removeSong(Integer songId) {
+        Integer groupId = getGroupId(songId);
+        if (groupId == null) {
+            return;
+        }
+        jdbcTemplate.update("DELETE FROM song_link_group_member WHERE song_id = ?", songId);
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM song_link_group_member WHERE group_id = ?", Integer.class, groupId);
+        if (remaining != null && remaining < 2) {
+            jdbcTemplate.update("DELETE FROM song_link_group_member WHERE group_id = ?", groupId);
+            jdbcTemplate.update("DELETE FROM song_link_group WHERE id = ?", groupId);
+        }
+    }
+
     public List<String> getAffectedWeeklyPeriodKeysForLinkedSongs() {
         return jdbcTemplate.queryForList("""
                 SELECT DISTINCT strftime('%Y-W%W', p.play_date) as period_key

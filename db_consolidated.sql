@@ -414,7 +414,7 @@ CREATE TABLE IF NOT EXISTS ItunesSnapshot (
 -- SECTION 7: APP RUNTIME TABLES
 -- ============================================
 -- The app also creates most of these at startup (CREATE TABLE IF NOT EXISTS in AppConfigService,
--- PlayAutomationStateService and SongLinkService); keep both definitions in step.
+-- PlayAutomationStateService, SongLinkService, ChartService and SavedFilterService); keep both definitions in step.
 
 -- Runtime settings (Config page)
 CREATE TABLE IF NOT EXISTS app_config (
@@ -473,6 +473,31 @@ CREATE TABLE IF NOT EXISTS playlist_shortcuts_queue (
     artist_name TEXT,
     album_name TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Weekly charts waiting for a regeneration after a song merge (app-wide banner; ChartService)
+CREATE TABLE IF NOT EXISTS chart_regeneration_pending (
+    period_key TEXT NOT NULL,
+    chart_type TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (period_key, chart_type)
+);
+
+-- Seasonal / yearly charts (hand-made) that a song merge knocked out of line with their plays (app-wide banner;
+-- ChartService). Cleared when the chart is saved or finalized.
+CREATE TABLE IF NOT EXISTS period_chart_review_pending (
+    chart_id INTEGER PRIMARY KEY,
+    created_at TEXT NOT NULL
+);
+
+-- Saved filters of the list pages, per page path (SavedFilterService). query is the URL query string without '?'.
+CREATE TABLE IF NOT EXISTS saved_filter (
+    page_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    query TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (page_key, name)
 );
 
 

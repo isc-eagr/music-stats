@@ -4,8 +4,8 @@
 
 <!--/* Chart History tab of the artist, album and song detail pages.
        view: ChartHistoryViewDTO; subject: "artist", "album" or "song" (empty state copy).
-       Chart tiles switch between the hit grids (Weekly, Hot 100, Cuntdown, TRL) and the
-       Seasonal + Yearly calendar; detail-chart-history.js draws the run bars. */-->
+       Scoreboard cells switch between the hit grids (Weekly, Hot 100, Cuntdown, TRL) and the
+       Seasonal + Yearly calendar, on the cell's songs / albums view; detail-chart-history.js draws the run bars. */-->
 <div th:fragment="tab(view, subject)" class="chh">
 
     <div th:if="${view.isEmpty()}" class="chh-card chh-empty">
@@ -14,52 +14,35 @@
 
     <th:block th:unless="${view.isEmpty()}">
 
-        <section class="chh-card chh-spread" th:if="${view.hasSpread()}" aria-label="Where they peaked">
-            <div class="chh-head">
-                <div class="chh-head-text">
-                    <span class="chh-eyebrow">Where they peaked</span>
-                    <h2 class="chh-title">Peak spread on every chart</h2>
-                </div>
-                <div class="chh-legend" aria-label="Legend">
-                    <span><i class="chh-band-one"></i>#1</span>
-                    <span><i class="chh-band-top5"></i>#2 to #5</span>
-                    <span><i class="chh-band-top10"></i>#6 to #10</span>
-                    <span><i class="chh-band-rest"></i>#11 and below</span>
-                </div>
-            </div>
-            <div class="chh-spread-rows" th:unless="${view.spread().isEmpty()}">
-                <th:block th:each="row : ${view.spread()}"><div th:replace="~{fragments/detail-chart-history :: spreadRow(${row})}"></div></th:block>
-            </div>
-            <div class="chh-spread-group" th:unless="${view.periodSpread().isEmpty()}">
-                <span class="chh-spread-group-label">Seasonal + yearly charts <span>· best placement of each song or album</span></span>
-                <div class="chh-spread-rows">
-                    <th:block th:each="row : ${view.periodSpread()}"><div th:replace="~{fragments/detail-chart-history :: spreadRow(${row})}"></div></th:block>
+        <!--/* Overview scoreboard: charts across, songs / albums down; a cell opens its chart's section on that kind.
+               Best peak with the time spent there (#1 ×6), then the counts on the same line. */-->
+        <section class="chh-card chh-board" aria-label="Charts" th:with="first=${view.board().first()}">
+            <div class="chh-board-scroll">
+                <div class="chh-board-grid" role="group" aria-label="Best peak per chart"
+                     th:style="${'--chh-board-cols:' + view.board().columns().size()}">
+                    <span class="chh-board-corner" aria-hidden="true"></span>
+                    <span th:each="col : ${view.board().columns()}" class="chh-board-ch" th:classappend="${'chh-tone-' + col.tone()}">
+                        <span class="chh-dot" aria-hidden="true"></span><span th:text="${col.name()}">Weekly</span>
+                    </span>
+                    <th:block th:each="row : ${view.board().rows()}">
+                        <span class="chh-board-rl" th:text="${row.label()}">Songs</span>
+                        <th:block th:each="cell : ${row.cells()}">
+                            <button th:if="${cell.isCharted()}" type="button" class="chh-board-cell"
+                                    th:classappend="${'chh-tone-' + cell.tone() + (cell.key() == first.key() ? ' is-active' : '')}"
+                                    th:attr="data-chh-key=${cell.key()},data-chh-chart=${cell.chart()},data-chh-target=${cell.target()},data-chh-row=${cell.view()},aria-pressed=${cell.key() == first.key()}">
+                                <span class="chh-board-peak">
+                                    <span class="chh-num" th:classappend="${cell.isNumberOne()} ? 'is-one'" th:text="'#' + ${cell.bestPeak()}">#1</span>
+                                    <span th:if="${cell.bestCount() > 0}" class="chh-times" th:classappend="${cell.isNumberOne()} ? 'is-one'"
+                                          th:title="${cell.bestLabel()}" th:text="'×' + ${cell.bestCount()}">×6</span>
+                                </span>
+                                <span class="chh-board-meta"><th:block th:each="stat, st : ${cell.stats()}"><th:block th:unless="${st.first}"> · </th:block><th:block th:if="${!#strings.isEmpty(stat.before())}" th:text="${stat.before() + ' '}">Winter </th:block><b th:text="${stat.value()}">12</b><th:block th:if="${!#strings.isEmpty(stat.after())}" th:text="${' ' + stat.after()}"> wks</th:block></th:block></span>
+                            </button>
+                            <span th:unless="${cell.isCharted()}" class="chh-board-empty" th:text="${cell.emptyLabel()}">Not charted</span>
+                        </th:block>
+                    </th:block>
                 </div>
             </div>
         </section>
-
-        <div class="chh-tiles" role="group" aria-label="Charts"
-             th:style="${'--chh-tile-cols:' + T(library.dto.ChartHistoryViewDTO.Tile).columns(view.tiles().size())}">
-            <button th:each="tile, st : ${view.tiles()}" type="button" class="chh-tile"
-                    th:classappend="${'chh-tone-' + tile.tone() + (st.first ? ' is-active' : '')}"
-                    th:attr="data-chh-key=${tile.key()},data-chh-target=${tile.target()},aria-pressed=${st.first}">
-                <span class="chh-tile-top">
-                    <span class="chh-tile-name"><span class="chh-dot" aria-hidden="true"></span><span th:text="${tile.name()}">Weekly</span></span>
-                    <span class="chh-tile-peak-label">best peak</span>
-                </span>
-                <span class="chh-tile-peak">
-                    <span class="chh-num" th:classappend="${tile.isNumberOne()} ? 'is-one'" th:text="'#' + ${tile.bestPeak()}">#1</span>
-                    <span th:if="${tile.bestCount() > 0}" class="chh-times" th:classappend="${tile.isNumberOne()} ? 'is-one'"
-                          th:title="${tile.bestCount() + ' ' + tile.bestLabel()}" th:text="'×' + ${tile.bestCount()}">×15</span>
-                    <span th:if="${tile.bestCount() > 0}" class="chh-times-label" th:text="${tile.bestLabel()}">weeks at #1</span>
-                </span>
-                <span class="chh-tile-stats">
-                    <span th:each="stat : ${tile.stats()}" class="chh-tile-stat">
-                        <b class="chh-num" th:text="${stat.value()}">51</b> <small th:text="${stat.label()}">songs</small>
-                    </span>
-                </span>
-            </button>
-        </div>
 
         <section th:each="sec : ${view.sections()}" class="chh-card chh-section"
                  th:attr="data-chh-section=${sec.key()}" th:hidden="${sec.key() != view.firstTarget()}"
@@ -168,16 +151,6 @@
     </th:block>
 </div>
 
-<!--/* One "Where they peaked" row: a bar split by peak band. */-->
-<div th:fragment="spreadRow(row)" class="chh-spread-row" th:classappend="${'chh-tone-' + row.tone()}">
-    <span class="chh-spread-name"><span class="chh-dot" aria-hidden="true"></span><span th:text="${row.name()}">Weekly songs</span></span>
-    <div class="chh-spread-bar">
-        <span th:each="seg : ${row.segments()}" class="chh-seg" th:classappend="${'chh-band-' + seg.band()}"
-              th:style="${'flex-grow:' + seg.count()}" th:text="${seg.count()}">3</span>
-    </div>
-    <span class="chh-spread-total"><b th:text="${row.total()}">12</b> total</span>
-</div>
-
 <!--/* One hit card. scale: the chart size the run bars are drawn against. */-->
 <article th:fragment="hitCard(c, sec, scale)" class="chh-hit" th:classappend="${c.isNumberOne()} ? 'is-one'"
          th:attr="data-run-url=@{${c.runUrl()}},data-scale=${scale},data-period-href=${sec.periodHref()},data-unit=${sec.unit()}">
@@ -188,13 +161,10 @@
                  onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
             <span class="chh-cover-ph" th:text="${c.initials()}" th:hidden="${c.coverUrl() != null}">UV</span>
         </a>
-        <div class="chh-hit-title">
-            <a class="chh-hit-name" th:href="@{${c.href()}}"><span th:if="${c.inItunes() != null}"
-                    class="itunes-badge" th:classappend="${c.inItunes() ? 'in-itunes' : 'not-in-itunes'}"
-                    th:title="${c.inItunes() ? 'In iTunes Library' : 'Not in iTunes Library'}"
-                    th:text="${c.inItunes() ? '✓' : '✗'}"></span><span th:text="${c.name()}">Song</span></a>
+        <div class="chh-hit-title is-wrap">
+            <a class="chh-hit-name" th:href="@{${c.href()}}" th:title="${c.name()}" th:text="${c.name()}">Song</a>
             <a th:if="${c.sub() != null and c.subHref() != null}" class="chh-hit-sub" th:href="@{${c.subHref()}}" th:text="${c.sub()}">feat. on</a>
-            <span th:if="${c.sub() != null and c.subHref() == null}" class="chh-hit-sub" th:text="${c.sub()}">Released</span>
+            <span th:if="${c.sub() != null and c.subHref() == null}" class="chh-hit-sub" th:text="${c.sub()}">by Group</span>
         </div>
         <a class="chh-hit-peak" th:href="${c.peakHref() != null} ? @{${c.peakHref()}} : null"
            th:title="${c.peakLabel() != null} ? ${'First reached #' + c.peak() + ' on ' + c.peakLabel()} : null">
@@ -219,7 +189,8 @@
             </span><b th:unless="${c.hasBreakdown()}" class="chh-num" th:text="${c.total()}">31</b>
             <small th:text="${sec.unit() == 'days' ? (c.total() == 1 ? 'day' : 'days') : (c.total() == 1 ? 'week' : 'weeks')} + ' on chart'">weeks on chart</small>
         </span>
-        <span class="chh-hit-dates">
+        <span class="chh-hit-dates" th:classappend="${c.releaseLabel() != null} ? 'has-release'">
+            <span th:if="${c.releaseLabel() != null}" class="chh-hit-released">Released <b th:text="${c.releaseLabel()}">01-Dec-2006</b></span>
             <a th:if="${c.debutLabel() != null and c.debutHref() != null}" class="chh-hit-debut" th:href="@{${c.debutHref()}}">Debut <b th:text="${c.debutLabel()}">02-Jul-2023</b></a>
             <span th:if="${c.debutLabel() != null and c.debutHref() == null}" class="chh-hit-debut">Debut <b th:text="${c.debutLabel()}">02-Jul-2023</b></span>
             <a th:if="${c.peakLabel() != null and c.peakHref() != null}" class="chh-hit-peakdate" th:classappend="${c.isNumberOne()} ? 'is-one'"
