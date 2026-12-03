@@ -1,6 +1,6 @@
 package library;
 
-import library.dto.ChartBreakdownDTO;
+import library.dto.BreakdownDTO;
 import library.dto.ChartEntryDTO;
 import library.repository.ChartEntryRepository;
 import library.repository.ChartRepository;
@@ -74,23 +74,23 @@ class WeeklyChartBreakdownTest {
     void tilesRankEveryValueWithUnknownLast() {
         List<ChartEntryDTO> entries = List.of(song(1, "Pop"), song(2, "Rock"), song(3, "Pop"), song(4, null), song(5, "Pop"));
 
-        List<ChartBreakdownDTO> tiles = ChartBreakdownDTO.forEntries(entries);
+        List<BreakdownDTO> tiles = BreakdownDTO.forEntries(entries);
 
-        assertThat(tiles).extracting(ChartBreakdownDTO::label).containsExactly("Genre", "Ethnicity", "Language", "Country");
-        ChartBreakdownDTO genre = tiles.getFirst();
+        assertThat(tiles).extracting(BreakdownDTO::label).containsExactly("Genre", "Ethnicity", "Language", "Country");
+        BreakdownDTO genre = tiles.getFirst();
         assertThat(genre.total()).isEqualTo(5);
         assertThat(genre.slices()).containsExactly(
-                new ChartBreakdownDTO.Slice("Pop", 3, 60),
-                new ChartBreakdownDTO.Slice("Rock", 1, 20),
-                new ChartBreakdownDTO.Slice("Unknown", 1, 20));
+                new BreakdownDTO.Slice("Pop", 3, 60),
+                new BreakdownDTO.Slice("Rock", 1, 20),
+                new BreakdownDTO.Slice("Unknown", 1, 20));
         assertThat(genre.top().name()).isEqualTo("Pop");
         // Nothing filled in: one Unknown slice covering the whole chart
-        assertThat(tiles.get(1).slices()).containsExactly(new ChartBreakdownDTO.Slice("Unknown", 5, 100));
+        assertThat(tiles.get(1).slices()).containsExactly(new BreakdownDTO.Slice("Unknown", 5, 100));
     }
 
     @Test
     void emptyChartHasNoSlices() {
-        ChartBreakdownDTO genre = ChartBreakdownDTO.forEntries(List.of()).getFirst();
+        BreakdownDTO genre = BreakdownDTO.forEntries(List.of()).getFirst();
 
         assertThat(genre.total()).isZero();
         assertThat(genre.slices()).isEmpty();

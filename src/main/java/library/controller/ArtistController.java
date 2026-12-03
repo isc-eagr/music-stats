@@ -4,7 +4,8 @@ import library.dto.ArtistCardDTO;
 import library.dto.ArtistSongDTO;
 import library.dto.ChartFilterDTO;
 import library.dto.FeaturedArtistCardDTO;
-import library.dto.GenderCountDTO;
+import library.dto.BreakdownDTO;
+import library.dto.CatalogBreakdownCounts;
 import library.entity.Artist;
 import library.repository.LookupRepository;
 import library.service.AppConfigService;
@@ -286,8 +287,8 @@ public class ArtistController {
                 includeMain, includeGroups, includeFeatured);
         int totalPages = (int) Math.ceil((double) totalCount / effectivePerPage);
         
-        // Get gender counts for the filtered dataset
-        GenderCountDTO genderCounts = filtersOnly || lazyCard ? new GenderCountDTO() : artistService.countArtistsByGender(q, gender, genderMode, ethnicity,
+        // Gender, genre, ethnicity, language and country tiles for the filtered dataset
+        CatalogBreakdownCounts breakdownCounts = filtersOnly || lazyCard ? CatalogBreakdownCounts.empty() : artistService.countArtistBreakdowns(q, gender, genderMode, ethnicity,
                 ethnicityMode, genre, genreMode, subgenre, subgenreMode, language, 
                 languageMode, country, countryMode,
                 tag, tagMode,
@@ -314,7 +315,8 @@ public class ArtistController {
         model.addAttribute("artistRankings", lazyCard && !artists.isEmpty()
                 ? java.util.Map.of(artists.getFirst().getId(), artistService.getAllArtistRankings(artists.getFirst().getId()))
                 : java.util.Collections.emptyMap());
-        model.addAttribute("genderCounts", genderCounts);
+        model.addAttribute("breakdowns", BreakdownDTO.forCatalog(breakdownCounts, lookupRepository.getAllGenders(),
+                lookupRepository.getAllGenres(), lookupRepository.getAllEthnicities(), lookupRepository.getAllLanguages()));
         model.addAttribute("currentPage", page);
         model.addAttribute("totalPages", totalPages);
         model.addAttribute("totalCount", totalCount);

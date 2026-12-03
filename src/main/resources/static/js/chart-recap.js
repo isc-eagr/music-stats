@@ -125,7 +125,7 @@
         return '<div class="co-summary wk-summary">' + hero + kpi + '</div>';
     }
 
-    /** Every value with its count, biggest first, entries without the value last as "Unknown" (same rules as the weekly chart). */
+    /** Every value with its count, biggest first, entries without the value last as "Unknown" (same rules as BreakdownDTO and fragments/breakdowns.html). */
     function slicesFor(entries, field) {
         const counts = new Map();
         entries.forEach(e => {
@@ -136,17 +136,32 @@
             .sort((a, b) => (a.name === 'Unknown') - (b.name === 'Unknown') || b.count - a.count || a.name.localeCompare(b.name));
     }
 
+    // Same rule as BreakdownDTO.shown(): at most 7 entries, the smallest values summed into "Other (n)", Unknown last
+    const MAX_SHOWN = 7;
+
+    function shownSlices(slices, total) {
+        if (slices.length <= MAX_SHOWN) return slices;
+        const unknown = slices[slices.length - 1].name === 'Unknown' ? slices[slices.length - 1] : null;
+        const known = unknown ? slices.slice(0, -1) : slices;
+        const keep = MAX_SHOWN - 1 - (unknown ? 1 : 0);
+        const rest = known.slice(keep);
+        const count = rest.reduce((sum, s) => sum + s.count, 0);
+        const other = { name: 'Other (' + rest.length + ')', count, percent: Math.round(count * 100 / total), other: true };
+        return [...known.slice(0, keep), other, ...(unknown ? [unknown] : [])];
+    }
+
     function breakdownsHtml(entries) {
-        return '<div class="wk-breakdowns">' + BREAKDOWNS.map(([key, label, field]) => {
+        return '<div class="bd-grid">' + BREAKDOWNS.map(([key, label, field]) => {
             const slices = slicesFor(entries, field);
+            const shown = shownSlices(slices, entries.length);
             const top = slices[0];
-            const unknown = s => s.name === 'Unknown' ? ' wk-unknown' : '';
+            const cls = s => (s.name === 'Unknown' ? ' bd-unknown' : '') + (s.other ? ' bd-other' : '');
             const title = label + ': ' + slices.map(s => s.name + ' ' + s.count + ' (' + s.percent + '%)').join(', ');
-            return '<div class="wk-bd wk-bd-' + key + '" title="' + esc(title) + '">'
-                + '<div class="wk-bd-head"><span class="co-eyebrow">' + label + '</span>'
-                + '<span class="wk-bd-top"><span>' + esc(top.name) + '</span> <b class="co-num">' + top.percent + '%</b></span></div>'
-                + '<span class="wk-bd-bar" aria-hidden="true">' + slices.map((s, i) => '<i class="' + unknown(s).trim() + '" style="width:' + (s.count * 100 / entries.length) + '%;--i:' + i + '"></i>').join('') + '</span>'
-                + '<div class="wk-bd-list">' + slices.map((s, i) => '<span class="wk-bd-item' + unknown(s) + '"><i style="--i:' + i + '"></i>' + esc(s.name) + ' <b class="co-num">' + s.count + '</b></span>').join('') + '</div>'
+            return '<div class="bd bd-' + key + '" title="' + esc(title) + '">'
+                + '<div class="bd-head"><span class="bd-label">' + label + '</span>'
+                + '<span class="bd-top"><span>' + esc(top.name) + '</span> <b class="bd-num">' + top.percent + '%</b></span></div>'
+                + '<span class="bd-bar" aria-hidden="true">' + shown.map((s, i) => '<i class="' + cls(s).trim() + '" style="width:' + (s.count * 100 / entries.length) + '%;--i:' + i + '"></i>').join('') + '</span>'
+                + '<div class="bd-list">' + shown.map((s, i) => '<span class="bd-item' + cls(s) + '"><i style="--i:' + i + '"></i>' + esc(s.name) + ' <b class="bd-num">' + s.count + '</b></span>').join('') + '</div>'
                 + '</div>';
         }).join('') + '</div>';
     }

@@ -4,13 +4,13 @@ import library.dto.AlbumStatsQuery;
 import library.dto.AlbumStatsRow;
 import library.dto.ArtistStatsQuery;
 import library.dto.ArtistStatsRow;
+import library.dto.CatalogBreakdownCounts;
 import library.dto.SongStatsQuery;
 import library.dto.SongStatsRow;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -26,7 +26,7 @@ class CatalogListCountConsistencyTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("artistFilterCases")
-    void artistListTotalAndGenderCountsMatchFilteredRows(String caseName, Map<String, Object> overrides) {
+    void artistListTotalAndBreakdownCountsMatchFilteredRows(String caseName, Map<String, Object> overrides) {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             ArtistStatsQuery query = artistQueryWith(overrides);
             List<ArtistStatsRow> rows = db.artistRepository.findArtistsWithStats(query);
@@ -34,15 +34,16 @@ class CatalogListCountConsistencyTest {
             assertThat(db.artistRepository.countArtistsWithFilters(query))
                     .as(caseName + " total count")
                     .isEqualTo(rows.size());
-            assertThat(db.artistRepository.countArtistsByGenderWithFilters(query))
-                    .as(caseName + " gender chips")
-                    .isEqualTo(countBy(rows, ArtistStatsRow::genderId));
+            assertThat(db.artistRepository.countArtistBreakdownsWithFilters(query))
+                    .as(caseName + " breakdown tiles")
+                    .isEqualTo(breakdownOf(rows, ArtistStatsRow::genderId, ArtistStatsRow::genreId, ArtistStatsRow::ethnicityId,
+                            ArtistStatsRow::languageId, ArtistStatsRow::country));
         }
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("albumFilterCases")
-    void albumListTotalAndGenderCountsMatchFilteredRows(String caseName, Map<String, Object> overrides) {
+    void albumListTotalAndBreakdownCountsMatchFilteredRows(String caseName, Map<String, Object> overrides) {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             AlbumStatsQuery query = albumQueryWith(overrides);
             List<AlbumStatsRow> rows = db.albumRepository.findAlbumsWithStats(query);
@@ -50,15 +51,16 @@ class CatalogListCountConsistencyTest {
             assertThat(countAlbums(db, query))
                     .as(caseName + " total count")
                     .isEqualTo(rows.size());
-            assertThat(countAlbumsByGender(db, query))
-                    .as(caseName + " gender chips")
-                    .isEqualTo(countBy(rows, AlbumStatsRow::genderId));
+            assertThat(countAlbumBreakdowns(db, query))
+                    .as(caseName + " breakdown tiles")
+                    .isEqualTo(breakdownOf(rows, AlbumStatsRow::genderId, AlbumStatsRow::genreId, AlbumStatsRow::ethnicityId,
+                            AlbumStatsRow::languageId, AlbumStatsRow::country));
         }
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("songFilterCases")
-    void songListTotalAndGenderCountsMatchFilteredRows(String caseName, Map<String, Object> overrides) {
+    void songListTotalAndBreakdownCountsMatchFilteredRows(String caseName, Map<String, Object> overrides) {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             SongStatsQuery query = songQueryWith(overrides);
             List<SongStatsRow> rows = db.songRepository.findSongsWithStats(query);
@@ -66,9 +68,10 @@ class CatalogListCountConsistencyTest {
             assertThat(countSongs(db, query))
                     .as(caseName + " total count")
                     .isEqualTo(rows.size());
-            assertThat(countSongsByGender(db, query))
-                    .as(caseName + " gender chips")
-                    .isEqualTo(countBy(rows, SongStatsRow::genderId));
+            assertThat(countSongBreakdowns(db, query))
+                    .as(caseName + " breakdown tiles")
+                    .isEqualTo(breakdownOf(rows, SongStatsRow::genderId, SongStatsRow::genreId, SongStatsRow::ethnicityId,
+                            SongStatsRow::languageId, SongStatsRow::country));
         }
     }
 
@@ -272,13 +275,15 @@ class CatalogListCountConsistencyTest {
         return Stream.of(cases).map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
     }
 
-    private static <T> Map<Integer, Long> countBy(List<T> rows, Function<T, Integer> genderExtractor) {
-        Map<Integer, Long> counts = new LinkedHashMap<>();
+    /** What the breakdown query should return: the filtered rows tallied per effective value. */
+    private static <T> CatalogBreakdownCounts breakdownOf(List<T> rows, Function<T, Integer> gender, Function<T, Integer> genre,
+                                                         Function<T, Integer> ethnicity, Function<T, Integer> language,
+                                                         Function<T, String> country) {
+        CatalogBreakdownCounts.Builder counts = new CatalogBreakdownCounts.Builder();
         for (T row : rows) {
-            Integer genderId = genderExtractor.apply(row);
-            counts.merge(genderId, 1L, Long::sum);
+            counts.add(gender.apply(row), genre.apply(row), ethnicity.apply(row), language.apply(row), country.apply(row), 1);
         }
-        return counts;
+        return counts.build();
     }
 
     private static long countAlbums(TestDatabaseSupport db, AlbumStatsQuery q) {
@@ -303,8 +308,8 @@ class CatalogListCountConsistencyTest {
                 q.itunesPresenceMin(), q.itunesPresenceMax(), q.itunesSongIdsJson());
     }
 
-    private static Map<Integer, Long> countAlbumsByGender(TestDatabaseSupport db, AlbumStatsQuery q) {
-        return db.albumRepository.countAlbumsByGenderWithFilters(q.name(), q.artistName(), q.featuredArtistIds(), q.genreIds(), q.genreMode(),
+    private static CatalogBreakdownCounts countAlbumBreakdowns(TestDatabaseSupport db, AlbumStatsQuery q) {
+        return db.albumRepository.countAlbumBreakdownsWithFilters(q.name(), q.artistName(), q.featuredArtistIds(), q.genreIds(), q.genreMode(),
                 q.subgenreIds(), q.subgenreMode(), q.languageIds(), q.languageMode(), q.genderIds(), q.genderMode(),
                 q.ethnicityIds(), q.ethnicityMode(), q.countries(), q.countryMode(), q.tagIds(), q.tagMode(),
                 q.accounts(), q.accountMode(), q.releaseDate(), q.releaseDateFrom(), q.releaseDateTo(), q.releaseDateMode(),
@@ -350,8 +355,8 @@ class CatalogListCountConsistencyTest {
                 q.yearlyChartPeak(), q.yearlyChartYears(), q.yearlyChartDateFrom(), q.yearlyChartDateTo());
     }
 
-    private static Map<Integer, Long> countSongsByGender(TestDatabaseSupport db, SongStatsQuery q) {
-        return db.songRepository.countSongsByGenderWithFilters(q.name(), q.artistName(), q.featuredArtistIds(), q.albumName(), q.genreIds(),
+    private static CatalogBreakdownCounts countSongBreakdowns(TestDatabaseSupport db, SongStatsQuery q) {
+        return db.songRepository.countSongBreakdownsWithFilters(q.name(), q.artistName(), q.featuredArtistIds(), q.albumName(), q.genreIds(),
                 q.genreMode(), q.subgenreIds(), q.subgenreMode(), q.languageIds(), q.languageMode(), q.genderIds(),
                 q.genderMode(), q.ethnicityIds(), q.ethnicityMode(), q.countries(), q.countryMode(), q.tagIds(),
                 q.tagMode(), q.accounts(), q.accountMode(), q.releaseDate(), q.releaseDateFrom(), q.releaseDateTo(),

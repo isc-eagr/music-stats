@@ -2,7 +2,8 @@ package library.controller;
 
 import library.dto.ChartFilterDTO;
 import library.dto.FeaturedArtistDTO;
-import library.dto.GenderCountDTO;
+import library.dto.BreakdownDTO;
+import library.dto.CatalogBreakdownCounts;
 import library.dto.SongCardDTO;
 import library.entity.Album;
 import library.entity.Artist;
@@ -288,7 +289,7 @@ public class SongController {
                 : appConfigService.normalizePageSize(perpage, appConfigService.getSongsListPageSize());
         List<Integer> artistFilter = ArtistFilterMode.encode(artist, artistMode);
         
-        // Pre-compute iTunes song IDs once for all 3 queries (getSongs, countSongs, countSongsByGender)
+        // Pre-compute iTunes song IDs once for all 3 queries (getSongs, countSongs, countSongBreakdowns)
         String itunesIdsJson = filtersOnly ? null : songService.getItunesSongIdsJson(inItunes);
         
         // Get filtered and sorted songs
@@ -354,8 +355,8 @@ public class SongController {
                 yearlyChartDateFromConverted, yearlyChartDateToConverted);
         int totalPages = (int) Math.ceil((double) totalCount / effectivePerPage);
         
-        // Get gender counts for the filtered dataset
-        GenderCountDTO genderCounts = filtersOnly || lazyCard ? new GenderCountDTO() : songService.countSongsByGender(q, artistFilter, featuredArtist, album,
+        // Gender, genre, ethnicity, language and country tiles for the filtered dataset
+        CatalogBreakdownCounts breakdownCounts = filtersOnly || lazyCard ? CatalogBreakdownCounts.empty() : songService.countSongBreakdowns(q, artistFilter, featuredArtist, album,
                 genre, genreMode, subgenre, subgenreMode, language, languageMode,
                 gender, genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
                 releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
@@ -390,7 +391,8 @@ public class SongController {
         model.addAttribute("songRankings", lazyCard && !songs.isEmpty()
                 ? java.util.Map.of(songs.getFirst().getId(), songService.getAllSongRankings(songs.getFirst().getId()))
                 : java.util.Collections.emptyMap());
-        model.addAttribute("genderCounts", genderCounts);
+        model.addAttribute("breakdowns", BreakdownDTO.forCatalog(breakdownCounts, lookupRepository.getAllGenders(),
+                lookupRepository.getAllGenres(), lookupRepository.getAllEthnicities(), lookupRepository.getAllLanguages()));
         model.addAttribute("currentPage", page);
         model.addAttribute("totalPages", totalPages);
         model.addAttribute("totalCount", totalCount);

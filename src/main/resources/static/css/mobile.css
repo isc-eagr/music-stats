@@ -690,11 +690,6 @@
         align-items: stretch !important;
         gap: 8px !important;
     }
-
-    .gender-counters-container {
-        justify-content: center;
-        flex-wrap: wrap;
-    }
 }
 
 /* =============================================

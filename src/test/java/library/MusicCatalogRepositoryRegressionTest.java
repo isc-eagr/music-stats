@@ -267,7 +267,7 @@ class MusicCatalogRepositoryRegressionTest {
                     .extracting(ArtistStatsRow::name)
                     .containsExactly("Guest Singer", "Selena");
 
-            Map<Integer, Long> genderCounts = db.artistRepository.countArtistsByGenderWithFilters(artistQuery("name", "asc"));
+            Map<Integer, Long> genderCounts = db.artistRepository.countArtistBreakdownsWithFilters(artistQuery("name", "asc")).gender();
             assertThat(genderCounts).containsEntry(1, 3L).containsEntry(2, 2L);
         }
     }
@@ -504,7 +504,7 @@ class MusicCatalogRepositoryRegressionTest {
                 db.songRepository.findSongsWithStats(songQuery("plays", "desc"));
                 db.songRepository.findSongsWithStats(songQueryWithExpensiveStats("weekly_chart_weeks", "desc"));
                 db.artistRepository.findArtistsWithStats(artistQuery("plays", "desc"));
-                db.artistRepository.countArtistsByGenderWithFilters(artistQuery("name", "asc"));
+                db.artistRepository.countArtistBreakdownsWithFilters(artistQuery("name", "asc"));
                 db.albumRepository.findAlbumsWithStats(albumQuery("plays", "desc"));
                 db.albumRepository.findAlbumsWithStats(albumQuery("first_full_listen", "asc"));
                 db.albumRepository.findAlbumsWithStats(albumQuery("last_full_listen", "desc"));

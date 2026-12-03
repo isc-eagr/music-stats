@@ -1,5 +1,6 @@
 package library.repository;
 
+import library.dto.CatalogBreakdownCounts;
 import library.dto.ChartFilterDTO;
 import library.dto.SongStatsQuery;
 import library.dto.SongStatsRow;
@@ -1475,13 +1476,23 @@ public class SongRepository {
         return count != null ? count : 0;
     }
     
+    /** Effective song gender, genre, ethnicity, language and country: song override, then album, then artist. */
+    private static final String BREAKDOWN_KEYS = "COALESCE(s.override_gender_id, ar.gender_id), "
+            + "COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id), "
+            + "COALESCE(s.override_ethnicity_id, ar.ethnicity_id), "
+            + "COALESCE(s.override_language_id, al.override_language_id, ar.language_id), ar.country";
+
+    private static final String BREAKDOWN_COLUMNS = "COALESCE(s.override_gender_id, ar.gender_id) AS bd_gender, "
+            + "COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id) AS bd_genre, "
+            + "COALESCE(s.override_ethnicity_id, ar.ethnicity_id) AS bd_ethnicity, "
+            + "COALESCE(s.override_language_id, al.override_language_id, ar.language_id) AS bd_language, "
+            + "ar.country AS bd_country";
+
     /**
-     * Count songs grouped by gender for the filtered dataset.
-     * Returns a Map with gender_id as key and count as value.
-     * More efficient than loading all songs and counting in memory.
-     * Uses COALESCE(s.override_gender_id, ar.gender_id) as the effective gender.
+     * Count the filtered songs per effective gender, genre, ethnicity, language and country in one GROUP BY,
+     * for the list page's breakdown tiles.
      */
-    public Map<Integer, Long> countSongsByGenderWithFilters(String name, List<Integer> artistName, List<Integer> featuredArtistIds, String albumName,
+    public CatalogBreakdownCounts countSongBreakdownsWithFilters(String name, List<Integer> artistName, List<Integer> featuredArtistIds, String albumName,
                                               List<Integer> genreIds, String genreMode,
                                               List<Integer> subgenreIds, String subgenreMode,
                                               List<Integer> languageIds, String languageMode,
@@ -1558,7 +1569,7 @@ public class SongRepository {
         // Build base query with effective gender for grouping
         if (accounts != null && !accounts.isEmpty() && "includes".equalsIgnoreCase(accountMode)) {
             sql.append(
-                "SELECT COALESCE(s.override_gender_id, ar.gender_id) as effective_gender_id, COUNT(DISTINCT s.id) as cnt " +
+                "SELECT " + BREAKDOWN_COLUMNS + ", COUNT(DISTINCT s.id) as cnt " +
                 "FROM Song s " +
                 "LEFT JOIN Artist ar ON s.artist_id = ar.id " +
                 "LEFT JOIN Album al ON s.album_id = al.id ");
@@ -1580,7 +1591,7 @@ public class SongRepository {
             sql.append(") ");
         } else {
             sql.append(
-                "SELECT COALESCE(s.override_gender_id, ar.gender_id) as effective_gender_id, COUNT(*) as cnt " +
+                "SELECT " + BREAKDOWN_COLUMNS + ", COUNT(*) as cnt " +
                 "FROM Song s " +
                 "LEFT JOIN Artist ar ON s.artist_id = ar.id " +
                 "LEFT JOIN Album al ON s.album_id = al.id ");
@@ -1805,17 +1816,8 @@ public class SongRepository {
         SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.song_id", "s.id", "song", "yearly", "years",
                 yearlyChartPeak, yearlyChartYears, yearlyChartDateFrom, yearlyChartDateTo, null);
         
-        // Add GROUP BY
-        sql.append(" GROUP BY effective_gender_id");
-        
-        Map<Integer, Long> result = new HashMap<>();
-        jdbcTemplate.query(sql.toString(), rs -> {
-            Integer genderId = rs.getObject("effective_gender_id") != null ? rs.getInt("effective_gender_id") : null;
-            Long cnt = rs.getLong("cnt");
-            result.put(genderId, cnt);
-        }, params.toArray());
-        
-        return result;
+        sql.append(" GROUP BY ").append(BREAKDOWN_KEYS);
+        return BreakdownRows.collect(jdbcTemplate, sql.toString(), params);
     }
     
     

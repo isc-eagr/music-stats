@@ -10,6 +10,7 @@
     <link rel="stylesheet" th:href="@{/css/catalog-table.css}">
     <link rel="stylesheet" th:href="@{/css/chart-overview.css}">
     <link rel="stylesheet" th:href="@{/css/weekly-chart.css}">
+    <link rel="stylesheet" th:href="@{/css/breakdowns.css}">
     <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=13)}">
     <script th:src="@{/js/chart-run.js(v=3)}" defer></script>
 </head>
@@ -59,45 +60,48 @@
         <!-- Chart display when chart exists OR in preview mode -->
         <th:block th:if="${hasChart or isPreview}">
             <nav class="wk-weekbar" aria-label="Week navigation">
-                <a th:if="${prevPeriodKey != null}" id="prevChartLink" class="wk-step" title="Previous week"
-                   th:href="@{/charts/weekly/{pk}(pk=${prevPeriodKey}, view=${selectedView})}">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
-                </a>
-                <span th:if="${prevPeriodKey == null}" class="wk-step disabled" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
-                </span>
+                <div class="wk-title">
+                    <a th:if="${prevPeriodKey != null}" id="prevChartLink" class="wk-step" title="Previous week"
+                       th:href="@{/charts/weekly/{pk}(pk=${prevPeriodKey}, view=${selectedView})}">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+                    </a>
+                    <span th:if="${prevPeriodKey == null}" class="wk-step disabled" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+                    </span>
 
-                <div class="wk-week">
-                    <span class="co-eyebrow" th:text="${'Week ' + #strings.substringAfter(periodKey, 'W') + ' · ' + #strings.substringBefore(periodKey, '-')}">Week 46 · 2022</span>
-                    <span class="wk-week-range" th:text="${formattedPeriod}">Nov 14 - Nov 20, 2022</span>
+                    <div class="wk-week">
+                        <span class="co-eyebrow" th:text="${'Week ' + #strings.substringAfter(periodKey, 'W') + ' · ' + #strings.substringBefore(periodKey, '-')}">Week 46 · 2022</span>
+                        <span class="wk-week-range" th:text="${formattedPeriod}">Nov 14 - Nov 20, 2022</span>
+                    </div>
+
+                    <a th:if="${nextPeriodKey != null and !nextIsPreview}" id="nextChartLink" class="wk-step" title="Next week"
+                       th:href="@{/charts/weekly/{pk}(pk=${nextPeriodKey}, view=${selectedView})}">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    </a>
+                    <a th:if="${nextPeriodKey != null and nextIsPreview}" id="nextPreviewChartLink" class="wk-step wk-step-preview" title="Live preview of the week in progress"
+                       th:href="@{/charts/weekly/{pk}(pk=${nextPeriodKey}, preview=true, view=${selectedView})}">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    </a>
+                    <span th:if="${nextPeriodKey == null}" class="wk-step disabled" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                    </span>
                 </div>
+                <div class="wk-tools">
+                    <span th:if="${isPreview}" class="wk-preview">Live preview</span>
 
-                <a th:if="${nextPeriodKey != null and !nextIsPreview}" id="nextChartLink" class="wk-step" title="Next week"
-                   th:href="@{/charts/weekly/{pk}(pk=${nextPeriodKey}, view=${selectedView})}">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                </a>
-                <a th:if="${nextPeriodKey != null and nextIsPreview}" id="nextPreviewChartLink" class="wk-step wk-step-preview" title="Live preview of the week in progress"
-                   th:href="@{/charts/weekly/{pk}(pk=${nextPeriodKey}, preview=true, view=${selectedView})}">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                </a>
-                <span th:if="${nextPeriodKey == null}" class="wk-step disabled" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
-                </span>
-
-                <span th:if="${isPreview}" class="wk-preview">Live preview</span>
-
-                <div class="wk-jump">
-                    <span class="co-menu-label">Jump to</span>
-                    <select id="weeklyDay" title="Day" aria-label="Day"></select>
-                    <select id="weeklyMonth" title="Month" aria-label="Month"></select>
-                    <select id="weeklyYear" title="Year" aria-label="Year"></select>
+                    <div class="wk-jump">
+                        <span class="co-menu-label">Jump to</span>
+                        <select id="weeklyDay" title="Day" aria-label="Day"></select>
+                        <select id="weeklyMonth" title="Month" aria-label="Month"></select>
+                        <select id="weeklyYear" title="Year" aria-label="Year"></select>
+                    </div>
                 </div>
             </nav>
 
             <!-- Songs -->
             <section id="songsSection" class="wk-section">
                 <div th:replace="~{fragments/weekly-chart-rows :: summary('song', ${entries}, ${numberOneSong})}"></div>
-                <div th:replace="~{fragments/weekly-chart-rows :: breakdowns(${songBreakdowns})}"></div>
+                <div th:replace="~{fragments/breakdowns :: breakdowns(${songBreakdowns})}"></div>
 
                 <div class="wk-section-head">
                     <h2 class="wk-section-title">Top 20 songs</h2>
@@ -152,7 +156,7 @@
             <!-- Albums -->
             <section id="albumsSection" class="wk-section" hidden th:if="${albumEntries != null and !albumEntries.isEmpty()}">
                 <div th:replace="~{fragments/weekly-chart-rows :: summary('album', ${albumEntries}, ${numberOneAlbum})}"></div>
-                <div th:replace="~{fragments/weekly-chart-rows :: breakdowns(${albumBreakdowns})}"></div>
+                <div th:replace="~{fragments/breakdowns :: breakdowns(${albumBreakdowns})}"></div>
 
                 <div class="wk-section-head">
                     <h2 class="wk-section-title">Top 10 albums</h2>

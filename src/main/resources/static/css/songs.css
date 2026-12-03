@@ -1,13 +1,17 @@
 /* Songs List Page - Page-specific styles only */
 /* Base card styles are in global.css */
 
-/* Bulk tags sit at the end of the sort row, after a thin divider */
+/* Bulk tags sit at the end of the sort row, after a thin divider, and only while songs are selected */
 .bulk-tag-panel {
     display: flex;
     align-items: center;
     gap: 8px;
     padding-left: 12px;
     border-left: 1px solid #232327;
+}
+
+.bulk-tag-panel[hidden] {
+    display: none;
 }
 
 .bulk-tag-title {

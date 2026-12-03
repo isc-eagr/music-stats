@@ -101,9 +101,9 @@
 }
 
 .catalog-toolbar .search-bar input {
-    min-height: 48px;
-    padding: 0 20px 0 46px;
-    border-radius: 999px;
+    min-height: 44px;
+    padding: 0 18px 0 44px;
+    border-radius: 12px;
     border: 1px solid var(--tb-line);
     background: var(--tb-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 18px center / 18px;
     font-size: 15px;
@@ -158,7 +158,7 @@
     gap: 8px;
     min-height: 40px;
     padding: 0 18px;
-    border-radius: 999px;
+    border-radius: 12px;
     border: 1px solid var(--tb-line, #232327);
     background: var(--tb-fill, #141417);
     color: #f4f4f5;
@@ -193,7 +193,17 @@
 }
 
 .catalog-toolbar-search-row .filter-toggle {
-    min-height: 48px;
+    min-height: 44px;
+}
+
+/* Filters with applied filters (list-utils.js sets data-count): a lime-tinted edge next to its count badge */
+.catalog-toolbar .filter-toggle[data-count] {
+    border-color: rgba(190, 242, 100, 0.45);
+    color: #f4f4f5;
+}
+
+.catalog-toolbar .filter-toggle[data-count]:hover {
+    border-color: rgba(190, 242, 100, 0.65);
 }
 
 .toolbar-sort-panel {
@@ -292,67 +302,6 @@
 
 .toolbar-sort-row .sort-dir-btn:hover {
     background: var(--tb-line-hover);
-}
-
-.gender-counters-container {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.gender-counter {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background-color: rgba(255, 255, 255, 0.05);
-    white-space: nowrap;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.gender-counter .counter-icon {
-    font-size: 16px;
-}
-
-.gender-counter .counter-value {
-    color: #fff;
-}
-
-.gender-counter .counter-percentage {
-    margin-left: 2px;
-    font-size: 12px;
-    color: #9ca3af;
-}
-
-.gender-male-counter {
-    border-color: rgba(74, 158, 255, 0.3);
-    background-color: rgba(74, 158, 255, 0.12);
-}
-
-.gender-male-counter .counter-icon {
-    color: #4a9eff;
-}
-
-.gender-female-counter {
-    border-color: rgba(255, 107, 157, 0.3);
-    background-color: rgba(255, 107, 157, 0.12);
-}
-
-.gender-female-counter .counter-icon {
-    color: #ff6b9d;
-}
-
-.gender-other-counter {
-    border-color: rgba(107, 114, 128, 0.3);
-    background-color: rgba(107, 114, 128, 0.12);
-}
-
-.gender-other-counter .counter-icon {
-    color: #9ca3af;
 }
 
 /* View toggle (Card / List / Graphs) */
@@ -537,28 +486,111 @@
     }
 }
 
-/* Desktop-only toolbar layout. Unused sort levels look empty (dashed, grey number,
-   no direction button) and level 3 stays hidden until level 2 is set.
-   Mobile keeps its own stacked layout and sort summary. */
+/* Desktop-only toolbar layout ("title ledger").
+   Row 1: title, the View tabs as underlined tabs, page actions on the right, all on one hairline.
+   Row 2: search, Filters, a divider, the Sort levels as one joined group, Saved on the right.
+   Unused sort levels look empty (grey number, no direction button) and level 3 stays hidden
+   until level 2 is set. Mobile keeps its own stacked layout and sort summary. */
 @media (min-width: 769px) {
-    /* One control line: search, Filters, Sort, then Saved pushed to the right.
+    .catalog-toolbar {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        column-gap: 28px;
+        row-gap: 16px;
+    }
+
+    .catalog-toolbar > * {
+        grid-column: 1 / -1;
+    }
+
+    .catalog-toolbar > .catalog-toolbar-header {
+        display: contents;
+    }
+
+    /* Hairline under the title row */
+    .catalog-toolbar::before {
+        content: '';
+        grid-column: 1 / -1;
+        grid-row: 1;
+        align-self: end;
+        height: 1px;
+        background: var(--tb-line);
+    }
+
+    .catalog-toolbar-heading {
+        grid-column: 1;
+        grid-row: 1;
+        align-self: end;
+        padding-bottom: 12px;
+    }
+
+    .catalog-toolbar-actions {
+        grid-column: 3;
+        grid-row: 1;
+        align-self: end;
+        padding-bottom: 10px;
+    }
+
+    /* A one-row page menu (the catalog lists' View) becomes underlined tabs beside the title;
+       multi-row menus (Chart overview) keep their card under the title row. */
+    .catalog-toolbar > .page-nav:not(:has(.page-nav-row + .page-nav-row)) {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: end;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .catalog-toolbar > .page-nav:not(:has(.page-nav-row + .page-nav-row)) .page-nav-row {
+        padding: 0;
+        overflow: visible;
+    }
+
+    .catalog-toolbar > .page-nav:not(:has(.page-nav-row + .page-nav-row)) .page-nav-label {
+        display: none;
+    }
+
+    .catalog-toolbar > .page-nav:not(:has(.page-nav-row + .page-nav-row)) .page-nav-tab {
+        padding: 12px 14px 11px;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .catalog-toolbar > .page-nav:not(:has(.page-nav-row + .page-nav-row)) .page-nav-tab:hover {
+        background: none;
+        color: #fff;
+    }
+
+    .catalog-toolbar > .page-nav:not(:has(.page-nav-row + .page-nav-row)) .page-nav-tab.active {
+        border-bottom-color: var(--tb-accent);
+        background: none;
+        box-shadow: none;
+        color: #fff;
+    }
+
+    /* One control line: search, Filters, | Sort, then Saved pushed to the right.
        The search row dissolves (display: contents) so Sort can sit between its items;
        if the line runs out of room, Sort and Saved wrap to a second line. */
     .catalog-toolbar-controls {
         flex-direction: row;
         flex-wrap: wrap;
         align-items: center;
-        gap: 12px 8px;
+        gap: 12px 10px;
     }
 
     .catalog-toolbar-search-row {
         display: contents;
     }
 
+    /* Search takes whatever room is left (up to 420px) so Saved stays on the line */
     .catalog-toolbar .search-bar {
         order: 1;
-        flex: 0 1 440px;
-        min-width: 260px;
+        flex: 1 1 260px;
+        min-width: 220px;
+        max-width: 420px;
     }
 
     .catalog-toolbar-search-row > .filter-toggle,
@@ -569,10 +601,17 @@
     .catalog-toolbar-controls > .toolbar-sort-panel {
         order: 3;
         width: auto;
+        flex-wrap: nowrap;
     }
 
-    .catalog-toolbar-search-row + .toolbar-sort-panel {
-        margin-left: 8px;
+    /* Divider that keeps Sort apart from search and Filters */
+    .catalog-toolbar-controls > .toolbar-sort-panel::before {
+        content: '';
+        flex: none;
+        width: 1px;
+        height: 28px;
+        margin: 0 6px 0 2px;
+        background: #2a2a30;
     }
 
     .catalog-toolbar-search-row > .saved-filters {
@@ -585,11 +624,49 @@
         flex: 1 0 100%;
     }
 
+    .toolbar-sort-heading,
+    .saved-filters-title {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    /* Sort levels: one joined group, levels split by a hairline */
+    .toolbar-sort-list {
+        flex-wrap: nowrap;
+        gap: 0;
+        border: 1px solid var(--tb-line);
+        border-radius: 12px;
+        background: var(--tb-fill);
+        overflow: hidden;
+    }
+
+    .toolbar-sort-row {
+        height: 42px;
+        padding: 0 6px 0 10px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .toolbar-sort-row + .toolbar-sort-row {
+        border-left: 1px solid var(--tb-line);
+    }
+
+    .toolbar-sort-label {
+        width: 20px;
+        height: 20px;
+        font-size: 11px;
+    }
+
+    .toolbar-sort-row .sort-dir-btn {
+        border-radius: 8px;
+    }
+
     .toolbar-sort-row:has(select:empty),
     .toolbar-sort-row:has(select option[value=""]:checked) {
-        padding-right: 10px;
-        border-style: dashed;
-        border-color: #34343a;
+        padding-right: 12px;
         background: transparent;
     }
 
@@ -612,6 +689,15 @@
     .toolbar-sort-list:has(#sortBySelect2 option[value=""]:checked) .toolbar-sort-row:has(#sortBySelect3 option[value=""]:checked),
     .toolbar-sort-list:has(#sortBySelect2:empty) .toolbar-sort-row:has(#sortBySelect3:empty) {
         display: none !important;
+    }
+
+    .saved-filter-group {
+        height: 44px;
+        border-radius: 12px;
+    }
+
+    .saved-filter-icon-btn {
+        border-radius: 8px;
     }
 }
 
@@ -649,15 +735,6 @@
 
     .toolbar-sort-list {
         width: 100%;
-    }
-
-    .gender-counters-container {
-        justify-content: center;
-    }
-
-    .gender-counter {
-        font-size: 12px;
-        padding: 7px 12px;
     }
 }
 

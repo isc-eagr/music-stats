@@ -8,6 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/catalog-modal.css(v=1)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
+    <link rel="stylesheet" th:href="@{/css/breakdowns.css}">
     <link rel="stylesheet" th:href="@{/css/top-tables.css}">
     <link rel="stylesheet" th:href="@{/css/catalog-table.css}">
     <th:block th:replace="~{fragments/catalog-card :: card-styles}"></th:block>
@@ -1719,24 +1720,8 @@
             </button>
         </div>
         
-        <!-- Gender Counters (formerly in pagination-and-counters-wrapper) -->
-        <div class="gender-counters-container">
-            <span class="gender-counter gender-male-counter" title="Male">
-                <span class="counter-icon">♂</span>
-                <span class="counter-value" th:text="${genderCounts.maleCount}">0</span>
-                <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.maleCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-            </span>
-            <span class="gender-counter gender-female-counter" title="Female">
-                <span class="counter-icon">♀</span>
-                <span class="counter-value" th:text="${genderCounts.femaleCount}">0</span>
-                <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.femaleCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-            </span>
-            <span class="gender-counter gender-other-counter" title="Other/Unknown">
-                <span class="counter-icon">◐</span>
-                <span class="counter-value" th:text="${genderCounts.otherCount}">0</span>
-                <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.otherCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-            </span>
-        </div>
+        <!-- Gender, genre, ethnicity, language and country of the filtered albums -->
+        <div th:replace="~{fragments/breakdowns :: breakdowns(${breakdowns})}"></div>
         
         <!-- Pagination info -->
         <div class="pagination-info">
@@ -2487,33 +2472,6 @@
         .card-detail-modal-content {
             max-width: 1100px;
             max-height: 125vh;
-        }
-        /* Gender counters below filter chips */
-        .gender-counters-container {
-            display: flex;
-            gap: 12px;
-            margin: 8px 0 12px 0;
-            font-size: 13px;
-        }
-        .gender-counter {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 2px 8px;
-            border-radius: 12px;
-            background: rgba(255,255,255,0.05);
-        }
-        .gender-male-counter {
-            color: #4a90d9;
-        }
-        .gender-female-counter {
-            color: #d94a8a;
-        }
-        .gender-other-counter {
-            color: #888;
-        }
-        .counter-icon {
-            font-size: 14px;
         }
         /* Infinite scroll loading overlay */
         .inf-load-overlay { display: none; position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2000; }

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Breakdown tiles (list of BreakdownDTO), styled by css/breakdowns.css. Gender shows one decimal and blue / pink values.
+     Bar and list draw b.shown (smallest values grouped as "Other (n)"); the tooltip lists every value. -->
+<div th:fragment="breakdowns(list)" class="bd-grid" th:if="${list != null and !list.isEmpty() and list[0].total > 0}">
+    <div th:each="b : ${list}" class="bd" th:classappend="${'bd-' + b.key}"
+         th:with="gender=${b.key == 'gender'}"
+         th:title="${b.label + ': ' + #strings.listJoin(b.slices.![name + ' ' + count + ' (' + percent + '%)'], ', ')}">
+        <div class="bd-head">
+            <span class="bd-label" th:text="${b.label}">Genre</span>
+            <span class="bd-top" th:if="${b.top != null}"><span th:text="${b.top.name}">Pop</span>
+                <b class="bd-num" th:classappend="${gender ? 'bd-g-' + #strings.toLowerCase(b.top.name) : ''}"
+                   th:text="${gender ? #numbers.formatDecimal(b.top.count * 100.0 / b.total, 1, 1) + '%' : b.top.percent + '%'}">88%</b></span>
+        </div>
+        <span class="bd-bar" aria-hidden="true">
+            <i th:each="s, st : ${b.shown}"
+               th:class="${(s.name == 'Unknown' ? 'bd-unknown ' : '') + (s.other ? 'bd-other ' : '') + (gender ? 'bd-g-' + #strings.toLowerCase(s.name) : '')}"
+               th:style="${'width:' + (s.count * 100.0 / b.total) + '%;--i:' + st.index}"></i>
+        </span>
+        <div class="bd-list">
+            <span th:each="s, st : ${b.shown}" class="bd-item"
+                  th:classappend="${(s.name == 'Unknown' ? 'bd-unknown ' : '') + (s.other ? 'bd-other ' : '') + (gender ? 'bd-g-' + #strings.toLowerCase(s.name) : '')}">
+                <i th:style="${'--i:' + st.index}"></i><th:block th:text="${s.name}">Pop</th:block> <b class="bd-num" th:text="${#numbers.formatInteger(s.count, 1, 'COMMA')}">15</b>
+            </span>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

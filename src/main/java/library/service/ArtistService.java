@@ -7,7 +7,7 @@ import library.dto.ArtistSongDTO;
 import library.dto.ArtistStatsQuery;
 import library.dto.ArtistStatsRow;
 import library.dto.FeaturedArtistCardDTO;
-import library.dto.GenderCountDTO;
+import library.dto.CatalogBreakdownCounts;
 import library.dto.PlayDTO;
 import library.entity.Artist;
 import library.entity.ArtistImage;
@@ -270,12 +270,8 @@ public class ArtistService {
                 includeMain, includeGroups, includeFeatured, false, 0, 0));
     }
     
-    /**
-     * Count artists by gender for the filtered dataset.
-     * Returns a GenderCountDTO with male, female, and other counts.
-     * Uses efficient SQL GROUP BY instead of loading all records.
-     */
-    public GenderCountDTO countArtistsByGender(String name, List<Integer> genderIds, String genderMode,
+    /** Item counts of the filtered artists per gender, genre, ethnicity, language and country, for the breakdown tiles. */
+    public CatalogBreakdownCounts countArtistBreakdowns(String name, List<Integer> genderIds, String genderMode,
                             List<Integer> ethnicityIds, String ethnicityMode,
                             List<Integer> genreIds, String genreMode,
                             List<Integer> subgenreIds, String subgenreMode,
@@ -306,7 +302,7 @@ public class ArtistService {
         if (accounts != null && accounts.isEmpty()) accounts = null;
 
         // Use efficient SQL-based counting with GROUP BY
-        Map<Integer, Long> genderCounts = artistRepository.countArtistsByGenderWithFilters(new ArtistStatsQuery(
+        return artistRepository.countArtistBreakdownsWithFilters(new ArtistStatsQuery(
                 name, genderIds, genderMode, ethnicityIds, ethnicityMode,
                 genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
                 countries, countryMode, tagIds, tagMode, deathDate, deathDateFrom, deathDateTo, deathDateMode,
@@ -321,21 +317,6 @@ public class ArtistService {
                 itunesPresenceMin, itunesPresenceMax, itunesService.getAllItunesSongIdsJson(),
                 null, null, null, null, null, null, null,
                 includeMain, includeGroups, includeFeatured, false, 0, 0));
-        
-        // Gender ID 1 = Female, Gender ID 2 = Male
-        long femaleCount = genderCounts.getOrDefault(1, 0L);
-        long maleCount = genderCounts.getOrDefault(2, 0L);
-        long otherCount = 0L;
-        
-        // Sum up all other gender IDs (including null)
-        for (Map.Entry<Integer, Long> entry : genderCounts.entrySet()) {
-            Integer genderId = entry.getKey();
-            if (genderId == null || (genderId != 1 && genderId != 2)) {
-                otherCount += entry.getValue();
-            }
-        }
-        
-        return new GenderCountDTO(maleCount, femaleCount, otherCount);
     }
     
     public Optional<Artist> getArtistById(Integer id) {

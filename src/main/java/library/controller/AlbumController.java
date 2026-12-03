@@ -5,7 +5,8 @@ import library.dto.AlbumFullListenStats;
 import library.dto.AlbumSongDTO;
 import library.dto.ChartFilterDTO;
 import library.dto.ChartHistoryDTO;
-import library.dto.GenderCountDTO;
+import library.dto.BreakdownDTO;
+import library.dto.CatalogBreakdownCounts;
 import library.entity.Album;
 import library.entity.Artist;
 import library.repository.LookupRepository;
@@ -328,8 +329,8 @@ public class AlbumController {
                 itunesPresenceMin, itunesPresenceMax);
         int totalPages = (int) Math.ceil((double) totalCount / effectivePerPage);
         
-        // Get gender counts for the filtered dataset
-        GenderCountDTO genderCounts = filtersOnly || lazyCard ? new GenderCountDTO() : albumService.countAlbumsByGender(q, artistFilter, featuredArtist, genre,
+        // Gender, genre, ethnicity, language and country tiles for the filtered dataset
+        CatalogBreakdownCounts breakdownCounts = filtersOnly || lazyCard ? CatalogBreakdownCounts.empty() : albumService.countAlbumBreakdowns(q, artistFilter, featuredArtist, genre,
                 genreMode, subgenre, subgenreMode, language, languageMode, gender, 
                 genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
                 releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
@@ -361,7 +362,8 @@ public class AlbumController {
         model.addAttribute("albumRankings", lazyCard && !albums.isEmpty()
                 ? java.util.Map.of(albums.getFirst().getId(), albumService.getAllAlbumRankings(albums.getFirst().getId()))
                 : java.util.Collections.emptyMap());
-        model.addAttribute("genderCounts", genderCounts);
+        model.addAttribute("breakdowns", BreakdownDTO.forCatalog(breakdownCounts, lookupRepository.getAllGenders(),
+                lookupRepository.getAllGenres(), lookupRepository.getAllEthnicities(), lookupRepository.getAllLanguages()));
         model.addAttribute("currentPage", page);
         model.addAttribute("totalPages", totalPages);
         model.addAttribute("totalCount", totalCount);

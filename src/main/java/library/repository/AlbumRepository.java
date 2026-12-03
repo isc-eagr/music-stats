@@ -1,6 +1,7 @@
 package library.repository;
 
 import library.dto.AlbumStatsQuery;
+import library.dto.CatalogBreakdownCounts;
 import library.dto.AlbumStatsRow;
 import library.dto.AlbumFullListenStats;
 import library.service.AlbumFullListenCalculator;
@@ -11,7 +12,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -1586,11 +1586,10 @@ public class AlbumRepository {
     }
     
     /**
-     * Count albums grouped by gender (from artist) for the filtered dataset.
-     * Returns a Map with gender_id as key and count as value.
-     * More efficient than loading all albums and counting in memory.
+     * Count the filtered albums per effective gender, genre, ethnicity, language and country (album overrides
+     * first, then the artist) in one GROUP BY, for the list page's breakdown tiles.
      */
-    public Map<Integer, Long> countAlbumsByGenderWithFilters(String name, List<Integer> artistName, List<Integer> featuredArtistIds,
+    public CatalogBreakdownCounts countAlbumBreakdownsWithFilters(String name, List<Integer> artistName, List<Integer> featuredArtistIds,
                                        List<Integer> genreIds, String genreMode,
                                        List<Integer> subgenreIds, String subgenreMode,
                                        List<Integer> languageIds, String languageMode,
@@ -1665,7 +1664,9 @@ public class AlbumRepository {
         StringBuilder sql = new StringBuilder();
         
         sql.append(
-            "SELECT ar.gender_id, COUNT(DISTINCT a.id) as cnt " +
+            "SELECT ar.gender_id AS bd_gender, COALESCE(a.override_genre_id, ar.genre_id) AS bd_genre, " +
+            "ar.ethnicity_id AS bd_ethnicity, COALESCE(a.override_language_id, ar.language_id) AS bd_language, " +
+            "ar.country AS bd_country, COUNT(DISTINCT a.id) as cnt " +
             "FROM Album a " +
             "LEFT JOIN Artist ar ON a.artist_id = ar.id ");
 
@@ -1953,17 +1954,9 @@ public class AlbumRepository {
             params.add(itunesPresenceMax);
         }
         
-        // Add GROUP BY
-        sql.append(" GROUP BY ar.gender_id");
-        
-        Map<Integer, Long> result = new HashMap<>();
-        jdbcTemplate.query(sql.toString(), rs -> {
-            Integer genderId = rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null;
-            Long cnt = rs.getLong("cnt");
-            result.put(genderId, cnt);
-        }, params.toArray());
-        
-        return result;
+        sql.append(" GROUP BY ar.gender_id, COALESCE(a.override_genre_id, ar.genre_id), ar.ethnicity_id, ")
+           .append("COALESCE(a.override_language_id, ar.language_id), ar.country");
+        return BreakdownRows.collect(jdbcTemplate, sql.toString(), params);
     }
 
     /** Song names behind the album's first and last play. */

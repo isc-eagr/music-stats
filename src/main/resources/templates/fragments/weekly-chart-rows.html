@@ -145,25 +145,5 @@
     </div>
 </div>
 
-<!-- Genre / Ethnicity / Language / Country tiles: one slim row under the summary, every value with its count -->
-<div th:fragment="breakdowns(list)" class="wk-breakdowns" th:if="${list != null and !list.isEmpty() and list[0].total > 0}">
-    <div th:each="b : ${list}" class="wk-bd" th:classappend="${'wk-bd-' + b.key}"
-         th:title="${b.label + ': ' + #strings.listJoin(b.slices.![name + ' ' + count + ' (' + percent + '%)'], ', ')}">
-        <div class="wk-bd-head">
-            <span class="co-eyebrow" th:text="${b.label}">Genre</span>
-            <span class="wk-bd-top"><span th:text="${b.top.name}">Pop</span> <b class="co-num" th:text="${b.top.percent + '%'}">88%</b></span>
-        </div>
-        <span class="wk-bd-bar" aria-hidden="true">
-            <i th:each="s, st : ${b.slices}" th:classappend="${s.name == 'Unknown' ? 'wk-unknown' : ''}"
-               th:style="${'width:' + (s.count * 100.0 / b.total) + '%;--i:' + st.index}"></i>
-        </span>
-        <div class="wk-bd-list">
-            <span th:each="s, st : ${b.slices}" class="wk-bd-item" th:classappend="${s.name == 'Unknown' ? 'wk-unknown' : ''}">
-                <i th:style="${'--i:' + st.index}"></i><th:block th:text="${s.name}">Pop</th:block> <b class="co-num" th:text="${s.count}">15</b>
-            </span>
-        </div>
-    </div>
-</div>
-
 </body>
 </html>

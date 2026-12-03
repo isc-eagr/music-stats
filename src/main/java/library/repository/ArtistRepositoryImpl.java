@@ -2,6 +2,7 @@ package library.repository;
 
 import library.dto.ArtistStatsQuery;
 import library.dto.ArtistStatsRow;
+import library.dto.CatalogBreakdownCounts;
 import library.util.RandomSortUtils;
 import library.util.SqlFilterHelper;
 import library.util.StringNormalizer;
@@ -9,9 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Repository
 public class ArtistRepositoryImpl implements ArtistRepositoryCustom {
@@ -833,7 +832,7 @@ public class ArtistRepositoryImpl implements ArtistRepositoryCustom {
     }
     
     @Override
-    public Map<Integer, Long> countArtistsByGenderWithFilters(ArtistStatsQuery query) {
+    public CatalogBreakdownCounts countArtistBreakdownsWithFilters(ArtistStatsQuery query) {
         String name = query.name();
         List<Integer> genderIds = query.genderIds();
         String genderMode = query.genderMode();
@@ -929,7 +928,7 @@ public class ArtistRepositoryImpl implements ArtistRepositoryCustom {
         StringBuilder sql = new StringBuilder();
         
         // Build FROM clause with optional JOINs for account/date filtering and iTunes presence
-        sql.append("SELECT a.gender_id, COUNT(DISTINCT a.id) as cnt FROM Artist a ");
+        sql.append("SELECT a.gender_id AS bd_gender, a.genre_id AS bd_genre, a.ethnicity_id AS bd_ethnicity, a.language_id AS bd_language, a.country AS bd_country, COUNT(DISTINCT a.id) as cnt FROM Artist a ");
         // Pre-aggregate iTunes stats as JOINs to avoid correlated subqueries per row
         if (needsItunesJoinGender) {
             sql.append("LEFT JOIN (SELECT target_artist_id as artist_id, COUNT(*) as itunes_song_count FROM ").append(songScopeSql).append(" WHERE song_id IN (SELECT value FROM json_each(?)) GROUP BY target_artist_id) itunes_stats ON itunes_stats.artist_id = a.id ");
@@ -1098,15 +1097,7 @@ public class ArtistRepositoryImpl implements ArtistRepositoryCustom {
         }
         
         // Add GROUP BY
-        sql.append(" GROUP BY a.gender_id");
-        
-        Map<Integer, Long> result = new HashMap<>();
-        jdbcTemplate.query(sql.toString(), rs -> {
-            Integer genderId = rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null;
-            Long cnt = rs.getLong("cnt");
-            result.put(genderId, cnt);
-        }, params.toArray());
-        
-        return result;
+        sql.append(" GROUP BY a.gender_id, a.genre_id, a.ethnicity_id, a.language_id, a.country");
+        return BreakdownRows.collect(jdbcTemplate, sql.toString(), params);
     }
 }

@@ -1,6 +1,6 @@
 package library;
 
-import library.dto.ChartBreakdownDTO;
+import library.dto.BreakdownDTO;
 import library.dto.ChartEntryDTO;
 import library.entity.Chart;
 import library.service.PeriodChartService;
@@ -201,8 +201,8 @@ class PeriodChartTest {
         model.put("albumStats", Map.of());
         model.put("songSummary", service.summary(songs, stats, false));
         model.put("albumSummary", null);
-        model.put("songBreakdowns", ChartBreakdownDTO.forEntries(songs));
-        model.put("albumBreakdowns", ChartBreakdownDTO.forEntries(List.of()));
+        model.put("songBreakdowns", BreakdownDTO.forEntries(songs));
+        model.put("albumBreakdowns", BreakdownDTO.forEntries(List.of()));
         model.put("isComplete", true);
         model.put("canFinalize", false);
         model.put("songChartFinalized", finalized);

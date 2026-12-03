@@ -5,7 +5,7 @@ import library.dto.AlbumFullListenStats;
 import library.dto.AlbumSongDTO;
 import library.dto.AlbumStatsQuery;
 import library.dto.AlbumStatsRow;
-import library.dto.GenderCountDTO;
+import library.dto.CatalogBreakdownCounts;
 import library.dto.PlayDTO;
 import library.entity.Album;
 import library.entity.AlbumImage;
@@ -321,12 +321,8 @@ public class AlbumService {
                 itunesPresenceMin, itunesPresenceMax, itunesService.getAllItunesSongIdsJson());
     }
     
-    /**
-     * Count albums by gender for the filtered dataset.
-     * Returns a GenderCountDTO with male, female, and other counts.
-     * Uses efficient SQL GROUP BY instead of loading all records.
-     */
-    public GenderCountDTO countAlbumsByGender(String name, List<Integer> artistName, List<Integer> featuredArtistIds,
+    /** Item counts of the filtered albums per gender, genre, ethnicity, language and country, for the breakdown tiles. */
+    public CatalogBreakdownCounts countAlbumBreakdowns(String name, List<Integer> artistName, List<Integer> featuredArtistIds,
                            List<Integer> genreIds, String genreMode,
                            List<Integer> subgenreIds, String subgenreMode,
                            List<Integer> languageIds, String languageMode,
@@ -363,7 +359,7 @@ public class AlbumService {
         if (tagIds != null && tagIds.isEmpty()) tagIds = null;
 
         // Use efficient SQL-based counting with GROUP BY
-        Map<Integer, Long> genderCounts = albumRepository.countAlbumsByGenderWithFilters(
+        return albumRepository.countAlbumBreakdownsWithFilters(
                 name, artistName, featuredArtistIds, genreIds, genreMode,
                 subgenreIds, subgenreMode, languageIds, languageMode, genderIds, genderMode,
                 ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
@@ -386,21 +382,6 @@ public class AlbumService {
                 lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
                 fullAlbumPlaysMin, fullAlbumPlaysMax,
                 itunesPresenceMin, itunesPresenceMax, itunesService.getAllItunesSongIdsJson());
-        
-        // Gender ID 1 = Female, Gender ID 2 = Male
-        long femaleCount = genderCounts.getOrDefault(1, 0L);
-        long maleCount = genderCounts.getOrDefault(2, 0L);
-        long otherCount = 0L;
-        
-        // Sum up all other gender IDs (including null)
-        for (Map.Entry<Integer, Long> entry : genderCounts.entrySet()) {
-            Integer genderId = entry.getKey();
-            if (genderId == null || (genderId != 1 && genderId != 2)) {
-                otherCount += entry.getValue();
-            }
-        }
-        
-        return new GenderCountDTO(maleCount, femaleCount, otherCount);
     }
     
     public Optional<Album> getAlbumById(Integer id) {

@@ -28,17 +28,37 @@
     gap: 8px;
 }
 
-/* ── Week navigator ── */
+/* ── Week navigator: centered title row (arrows + date), tools row underneath ── */
 .wk-weekbar {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 18px;
-    padding: 8px;
+    gap: 14px;
+    margin-bottom: 22px;
+    padding: 20px 16px 12px;
     border: 1px solid var(--co-line);
-    border-radius: 14px;
+    border-radius: 16px;
     background: linear-gradient(180deg, #141417 0%, #0e0e10 100%);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.wk-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    max-width: 100%;
+}
+
+.wk-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 16px;
+    width: 100%;
+    padding-top: 12px;
+    border-top: 1px solid #2a2a2e;
 }
 
 .wk-step {
@@ -46,12 +66,17 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 40px;
-    height: 40px;
+    width: 48px;
+    height: 48px;
     border: 1px solid #2e2e33;
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--co-fill);
     color: #e4e4e7;
+}
+
+.wk-step svg {
+    width: 22px;
+    height: 22px;
 }
 
 .wk-step:hover {
@@ -73,15 +98,21 @@
 .wk-week {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
-    padding: 0 8px;
+    text-align: center;
+}
+
+.wk-week .co-eyebrow {
+    font-size: 13px;
+    letter-spacing: 0.12em;
 }
 
 .wk-week-range {
-    font: 700 20px var(--co-num);
+    font: 800 clamp(28px, 3.2vw, 40px)/1.1 var(--co-num);
     color: #fff;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     white-space: nowrap;
 }
 
@@ -119,9 +150,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-left: auto;
-    padding-left: 14px;
-    border-left: 1px solid #2a2a2e;
 }
 
 .wk-jump select {
@@ -150,114 +178,6 @@
 /* ── Summary strip: #1 entry + male share ── */
 .wk-summary {
     margin-bottom: 10px;
-}
-
-/* ── Breakdown tiles: Genre / Ethnicity / Language / Country, one slim row ── */
-.wk-breakdowns {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 20px;
-}
-
-.wk-bd {
-    --bd: #a1a1aa;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-    padding: 9px 12px 10px;
-    border: 1px solid var(--co-line-soft);
-    border-radius: 12px;
-    background: #111114;
-}
-
-.wk-bd-genre { --bd: #c4b5fd; }
-.wk-bd-ethnicity { --bd: #fde047; }
-.wk-bd-language { --bd: #5eead4; }
-.wk-bd-country { --bd: #e8c49a; }
-
-.wk-bd-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-}
-
-/* The value name shortens on narrow tiles; its percent always stays visible */
-.wk-bd-top {
-    display: flex;
-    gap: 4px;
-    min-width: 0;
-    color: #f4f4f5;
-    font-size: 12.5px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.wk-bd-top > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.wk-bd-top b {
-    flex: none;
-    color: var(--bd);
-}
-
-.wk-bd-bar {
-    display: flex;
-    gap: 2px;
-    height: 5px;
-    overflow: hidden;
-    border-radius: 3px;
-    background: #1f1f23;
-}
-
-/* Each value gets a fainter shade of the tile's colour, biggest first; Unknown is grey */
-.wk-bd-bar i,
-.wk-bd-item i {
-    background: var(--bd);
-    opacity: max(0.22, calc(1 - var(--i, 0) * 0.2));
-}
-
-.wk-bd-bar i {
-    display: block;
-    height: 100%;
-}
-
-.wk-bd-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 10px;
-    color: var(--co-muted);
-    font-size: 11px;
-    line-height: 1.4;
-}
-
-.wk-bd-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-}
-
-.wk-bd-item i {
-    width: 7px;
-    height: 7px;
-    border-radius: 2px;
-}
-
-.wk-bd-item b {
-    color: #e4e4e7;
-    font-size: 11px;
-}
-
-.wk-bd-bar i.wk-unknown,
-.wk-bd-item.wk-unknown i {
-    background: #52525b;
-    opacity: 1;
 }
 
 .wk-hero {
@@ -729,34 +649,45 @@
     }
 
     .wk-weekbar {
+        gap: 10px;
+        padding: 14px 8px 8px;
+    }
+
+    .wk-title {
         display: grid;
         grid-template-columns: 40px minmax(0, 1fr) 40px;
         gap: 8px;
+        width: 100%;
     }
 
-    .wk-week {
-        align-items: center;
-        padding: 0;
-        text-align: center;
+    .wk-step {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+    }
+
+    .wk-step svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .wk-week .co-eyebrow {
+        font-size: 11px;
     }
 
     .wk-week-range {
-        font-size: 16px;
+        font-size: 22px;
     }
 
-    .wk-weekbar .wk-preview {
-        grid-column: 1 / -1;
-        justify-self: center;
+    .wk-tools {
+        gap: 8px;
+        padding-top: 8px;
     }
 
     .wk-jump {
-        grid-column: 1 / -1;
         display: grid;
         grid-template-columns: 0.8fr 1fr 1fr;
-        margin: 0;
-        padding: 8px 0 0;
-        border-left: 0;
-        border-top: 1px solid #2a2a2e;
+        width: 100%;
     }
 
     .wk-jump .co-menu-label {
@@ -789,15 +720,6 @@
 
     .wk-kpi {
         flex-basis: 100%;
-    }
-
-    .wk-breakdowns {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-    }
-
-    .wk-bd {
-        padding: 8px 10px;
     }
 
     .wk-kpi .co-kpi-value.wk-male-value {

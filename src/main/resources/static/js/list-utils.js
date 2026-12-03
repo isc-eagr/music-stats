@@ -687,12 +687,16 @@ function initializeMobileToolbarActions() {
     document.querySelectorAll('.catalog-toolbar').forEach(function(toolbar) {
         const actions = toolbar.querySelector('.catalog-toolbar-actions');
         const searchRow = toolbar.querySelector('.catalog-toolbar-search-row');
-        const filterButton = toolbar.querySelector('.filter-toggle');
-        const primaryAction = actions ? actions.querySelector('.toolbar-btn-primary') : null;
-
         if (!actions) {
             return;
         }
+
+        // Remembered on the toolbar: once stashed in the mobile nav they are no longer inside it,
+        // and widening the window past 768px has to bring them back.
+        const filterButton = toolbar.mobileFilterButton || toolbar.querySelector('.filter-toggle');
+        const primaryAction = toolbar.mobilePrimaryAction || actions.querySelector('.toolbar-btn-primary');
+        toolbar.mobileFilterButton = filterButton;
+        toolbar.mobilePrimaryAction = primaryAction;
 
         let anchor = toolbar.querySelector('.mobile-filter-toggle-anchor');
         if (filterButton && searchRow && !anchor) {

@@ -1,7 +1,7 @@
 package library.controller;
 
 import library.dto.AlbumChartRunDTO;
-import library.dto.ChartBreakdownDTO;
+import library.dto.BreakdownDTO;
 import library.dto.ChartEntryDTO;
 import library.dto.ChartGenerationProgressDTO;
 import library.dto.ChartRunDTO;
@@ -233,8 +233,8 @@ public class ChartsController {
     private void addWeeklyBreakdowns(Model model, List<ChartEntryDTO> songEntries, List<ChartEntryDTO> albumEntries) {
         chartService.applyBreakdownAttributes(songEntries, false);
         chartService.applyBreakdownAttributes(albumEntries, true);
-        model.addAttribute("songBreakdowns", ChartBreakdownDTO.forEntries(songEntries));
-        model.addAttribute("albumBreakdowns", ChartBreakdownDTO.forEntries(albumEntries));
+        model.addAttribute("songBreakdowns", BreakdownDTO.forEntries(songEntries));
+        model.addAttribute("albumBreakdowns", BreakdownDTO.forEntries(albumEntries));
     }
 
     /**
@@ -685,8 +685,8 @@ public class ChartsController {
         model.addAttribute("albumStats", albumStats);
         model.addAttribute("songSummary", periodChartService.summary(songEntries, songStats, false));
         model.addAttribute("albumSummary", periodChartService.summary(albumEntries, albumStats, true));
-        model.addAttribute("songBreakdowns", ChartBreakdownDTO.forEntries(songEntries));
-        model.addAttribute("albumBreakdowns", ChartBreakdownDTO.forEntries(albumEntries));
+        model.addAttribute("songBreakdowns", BreakdownDTO.forEntries(songEntries));
+        model.addAttribute("albumBreakdowns", BreakdownDTO.forEntries(albumEntries));
         model.addAttribute("isComplete", isComplete);
         model.addAttribute("canFinalize", canFinalize);
         model.addAttribute("songChartFinalized", Boolean.TRUE.equals(songChart.getIsFinalized()));

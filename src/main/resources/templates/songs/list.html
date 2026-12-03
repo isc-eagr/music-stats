@@ -9,6 +9,7 @@
     <link rel="stylesheet" th:href="@{/css/catalog-modal.css(v=1)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
+    <link rel="stylesheet" th:href="@{/css/breakdowns.css}">
     <link rel="stylesheet" th:href="@{/css/songs.css}">
     <link rel="stylesheet" th:href="@{/css/song-creation.css}">
     <link rel="stylesheet" th:href="@{/css/top-tables.css}">
@@ -134,7 +135,7 @@
                             <span th:if="${sortDir3 != 'desc'}">↑</span>
                         </button>
                     </div>
-                        </div>                        <div class="bulk-tag-panel" id="songBulkTagPanel">
+                        </div>                        <div class="bulk-tag-panel" id="songBulkTagPanel" hidden>
                             <div class="bulk-tag-title">Bulk Tags</div>
                             <div class="bulk-tag-actions">
                                 <button type="button" class="toolbar-btn" onclick="openBulkTagModal()" id="bulkTagOpenButton" disabled>
@@ -1785,26 +1786,10 @@
             </button>
         </div>
         
-        <!-- Gender Counters and Pagination Container -->
+        <!-- Gender, genre, ethnicity, language and country of the filtered songs -->
+        <div th:replace="~{fragments/breakdowns :: breakdowns(${breakdowns})}"></div>
+
         <div class="pagination-and-counters-wrapper">
-            <!-- Gender Counters (left-aligned) -->
-            <div class="gender-counters-container">
-                <span class="gender-counter gender-male-counter" title="Male">
-                    <span class="counter-icon">♂</span>
-                    <span class="counter-value" th:text="${genderCounts.maleCount}">0</span>
-                    <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.maleCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-                </span>
-                <span class="gender-counter gender-female-counter" title="Female">
-                    <span class="counter-icon">♀</span>
-                    <span class="counter-value" th:text="${genderCounts.femaleCount}">0</span>
-                    <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.femaleCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-                </span>
-                <span class="gender-counter gender-other-counter" title="Other/Unknown">
-                    <span class="counter-icon">◐</span>
-                    <span class="counter-value" th:text="${genderCounts.otherCount}">0</span>
-                    <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.otherCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-                </span>
-            </div>
         
         <!-- Pagination controls (top) - center-aligned -->
         <div class="pagination" th:if="${totalPages > 1}">
@@ -2235,6 +2220,10 @@
             const clearButton = document.getElementById('bulkTagClearButton');
             if (openButton) openButton.disabled = count === 0;
             if (clearButton) clearButton.disabled = count === 0;
+
+            // Bulk Tags only shows up once songs are picked (or while "select all" is loading them)
+            const panel = document.getElementById('songBulkTagPanel');
+            if (panel) panel.hidden = count === 0 && !selectingAllFilteredSongs;
         }
 
         function syncSongTableSelectionControls() {
@@ -2277,6 +2266,7 @@
             selectingAllFilteredSongs = true;
             const countEl = document.getElementById('bulkTagSelectionCount');
             if (countEl) countEl.textContent = 'Loading filtered songs...';
+            document.getElementById('songBulkTagPanel').hidden = false;
             checkbox.disabled = true;
 
             try {
@@ -2970,34 +2960,6 @@
             max-width: 1100px;
             max-height: 125vh;
         }
-        /* Gender counters below filter chips */
-        .gender-counters-container {
-            display: flex;
-            gap: 12px;
-            margin: 8px 0 12px 0;
-            font-size: 13px;
-        }
-        .gender-counter {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 2px 8px;
-            border-radius: 12px;
-            background: rgba(255,255,255,0.05);
-        }
-        .gender-male-counter {
-            color: #4a90d9;
-        }
-        .gender-female-counter {
-            color: #d94a8a;
-        }
-        .gender-other-counter {
-            color: #888;
-        }
-        .counter-icon {
-            font-size: 14px;
-        }
-        
         .btn-playlist {
             background: #2d5016 !important;
         }

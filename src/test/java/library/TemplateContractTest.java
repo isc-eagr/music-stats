@@ -83,9 +83,10 @@ class TemplateContractTest {
                 .contains("breakdowns(${albumBreakdowns})")
                 .doesNotContain("showGenreBreakdown")
                 .doesNotContain("genreBreakdownModal");
-        assertThat(read("fragments/weekly-chart-rows.html"))
+        assertThat(read("fragments/weekly-chart-rows.html")).doesNotContain("th:fragment=\"breakdowns(list)\"");
+        assertThat(read("fragments/breakdowns.html"))
                 .contains("th:fragment=\"breakdowns(list)\"")
-                .contains("th:each=\"s, st : ${b.slices}\"");
+                .contains("th:each=\"s, st : ${b.shown}\"");
     }
 
     @Test
@@ -180,10 +181,9 @@ class TemplateContractTest {
             assertThat(doc.select(page.tableSelector())).hasSize(1);
             assertThat(doc.select(page.cardSelector())).isNotEmpty();
 
-            assertThat(doc.select(".gender-counters-container")).hasSize(1);
-            assertThat(doc.select(".gender-male-counter")).hasSize(1);
-            assertThat(doc.select(".gender-female-counter")).hasSize(1);
-            assertThat(doc.select(".gender-other-counter")).hasSize(1);
+            // Gender / Genre / Ethnicity / Language / Country tiles come from the shared breakdowns fragment
+            assertThat(html).contains("~{fragments/breakdowns :: breakdowns(${breakdowns})}", "/css/breakdowns.css");
+            assertThat(doc.select(".gender-counters-container")).isEmpty();
 
             assertThat(html).contains("switchView('card')");
             assertThat(html).contains("switchView('table')");

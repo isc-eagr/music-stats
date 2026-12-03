@@ -712,80 +712,100 @@
     background: var(--fl-primary-hover);
 }
 
-/* ---------- Active filter chips (under the toolbar) ---------- */
+/* ---------- Active filter chips (under the toolbar) ----------
+   Its own raised strip with a lime edge and lime-tinted chips: easy to spot that the list is filtered
+   without a block of solid lime. Hidden when no chip is rendered. */
 .active-filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-bottom: 14px;
-    padding: 4px 0 8px;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--fl-line-hover) transparent;
+    padding: 10px 12px 10px 14px;
+    border: 1px solid #2e2e33;
+    border-left: 3px solid var(--fl-accent);
+    border-radius: 12px;
+    background: #16161a;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
-.active-filters:empty {
+.active-filters:not(:has(.filter-chip)) {
     display: none;
+}
+
+.active-filters::before {
+    content: 'Active filters';
+    flex: none;
+    margin-right: 6px;
+    padding-left: 22px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bef264' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M17 7h3M4 17h3M11 17h9'/%3E%3Ccircle cx='15' cy='7' r='2'/%3E%3Ccircle cx='9' cy='17' r='2'/%3E%3C/svg%3E") no-repeat left center / 16px;
+    color: #f4f4f5;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 .filter-chip {
     display: inline-flex;
-    flex: none;
+    flex: 0 1 auto;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
     height: 34px;
-    padding: 0 6px 0 14px;
-    border: 1px solid var(--fl-line);
-    border-radius: 999px;
-    background: var(--fl-fill);
-    color: var(--fl-muted);
+    padding: 0 4px 0 12px;
+    border: 1px solid var(--fl-accent-line);
+    border-radius: 10px;
+    background: var(--fl-accent-soft);
+    color: #b4b4bb;
     font-size: 13px;
     white-space: nowrap;
-    transition: border-color 0.18s ease;
-}
-
-.filter-chip:hover {
-    border-color: var(--fl-line-hover);
 }
 
 .filter-chip-label {
+    flex: none;
     font-weight: 500;
 }
 
 .filter-chip-value {
-    color: var(--fl-text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #f7fee7;
     font-weight: 700;
 }
 
 .filter-chip-remove {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: 0;
-    border-radius: 999px;
+    border-radius: 7px;
     background: transparent;
-    color: var(--fl-faint);
-    font-size: 16px;
+    color: #a1a1aa;
+    font-size: 17px;
     line-height: 1;
     cursor: pointer;
 }
 
 .filter-chip-remove:hover {
-    background: var(--fl-knob);
-    color: var(--fl-text);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f4f4f5;
 }
 
 .clear-all-filters {
     flex: none;
     height: 34px;
+    margin-left: auto;
     padding: 0 14px;
-    border: 1px solid rgba(248, 113, 113, 0.35);
-    border-radius: 999px;
-    background: rgba(248, 113, 113, 0.08);
-    color: #fca5a5;
+    border: 1px solid #3f3f46;
+    border-radius: 10px;
+    background: transparent;
+    color: #d4d4d8;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -794,8 +814,9 @@
 }
 
 .clear-all-filters:hover {
-    border-color: rgba(248, 113, 113, 0.6);
-    background: rgba(248, 113, 113, 0.16);
+    border-color: #52525b;
+    background: rgba(255, 255, 255, 0.06);
+    color: #f4f4f5;
 }
 
 /* ---------- Touch ---------- */
@@ -902,15 +923,5 @@
 
     .filter-toggle {
         justify-content: center;
-    }
-
-    .active-filters {
-        flex-wrap: nowrap;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    .active-filters::-webkit-scrollbar {
-        display: none;
     }
 }

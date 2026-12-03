@@ -9,6 +9,7 @@
     <link rel="stylesheet" th:href="@{/css/catalog-modal.css(v=1)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
+    <link rel="stylesheet" th:href="@{/css/breakdowns.css}">
     <link rel="stylesheet" th:href="@{/css/artists.css}">
     <link rel="stylesheet" th:href="@{/css/detail-tabs.css}">
     <link rel="stylesheet" th:href="@{/css/top-tables.css}">
@@ -1232,26 +1233,10 @@
                     th:if="${(searchQuery != null and !searchQuery.isEmpty()) or (selectedGenders != null and !selectedGenders.isEmpty()) or (selectedEthnicities != null and !selectedEthnicities.isEmpty()) or (selectedGenres != null and !selectedGenres.isEmpty()) or (selectedTags != null and !selectedTags.isEmpty()) or (selectedSubgenres != null and !selectedSubgenres.isEmpty()) or (selectedLanguages != null and !selectedLanguages.isEmpty()) or (selectedCountries != null and !selectedCountries.isEmpty()) or (selectedAccounts != null and !selectedAccounts.isEmpty()) or (selectedOrganized != null and !selectedOrganized.isEmpty()) or imageCountMin != null or imageCountMax != null or selectedImageTheme != null or (selectedIsBand != null and !selectedIsBand.isEmpty()) or (selectedInItunes != null and !selectedInItunes.isEmpty()) or playCountMin != null or playCountMax != null or albumCountMin != null or albumCountMax != null or songCountMin != null or songCountMax != null or itunesPresenceMin != null or itunesPresenceMax != null or (firstListenedDate != null and !firstListenedDate.isEmpty()) or (firstListenedDateFrom != null and !firstListenedDateFrom.isEmpty()) or (firstListenedDateTo != null and !firstListenedDateTo.isEmpty()) or (lastListenedDate != null and !lastListenedDate.isEmpty()) or (lastListenedDateFrom != null and !lastListenedDateFrom.isEmpty()) or (lastListenedDateTo != null and !lastListenedDateTo.isEmpty()) or (listenedDateFrom != null and !listenedDateFrom.isEmpty()) or (listenedDateTo != null and !listenedDateTo.isEmpty()) or genderMode == 'isnull' or genderMode == 'isnotnull' or ethnicityMode == 'isnull' or ethnicityMode == 'isnotnull' or genreMode == 'isnull' or genreMode == 'isnotnull' or tagMode == 'isnull' or tagMode == 'isnotnull' or subgenreMode == 'isnull' or subgenreMode == 'isnotnull' or languageMode == 'isnull' or languageMode == 'isnotnull' or countryMode == 'isnull' or countryMode == 'isnotnull'}">Clear</button>
         </div>
         
-        <!-- Gender Counters and Pagination Container -->
+        <!-- Gender, genre, ethnicity, language and country of the filtered artists -->
+        <div th:replace="~{fragments/breakdowns :: breakdowns(${breakdowns})}"></div>
+
         <div class="pagination-and-counters-wrapper">
-            <!-- Gender Counters (left-aligned) -->
-            <div class="gender-counters-container">
-                <span class="gender-counter gender-male-counter" title="Male">
-                    <span class="counter-icon">♂</span>
-                    <span class="counter-value" th:text="${genderCounts.maleCount}">0</span>
-                    <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.maleCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-                </span>
-                <span class="gender-counter gender-female-counter" title="Female">
-                    <span class="counter-icon">♀</span>
-                    <span class="counter-value" th:text="${genderCounts.femaleCount}">0</span>
-                    <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.femaleCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-                </span>
-                <span class="gender-counter gender-other-counter" title="Other/Unknown">
-                    <span class="counter-icon">◐</span>
-                    <span class="counter-value" th:text="${genderCounts.otherCount}">0</span>
-                    <span class="counter-percentage" th:text="${genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount > 0 ? '(' + #numbers.formatDecimal(genderCounts.otherCount * 100.0 / (genderCounts.maleCount + genderCounts.femaleCount + genderCounts.otherCount), 1, 1) + '%)' : '(0.0%)'}"></span>
-                </span>
-            </div>
         
         <!-- Pagination controls (top) - center-aligned -->
         <div class="pagination" th:if="${totalPages > 1}">
@@ -1998,34 +1983,6 @@
     </div>
     
     <style>
-        /* Gender counters below filter chips */
-        .gender-counters-container {
-            display: flex;
-            gap: 12px;
-            margin: 8px 0 12px 0;
-            font-size: 13px;
-        }
-        .gender-counter {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 2px 8px;
-            border-radius: 12px;
-            background: rgba(255,255,255,0.05);
-        }
-        .gender-male-counter {
-            color: #4a90d9;
-        }
-        .gender-female-counter {
-            color: #d94a8a;
-        }
-        .gender-other-counter {
-            color: #888;
-        }
-        .counter-icon {
-            font-size: 14px;
-        }
-        
         /* Infinite scroll loading overlay */
         .inf-load-overlay { display: none; position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2000; }
         .inf-load-overlay.active { display: block; }
