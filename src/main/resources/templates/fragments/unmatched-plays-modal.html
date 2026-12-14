@@ -7,7 +7,7 @@
     <!-- Unmatched Plays Modal Styles -->
     <th:block th:fragment="modal-styles">
         <link rel="stylesheet" th:href="@{/css/song-creation.css}">
-        <link rel="stylesheet" th:href="@{/css/unmatched-wizard.css(v=1)}">
+        <link rel="stylesheet" th:href="@{/css/unmatched-wizard.css(v=3)}">
     </th:block>
 
     <!-- Unmatched Plays List Modal -->
@@ -385,6 +385,20 @@
     <th:block th:fragment="modal-scripts">
     <script th:src="@{/js/song-creation.js}"></script>
     <script>
+        // Phones: the modals follow the visible area (browser bars, keyboard) so their bottom buttons stay reachable
+        (function syncUnmatchedModalViewport() {
+            const vv = window.visualViewport;
+            if (!vv) return;
+            const root = document.documentElement;
+            const update = () => {
+                root.style.setProperty('--uw-vv-h', vv.height + 'px');
+                root.style.setProperty('--uw-vv-top', vv.offsetTop + 'px');
+            };
+            vv.addEventListener('resize', update);
+            vv.addEventListener('scroll', update);
+            update();
+        })();
+
         // State for wizard
         let wizardState = {
             playData: null,
@@ -613,6 +627,8 @@
             }
             wizardState.step = step;
             updateWizardPicks();
+            // Each step starts at its top, not wherever the previous step was scrolled to
+            document.querySelector('#createWizardModal .unmatched-modal-content').scrollTop = 0;
         }
         
         function resetWizardForms() {

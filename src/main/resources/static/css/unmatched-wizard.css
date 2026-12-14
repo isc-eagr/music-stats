@@ -62,12 +62,20 @@
     --uw-ink: #1f0915;
 }
 
-/* ── Modal shell ── */
+/* ── Modal shell ──
+   Sized to the part of the screen that is actually visible (--uw-vv-*, kept in
+   sync with window.visualViewport by the modal scripts), so on phones the
+   browser bars and the keyboard never hide the bottom of the modal. */
 .unmatched-modal {
     display: none;
     position: fixed;
-    z-index: 1000;
-    inset: 0;
+    z-index: 9998; /* above the mobile tab bar (9997), under the Fetch popups (10000) opened from the wizard */
+    top: var(--uw-vv-top, 0px);
+    left: 0;
+    right: 0;
+    height: 100vh;
+    height: var(--uw-vv-h, 100dvh);
+    box-sizing: border-box;
     padding: 16px;
     background: rgba(0, 0, 0, 0.62);
     backdrop-filter: blur(6px);
@@ -83,8 +91,9 @@
     flex-direction: column;
     width: 100%;
     max-width: 900px;
-    max-height: calc(100vh - 32px);
+    max-height: 100%;
     overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--uw-bd);
     border-radius: 18px;
     background: linear-gradient(180deg, var(--uw-bg) 0%, var(--uw-bg2) 100%);
@@ -158,11 +167,17 @@
     padding: 16px 18px 18px;
 }
 
+/* Stays pinned to the bottom of the modal while its content scrolls */
 .unmatched-modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
     display: flex;
     gap: 8px;
     padding: 12px 18px 14px;
     border-top: 1px solid var(--uw-hair);
+    border-radius: 0 0 17px 17px;
+    background: var(--uw-bg2);
     justify-content: flex-end;
 }
 
@@ -834,15 +849,23 @@
 
 .unmatched-modal .song-duplicate-confirmation[hidden] { display: none; }
 
-/* ── Step navigation ── */
+/* ── Step navigation ──
+   Pinned to the bottom of the modal so Back / Next are always reachable,
+   however long the step gets (e.g. the New artist form on a phone). Bleeds
+   over the body padding so content scrolls underneath it. */
 .wizard-nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    margin-top: 4px;
-    padding-top: 14px;
+    margin: 4px -18px -18px;
+    padding: 12px 18px 14px;
     border-top: 1px solid var(--uw-hair);
+    border-radius: 0 0 17px 17px;
+    background: var(--uw-bg2);
 }
 
 /* ── Loading overlays ── */
@@ -952,10 +975,11 @@
 /* ── Phones ── */
 @media (max-width: 640px) {
     .unmatched-modal { padding: 8px; }
-    .unmatched-modal-content { max-height: calc(100vh - 16px); border-radius: 16px; }
+    .unmatched-modal-content { border-radius: 16px; }
     .unmatched-modal-header { padding: 10px 12px 8px; }
     .unmatched-modal-body { gap: 12px; padding: 12px 12px 14px; }
-    .unmatched-modal-footer { padding: 8px 12px 10px; }
+    .unmatched-modal-footer { padding: 8px 12px 10px; border-radius: 0 0 15px 15px; }
+    .wizard-nav { margin: 0 -12px -14px; padding: 10px 12px; border-radius: 0 0 15px 15px; }
     .uw-step-k { display: none; }
     .wizard-step { gap: 6px; padding: 5px 6px; }
     .uw-play, .uw-play--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
