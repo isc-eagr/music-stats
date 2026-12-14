@@ -808,6 +808,8 @@ public class SongController {
         // Album cover shows by default; the song's own (single) cover is revealed on hover
         boolean showAlbumCoverOverSong = hasImage && song.get().getAlbumId() != null
                 && albumService.hasAlbumImage(song.get().getAlbumId());
+        // Gallery-only art: the song's cover when its album has none (or it has no album)
+        boolean hasGalleryImage = !hasImage && songService.getSecondaryImageCount(id) > 0;
         
         // Get artist and album names
         String artistName = songService.getArtistName(song.get().getArtistId());
@@ -820,6 +822,7 @@ public class SongController {
         model.addAttribute("song", song.get());
         model.addAttribute("hasImage", hasImage);
         model.addAttribute("showAlbumCoverOverSong", showAlbumCoverOverSong);
+        model.addAttribute("hasGalleryImage", hasGalleryImage);
         model.addAttribute("artistName", artistName);
         model.addAttribute("artistGender", artistGender);
         model.addAttribute("artistCountry", artistCountry);
@@ -1047,6 +1050,14 @@ public class SongController {
         return library.util.ImageResponses.image(songService.getSongImage(id), thumbnail, ifNoneMatch);
     }
     
+    /** The app's cover rule in one URL: album art, then the song's own art; 404 (the generic cover) when neither exists. */
+    @GetMapping("/{id}/cover")
+    public ResponseEntity<byte[]> getSongCover(@PathVariable Integer id,
+                               @RequestParam(required = false, defaultValue = "false") boolean thumbnail,
+                               @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch) {
+        return library.util.ImageResponses.image(songService.getSongCover(id), thumbnail, ifNoneMatch);
+    }
+
     @PostMapping("/{id}/image")
     @ResponseBody
     public String uploadSongImage(@PathVariable Integer id, @RequestParam("image") MultipartFile file) {

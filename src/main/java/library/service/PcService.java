@@ -802,9 +802,11 @@ public class PcService {
             ") " +
             "SELECT es.position, es.artist_name, es.song_title, es.is_close_call, es.song_id, " +
             "       a.id AS artist_id, LOWER(g.name) AS gender_name, " +
-            "       ss.days_on_chart, ss.peak_pos, pd.dap AS days_at_peak, pp.pp AS prev_position, ss.first_appearance " +
+            "       ss.days_on_chart, ss.peak_pos, pd.dap AS days_at_peak, pp.pp AS prev_position, ss.first_appearance, " +
+            "       " + library.util.CoverUrls.SONG_COVER_COLUMNS_SQL + " " +
             "FROM entry_scope es " +
             "LEFT JOIN Song s ON s.id = es.song_id " +
+            "LEFT JOIN Album al ON al.id = s.album_id " +
             "LEFT JOIN Artist a ON a.id = s.artist_id " +
             "LEFT JOIN Gender g ON g.id = a.gender_id " +
             "LEFT JOIN song_stats ss ON ss.identity_key = es.identity_key " +
@@ -823,6 +825,7 @@ public class PcService {
             int songId = rs.getInt("song_id");
             boolean hasIdentity = !rs.wasNull();
             row.put("songId", hasIdentity ? songId : null);
+            row.put("coverUrl", library.util.CoverUrls.song(rs));
             int artistId = rs.getInt("artist_id");
             row.put("artistId", rs.wasNull() ? null : artistId);
             String gn = rs.getString("gender_name");
@@ -977,7 +980,7 @@ public class PcService {
         if (scope == null) return List.of();
         String sql =
             "WITH stats AS ( " +
-            "    SELECT s.id AS song_id, s.name AS song_name, s.artist_id AS owner_id, ar.name AS owner_name, " +
+            "    SELECT s.id AS song_id, s.name AS song_name, s.album_id, s.artist_id AS owner_id, ar.name AS owner_name, " +
             "           " + scope.featuredFlag() + " AS featured_on, " +
             "           MIN(ce.position) AS peak_position, COUNT(DISTINCT ce.chart_date) AS actual_days, " +
             "           MIN(ce.chart_date) AS debut_date, " +
@@ -986,9 +989,9 @@ public class PcService {
             "    JOIN song s ON ce.song_id = s.id " +
             "    JOIN artist ar ON s.artist_id = ar.id " +
             "    WHERE " + scope.where() + " AND ce.is_close_call = 0 " +
-            "    GROUP BY s.id, s.name, s.artist_id, ar.name " +
+            "    GROUP BY s.id, s.name, s.album_id, s.artist_id, ar.name " +
             ") " +
-            "SELECT song_id, song_name, owner_id, owner_name, featured_on, actual_days AS days_on_countdown, peak_position, debut_date, peak_date, " +
+            "SELECT song_id, song_name, album_id, owner_id, owner_name, featured_on, actual_days AS days_on_countdown, peak_position, debut_date, peak_date, " +
             "    (SELECT COUNT(DISTINCT ce2.chart_date) FROM vatos_cuntdown_entry ce2 " +
             "     WHERE ce2.song_id = stats.song_id AND ce2.position = stats.peak_position AND ce2.is_close_call = 0 " +
             "    ) AS days_at_peak, " +

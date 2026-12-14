@@ -1,6 +1,7 @@
 package library;
 
 import library.controller.ChartOverviewController;
+import library.dto.BillboardHot100OverviewRowDTO;
 import library.dto.ChartArtistOverviewRowDTO;
 import library.dto.ChartOverviewRows.ArtistRow;
 import library.dto.ChartOverviewRows.SongRow;
@@ -17,6 +18,7 @@ import library.service.OverviewFilterService;
 import library.service.PcService;
 import library.service.TrlService;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -41,7 +43,28 @@ class ChartOverviewServiceTest {
     private final ChartService chartService = mock(ChartService.class);
     private final TrlService trlService = mock(TrlService.class);
     private final ChartOverviewService service = new ChartOverviewService(chartService, trlService, mock(PcService.class),
-            mock(BillboardHot100Service.class), new OverviewFilterService(), new OverviewCacheService());
+            mock(BillboardHot100Service.class), new OverviewFilterService(), new OverviewCacheService(), mock(JdbcTemplate.class));
+
+    @Test
+    void hot100EntriesNotLinkedToASongTakeTheLibraryArtistTheirCreditMatches() {
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            BillboardHot100Service billboard = mock(BillboardHot100Service.class);
+            BillboardHot100OverviewRowDTO credited = new BillboardHot100OverviewRowDTO();
+            credited.setArtistName("The Static Hearts Featuring Somebody"); credited.setSongTitle("Unlinked Hit"); credited.setWeeksOnChart(4);
+            BillboardHot100OverviewRowDTO stranger = new BillboardHot100OverviewRowDTO();
+            stranger.setArtistName("Nobody In The Library"); stranger.setSongTitle("Other Hit"); stranger.setWeeksOnChart(2);
+            when(billboard.getAllOverviewRows()).thenReturn(List.of(credited, stranger));
+            ChartOverviewService hot100 = new ChartOverviewService(chartService, trlService, mock(PcService.class), billboard,
+                    new OverviewFilterService(), new OverviewCacheService(), db.jdbcTemplate);
+
+            List<SongRow> rows = hot100.songRows(Chart.HOT100, new LinkedMultiValueMap<>());
+
+            // Still "Not in library" (no song), but gender and the artist link come from The Static Hearts
+            assertThat(rows).extracting(SongRow::title, SongRow::artistId, SongRow::gender, SongRow::matched)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("Unlinked Hit", 3, "male", false),
+                            org.assertj.core.groups.Tuple.tuple("Other Hit", null, null, false));
+        }
+    }
 
     @Test
     void weeklySongsSortByEveryLevelFilterAndSummarize() {

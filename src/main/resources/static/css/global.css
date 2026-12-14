@@ -37,6 +37,20 @@
 }
 .fm-ico, .plg-ico { pointer-events: none; }
 
+/* Generic cover, drawn on a cover box under its <img>: shows when a song has neither album nor song art
+   (music note) or an album has no art (disc). Cover rule everywhere: album art, then song art, then this. */
+:root {
+  --cover-ph-song: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V5l12-2v13'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='16' r='3'/%3E%3C/svg%3E");
+  --cover-ph-album: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3C/svg%3E");
+}
+.cover-ph-song, .cover-ph-album {
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 46%;
+}
+.cover-ph-song { background-image: var(--cover-ph-song); }
+.cover-ph-album { background-image: var(--cover-ph-album); }
+
 html {
   margin: 0;
   padding: 0;
@@ -1760,6 +1774,15 @@ select:focus {
     linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0)),
     #1b1b1b;
 }
+.global-search-thumb-placeholder.cover-ph-song,
+.global-search-thumb-placeholder.cover-ph-album {
+  background-color: #1b1b1b;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 46%;
+}
+.global-search-thumb-placeholder.cover-ph-song { background-image: var(--cover-ph-song); }
+.global-search-thumb-placeholder.cover-ph-album { background-image: var(--cover-ph-album); }
 
 .app-nav-dropdown-section-divider {
     height: 1px;

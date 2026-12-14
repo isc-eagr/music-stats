@@ -79,10 +79,11 @@ public record ChartHistoryViewDTO(
     /**
      * One charted song or album. sub / subHref: secondary line under the name (feat. on X, by group; null otherwise);
      * releaseLabel: release date, shown with the debut and peak dates (null when unknown);
-     * coverUrl / fallbackUrl: thumbnail and its fallback (null when there is none); runUrl: JSON run endpoint.
+     * coverUrl / fallbackUrl: thumbnail and the one tried when it fails to load (songs: album art, then the song's own),
+     * null when there is none (the generic cover shows); runUrl: JSON run endpoint.
      */
     public record HitCard(String kind, Integer id, String name, String href, String sub, String subHref,
-                          String coverUrl, String fallbackUrl, String initials,
+                          String coverUrl, String fallbackUrl,
                           int peak, int total, Integer atPeak, String releaseLabel,
                           String debutLabel, String debutHref, String peakLabel, String peakHref,
                           String runUrl, List<String> breakdown) {

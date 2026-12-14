@@ -9,9 +9,8 @@
         + (t.crowned() ? ' sw-crowned' : '')}">
     <th:block th:if="${t.state() == 'chart'}">
         <div class="sw-tile-head">
-            <span class="sw-cover">
+            <span class="sw-cover" th:classappend="${t.genericCover()}">
                 <img th:if="${t.coverUrl() != null}" th:src="${t.coverUrl()}" alt="" loading="lazy">
-                <span th:unless="${t.coverUrl() != null}" th:text="${t.initials()}"></span>
             </span>
             <div class="sw-tile-text">
                 <a class="sw-title" th:href="${t.link()}" th:text="${t.title()}" th:title="${t.title()}">Title</a>

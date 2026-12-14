@@ -570,9 +570,11 @@ public class BillboardHot100Service {
             ") " +
             "SELECT es.position, COALESCE(s.name, es.song_title) AS song_title, COALESCE(a.name, es.artist_name) AS artist_name, " +
             "       es.song_id, a.id AS artist_id, LOWER(g.name) AS gender_name, " +
-            "       ss.weeks_on_chart, ss.peak_pos, pw.weeks_at_peak, pp.prev_position, ss.first_appearance " +
+            "       ss.weeks_on_chart, ss.peak_pos, pw.weeks_at_peak, pp.prev_position, ss.first_appearance, " +
+            "       " + library.util.CoverUrls.SONG_COVER_COLUMNS_SQL + " " +
             "FROM entry_scope es " +
             "LEFT JOIN Song s ON s.id = es.song_id " +
+            "LEFT JOIN Album al ON al.id = s.album_id " +
             "LEFT JOIN Artist a ON a.id = s.artist_id " +
             "LEFT JOIN Gender g ON g.id = a.gender_id " +
             "LEFT JOIN song_stats ss ON ss.identity_key = es.identity_key " +
@@ -590,6 +592,7 @@ public class BillboardHot100Service {
 
             int songId = rs.getInt("song_id");
             row.put("songId", rs.wasNull() ? null : songId);
+            row.put("coverUrl", library.util.CoverUrls.song(rs));
 
             int artistId = rs.getInt("artist_id");
             row.put("artistId", rs.wasNull() ? null : artistId);
@@ -913,7 +916,7 @@ public class BillboardHot100Service {
         if (scope == null || !tableExists()) return Collections.emptyList();
         String sql =
             "WITH stats AS ( " +
-            "    SELECT s.id AS song_id, s.name AS song_name, s.artist_id AS owner_id, ar.name AS owner_name, " +
+            "    SELECT s.id AS song_id, s.name AS song_name, s.album_id, s.artist_id AS owner_id, ar.name AS owner_name, " +
             "           " + scope.featuredFlag() + " AS featured_on, " +
             "           COUNT(e.id) AS weeks_on_chart, MIN(e.position) AS peak_position, " +
             "           MIN(e.chart_date) AS debut_date, " +
@@ -922,9 +925,9 @@ public class BillboardHot100Service {
             "    JOIN song s ON e.song_id = s.id " +
             "    JOIN artist ar ON s.artist_id = ar.id " +
             "    WHERE " + scope.where() + " " +
-            "    GROUP BY s.id, s.name, s.artist_id, ar.name " +
+            "    GROUP BY s.id, s.name, s.album_id, s.artist_id, ar.name " +
             ") " +
-            "SELECT song_id, song_name, owner_id, owner_name, featured_on, weeks_on_chart, peak_position, debut_date, peak_date, " +
+            "SELECT song_id, song_name, album_id, owner_id, owner_name, featured_on, weeks_on_chart, peak_position, debut_date, peak_date, " +
             "       (SELECT COUNT(*) FROM billboard_hot100_entry e2 WHERE e2.song_id = stats.song_id AND e2.position = stats.peak_position) AS weeks_at_peak, " +
             "       " + ChartAggregationUtils.SONG_RELEASE_DATE_SQL + " AS release_date " +
             "FROM stats WHERE weeks_on_chart > 0 " +

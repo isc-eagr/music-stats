@@ -103,10 +103,7 @@
     height: 40px;
     overflow: hidden;
     border-radius: 8px;
-    background: #26262b;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--co-muted);
+    background-color: #26262b;
 }
 
 .sw-cover img {

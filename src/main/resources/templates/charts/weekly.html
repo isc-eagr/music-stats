@@ -20,13 +20,9 @@
     <div class="container co-page wk-page">
         <div class="toolbar catalog-toolbar">
             <div class="catalog-toolbar-header">
-                <div class="catalog-toolbar-heading">
+                <div class="catalog-toolbar-heading wk-heading">
                     <h1 class="catalog-toolbar-title">Weekly Chart</h1>
-                    <div th:if="${hasChart or isPreview}" class="view-toggle" role="group" aria-label="Chart">
-                        <button type="button" id="songsToggle" class="view-btn active" onclick="showSongsChart()">Songs</button>
-                        <button type="button" id="albumsToggle" class="view-btn" onclick="showAlbumsChart()"
-                                th:disabled="${albumEntries == null or albumEntries.isEmpty()}">Albums</button>
-                    </div>
+                    <span th:if="${isPreview}" class="wk-preview">Live preview</span>
                 </div>
                 <div class="catalog-toolbar-actions wk-actions">
                     <a class="toolbar-btn" href="/charts/overview?chart=weekly">Chart overview</a>
@@ -44,6 +40,17 @@
                             onclick="openWeeklySongsPlaylistGenerator()">Generate playlist</button>
                 </div>
             </div>
+
+            <nav th:if="${hasChart or isPreview}" class="page-nav wk-nav co-tone-weekly" aria-label="Chart">
+                <div class="page-nav-row">
+                    <span class="page-nav-label">Chart</span>
+                    <div class="page-nav-group" role="tablist" aria-label="Chart">
+                        <button type="button" id="songsToggle" class="page-nav-tab active" onclick="showSongsChart()"><span class="co-dot"></span>Songs</button>
+                        <button type="button" id="albumsToggle" class="page-nav-tab" onclick="showAlbumsChart()"
+                                th:disabled="${albumEntries == null or albumEntries.isEmpty()}"><span class="co-dot"></span>Albums</button>
+                    </div>
+                </div>
+            </nav>
         </div>
 
         <!-- Empty state when no chart exists and not in preview mode -->
@@ -72,6 +79,12 @@
                     <div class="wk-week">
                         <span class="co-eyebrow" th:text="${'Week ' + #strings.substringAfter(periodKey, 'W') + ' · ' + #strings.substringBefore(periodKey, '-')}">Week 46 · 2022</span>
                         <span class="wk-week-range" th:text="${formattedPeriod}">Nov 14 - Nov 20, 2022</span>
+                        <div class="wk-jump">
+                            <span class="co-menu-label">Jump to</span>
+                            <select id="weeklyDay" title="Day" aria-label="Day"></select>
+                            <select id="weeklyMonth" title="Month" aria-label="Month"></select>
+                            <select id="weeklyYear" title="Year" aria-label="Year"></select>
+                        </div>
                     </div>
 
                     <a th:if="${nextPeriodKey != null and !nextIsPreview}" id="nextChartLink" class="wk-step" title="Next week"
@@ -85,16 +98,6 @@
                     <span th:if="${nextPeriodKey == null}" class="wk-step disabled" aria-hidden="true">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                     </span>
-                </div>
-                <div class="wk-tools">
-                    <span th:if="${isPreview}" class="wk-preview">Live preview</span>
-
-                    <div class="wk-jump">
-                        <span class="co-menu-label">Jump to</span>
-                        <select id="weeklyDay" title="Day" aria-label="Day"></select>
-                        <select id="weeklyMonth" title="Month" aria-label="Month"></select>
-                        <select id="weeklyYear" title="Year" aria-label="Year"></select>
-                    </div>
                 </div>
             </nav>
 
@@ -320,13 +323,12 @@
                 : `/charts/weekly/${currentPeriodKey}/song/${row.dataset.songId}/run`;
         }
 
-        /** Album, movement and weeks at peak: columns phones don't show, so they sit at the top of the panel there. */
+        /** Album and movement: columns phones don't show, so they sit at the top of the panel there. */
         function weeklyRunFacts(row) {
             const facts = [];
             if (row.dataset.entry === 'song') facts.push(['Album', escapeWeeklyHtml(row.dataset.album || '-')]);
             const move = row.querySelector('.wk-c-move');
             facts.push(['Movement', move ? move.innerHTML : '-']);
-            facts.push(['Weeks at peak', escapeWeeklyHtml(row.dataset.weeksAtPeak || '-')]);
             return '<div class="wk-run-facts">' + facts.map(([label, value]) =>
                 `<div class="wk-run-fact"><span class="co-eyebrow">${label}</span><b>${value}</b></div>`).join('') + '</div>';
         }

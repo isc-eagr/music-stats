@@ -169,7 +169,7 @@
                          onclick="openAlbumImageModal()"
                          style="cursor: pointer;">
                     <div th:unless="${hasImage}" class="no-image-large" id="noImagePlaceholder">
-                        <span th:text="${#strings.isEmpty(album.name) ? '?' : #strings.substring(album.name, 0, 1)}"></span>
+                        <svg class="dt-ico album-ph-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
                     </div>
 
                     <span class="flag-overlay" th:if="${artistCountry != null and @countryCodeMapper.getCode(artistCountry) != null}"
@@ -201,7 +201,7 @@
                         <button type="button" class="btn-fetch-external" id="btnFetchExternal"
                                 th:attr="data-artist=${artistName},data-album=${album.name},data-id=${album.id},data-has-image=${hasImage}"
                                 onclick="openExternalFetchFromButton(this, 'album', 'image')">
-                            Fetch
+                            Fetch image
                         </button>
                         <button type="button" class="btn-remove-image" id="btnRemoveMain" th:if="${hasImage}" onclick="removeImage()">
                             Remove
@@ -230,6 +230,11 @@
                                 </button>
                             </div>
                             <div class="dt-menu" id="profileMenu" role="menu" hidden>
+                                <button type="button" class="dt-menu-item" id="menuFetchImage" role="menuitem"
+                                        onclick="closeProfileMenu(); openExternalFetchFromButton(document.getElementById('btnFetchExternal'), 'album', 'image')">
+                                    <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
+                                    <span>Fetch image<small>Searches online for the cover and saves it</small></span>
+                                </button>
                                 <button type="button" class="dt-menu-item" role="menuitem" onclick="openExternalFetchFromMenu()">
                                     <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
                                     <span>Fetch external data<small>Opens the editor and fills the release date</small></span>
@@ -1132,7 +1137,8 @@
 
                 const detailCell = document.createElement('td');
                 detailCell.className = 'mobile-table-detail-cell';
-                detailCell.colSpan = mainRow.cells.length;
+                // Span only the visible cells: with the fixed table layout, columns hidden on mobile would otherwise take width from the parent rows
+                detailCell.colSpan = Array.from(mainRow.cells).filter(c => getComputedStyle(c).display !== 'none').length;
                 detailCell.innerHTML = renderAlbumMobileTableDetails(mainRow);
 
                 detailRow.appendChild(detailCell);

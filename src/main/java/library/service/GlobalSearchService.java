@@ -1,6 +1,7 @@
 package library.service;
 
 import library.dto.GlobalSearchResultDTO;
+import library.util.CoverUrls;
 import library.util.StringNormalizer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -106,13 +107,7 @@ public class GlobalSearchService {
     private List<GlobalSearchResultDTO> searchSongs(String wildcardQuery, String exactQuery, String startsWithQuery, int limit) {
         String songName = StringNormalizer.sqlNormalizeColumn("s.name");
         String sql = """
-            SELECT s.id, s.name, ar.name as artist_name,
-                   CASE
-                       WHEN s.single_cover IS NOT NULL
-                            OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id)
-                            OR al.image IS NOT NULL
-                       THEN 1 ELSE 0
-                   END as has_image
+            SELECT s.id, s.name, ar.name as artist_name, %s
             FROM Song s
             JOIN Artist ar ON s.artist_id = ar.id
             LEFT JOIN Album al ON s.album_id = al.id
@@ -124,16 +119,20 @@ public class GlobalSearchService {
                      END,
                      s.name
             LIMIT ?
-            """.formatted(songName, songName, songName);
+            """.formatted(CoverUrls.SONG_COVER_COLUMNS_SQL, songName, songName, songName);
 
-        return jdbcTemplate.query(sql, (rs, rowNum) -> new GlobalSearchResultDTO(
-            "song",
-            rs.getInt("id"),
-            rs.getString("name"),
-            rs.getString("artist_name"),
-            "/songs/" + rs.getInt("id"),
-            "/songs/" + rs.getInt("id") + "/image?thumbnail=true",
-            rs.getInt("has_image") == 1
-        ), wildcardQuery, exactQuery, startsWithQuery, limit);
+        // The app's cover rule: album art, then the song's own art, then the generic note
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+            String cover = CoverUrls.song(rs);
+            return new GlobalSearchResultDTO(
+                "song",
+                rs.getInt("id"),
+                rs.getString("name"),
+                rs.getString("artist_name"),
+                "/songs/" + rs.getInt("id"),
+                cover != null ? cover : "/songs/" + rs.getInt("id") + "/image?thumbnail=true",
+                cover != null
+            );
+        }, wildcardQuery, exactQuery, startsWithQuery, limit);
     }
 }

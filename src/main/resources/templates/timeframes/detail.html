@@ -8,8 +8,8 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=14)}">
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=7)}">
-    <link rel="stylesheet" th:href="@{/css/timeframe-detail.css(v=4)}">
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=8)}">
+    <link rel="stylesheet" th:href="@{/css/timeframe-detail.css(v=7)}">
     <script defer th:src="@{/js/timeframe-detail.js(v=1)}"></script>
 </head>
 <body>
@@ -142,7 +142,7 @@
         <p class="cd-note tf-pill-note" th:with="unit=${#lists.isEmpty(d.steps) ? 'slice' : #strings.substring(d.steps[0].id, 0, #strings.length(d.steps[0].id) - 1)}">
             Under each <span data-tf-unit th:text="${unit}">year</span>:
             <b data-tf-pill="plays">top = total plays</b><b data-tf-pill="time" hidden>top = total listening time (hours and minutes)</b>,
-            <b class="tf-pm">bottom = % of those plays by male artists</b>.
+            <b class="tf-pm">bottom = share of those plays by male artists and their play count</b>.
             Gold = the <span data-tf-unit th:text="${unit}">year</span> with the most plays.
             <th:block th:if="${d.period.type == 'days'}">The strip under it = your listening sessions.</th:block>
             <th:block th:if="${d.period.type != 'days'}">Click one to open its own page.</th:block>
@@ -262,7 +262,7 @@
                     <span class="cd-dim dt-num" th:text="${x.first}">16/09/2024</span>
                     <b class="dt-num tf-r" th:text="${x.plays}">386</b>
                     <th:block th:if="${d.discoveries.showSince}">
-                        <span class="tf-x tf-split"><i th:style="|width: ${x.insidePct}%|"></i></span>
+                        <span class="tf-x tf-split" th:title="${x.split}"><i th:style="|width: ${x.insidePct}%|"></i></span>
                         <span class="tf-tag dt-num" th:classappend="${x.faded} ? 'is-faded' : 'is-kept'" th:text="${x.since}">1,259</span>
                     </th:block>
                 </a>
@@ -312,12 +312,12 @@
     <section th:if="${d.period.type == 'days'}" class="dt-card cd-card tf-sameday">
         <div class="cd-head">
             <p class="dt-cap" th:text="'Where ' + ${d.name} + ' sits'">Where it sits</p>
-            <span class="cd-head-note">bars = plays, pink = female share</span>
+            <span class="cd-head-note">bars = plays, blue = male share</span>
         </div>
         <p class="cd-sub">Same date, every year</p>
         <div class="tf-otd" th:style="|grid-template-columns: repeat(${#lists.size(d.sameDate)}, minmax(0, 1fr))|" role="img" aria-label="Plays on the same date every year">
             <a th:each="b : ${d.sameDate}" th:href="@{${b.href}}" th:classappend="${b.self} ? 'is-self'" th:title="${b.title}">
-                <i th:style="|height: ${b.height}%|"><em th:style="|height: ${b.femalePct}%|"></em></i>
+                <i th:style="|height: ${b.height}%|"><em th:style="|height: ${b.malePct}%|"></em></i>
             </a>
         </div>
         <div class="tf-oax" th:style="|grid-template-columns: repeat(${#lists.size(d.sameDate)}, minmax(0, 1fr))|">
@@ -340,11 +340,13 @@
         <span th:text="${p.label}">Jan</span>
         <div class="cd-pv" data-tf-pill="plays">
             <b class="dt-num" th:classappend="${p.best} ? 'is-one'" th:text="${p.plays}">1,834</b>
-            <small class="dt-num tf-pm" th:text="${p.plays == '0'} ? '' : ${p.malePct} + (${dense} ? '%' : '% male')">82% male</small>
+            <small class="dt-num tf-pm"><th:block th:if="${p.plays != '0'}"><th:block th:text="${#strings.substringBefore(p.male, '.')} + '.'">82.</th:block><wbr><th:block th:text="${#strings.substringAfter(p.male, '.')} + '%'">35%</th:block></th:block></small>
+            <small class="dt-num tf-pm" th:text="${p.plays == '0'} ? '' : ${p.maleCount} + (${dense} ? '' : ' male')">1,510 male</small>
         </div>
         <div class="cd-pv" data-tf-pill="time" hidden>
             <b class="dt-num" th:classappend="${p.best} ? 'is-one'" th:text="${p.time}">98h 12m</b>
-            <small class="dt-num tf-pm" th:text="${p.plays == '0'} ? '' : ${p.malePct} + (${dense} ? '%' : '% male')">82% male</small>
+            <small class="dt-num tf-pm"><th:block th:if="${p.plays != '0'}"><th:block th:text="${#strings.substringBefore(p.male, '.')} + '.'">82.</th:block><wbr><th:block th:text="${#strings.substringAfter(p.male, '.')} + '%'">35%</th:block></th:block></small>
+            <small class="dt-num tf-pm" th:text="${p.plays == '0'} ? '' : ${p.maleCount} + (${dense} ? '' : ' male')">1,510 male</small>
         </div>
     </th:block>
     <th:block th:fragment="session(s)">
@@ -353,10 +355,12 @@
         <b class="dt-num tf-r" th:text="${s.plays}">29</b>
         <span class="cd-dim dt-num tf-r" th:text="${s.length}">2h 27m</span>
     </th:block>
-    <!-- Artist (round) / album / song thumbnail with a gender ring; the initial shows when there is no image -->
+    <!-- Artist (round) / album / song thumbnail with a gender ring; without an image artists show their initial,
+         albums the generic disc and songs the generic note -->
     <span th:fragment="thumb(src, name, gender)" class="tf-im"
-          th:classappend="${(#strings.startsWith(src, '/artists/') ? 'is-artist' : '') + (gender != null ? ' g-' + gender : '')}">
-        <em th:text="${#strings.isEmpty(name) ? '?' : #strings.substring(name, 0, 1)}">A</em>
+          th:with="artist=${#strings.startsWith(src, '/artists/')}"
+          th:classappend="${(artist ? 'is-artist' : #strings.startsWith(src, '/albums/') ? 'cover-ph-album' : 'cover-ph-song') + (gender != null ? ' g-' + gender : '')}">
+        <em th:if="${artist}" th:text="${#strings.isEmpty(name) ? '?' : #strings.substring(name, 0, 1)}">A</em>
         <img loading="lazy" decoding="async" th:src="@{${src}}" alt="" onerror="this.remove()">
     </span>
     <th:block th:fragment="toplist(rows)">

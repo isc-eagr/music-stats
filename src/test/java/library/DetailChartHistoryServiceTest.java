@@ -84,9 +84,9 @@ class DetailChartHistoryServiceTest {
         HitCard titi = weeklySection.songs().get(0);
         assertThat(titi.runUrl()).isEqualTo("/charts/song/10/run");
         assertThat(titi.debutHref()).isEqualTo("/charts/weekly/2022-W19");
-        assertThat(titi.coverUrl()).isEqualTo("/songs/10/image?thumbnail=true");
-        assertThat(titi.fallbackUrl()).isEqualTo("/albums/5/image?thumbnail=true");
-        assertThat(titi.initials()).isEqualTo("T");
+        // Album art first, the song's own art when the album's fails to load
+        assertThat(titi.coverUrl()).isEqualTo("/albums/5/image?thumbnail=true");
+        assertThat(titi.fallbackUrl()).isEqualTo("/songs/10/image?thumbnail=true");
         HitCard safaera = weeklySection.songs().get(1);
         assertThat(safaera.sub()).isEqualTo("feat. on Cardi B");
         assertThat(safaera.subHref()).isEqualTo("/artists/77");
@@ -250,7 +250,8 @@ class DetailChartHistoryServiceTest {
         // No track number (or the album's shared release date) under the song name on the album page
         assertThat(weeklySection.songs().get(0).sub()).isNull();
         assertThat(weeklySection.songs().get(0).releaseLabel()).isNull();
-        assertThat(weeklySection.songs().get(0).fallbackUrl()).isEqualTo("/albums/5/image?thumbnail=true");
+        assertThat(weeklySection.songs().get(0).coverUrl()).isEqualTo("/albums/5/image?thumbnail=true");
+        assertThat(weeklySection.songs().get(0).fallbackUrl()).isEqualTo("/songs/21/image?thumbnail=true");
         assertThat(view.calendar().albums().years().get(0).cells().get(4).best().name()).isEqualTo("UVST");
         assertThat(view.calendar().songs()).isNull();
         assertThat(view.calendar().firstView()).isEqualTo("albums");

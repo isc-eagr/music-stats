@@ -677,7 +677,7 @@ function renderAlbumsPodium(data) {
             <div class="podium-rank">${ranks[index]}</div>
             <img src="/albums/${album.id}/image" alt="" class="podium-image" 
                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-            <div class="podium-no-image" style="display:none;">💿</div>
+            <div class="podium-no-image cover-ph-album" style="display:none;"></div>
             <div class="podium-name" title="${escapeHtml(album.name || '')}">${escapeHtml(album.name || '-')}</div>
             <div class="podium-artist" title="${escapeHtml(album.artistName || '')}">${escapeHtml(album.artistName || '-')}</div>
             <div class="podium-plays ${playsClasses[index]}">${(album.plays || 0).toLocaleString()} plays</div>
@@ -701,14 +701,15 @@ function renderSongsPodium(data) {
     const ranks = ['1', '2', '3'];
 
     podiumContainer.innerHTML = top3.map((song, index) => {
-        const imageUrl = song.hasImage ? `/songs/${song.id}/image` : (song.albumId ? `/albums/${song.albumId}/image` : null);
+        // Album art first, then the song's own art, then the generic note
+        const imageUrl = song.albumHasImage && song.albumId ? `/albums/${song.albumId}/image` : (song.hasImage ? `/songs/${song.id}/image` : null);
         return `
         <a href="/songs/${song.id}" class="podium-card ${podiumClasses[index]}">
             <div class="podium-rank">${ranks[index]}</div>
             ${imageUrl ? 
                 `<img src="${imageUrl}" alt="" class="podium-image" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                 <div class="podium-no-image" style="display:none;">🎵</div>` : 
-                `<div class="podium-no-image">🎵</div>`}
+                 <div class="podium-no-image cover-ph-song" style="display:none;"></div>` : 
+                `<div class="podium-no-image cover-ph-song"></div>`}
             <div class="podium-name" title="${escapeHtml(song.name || '')}">${escapeHtml(song.name || '-')}</div>
             <div class="podium-artist" title="${escapeHtml(song.artistName || '')}">${escapeHtml(song.artistName || '-')}</div>
             <div class="podium-plays ${playsClasses[index]}">${(song.plays || 0).toLocaleString()} plays</div>
@@ -825,7 +826,7 @@ function buildAlbumRow(album, rank) {
             <td class="cover-col ct-pin ct-pin-cover">
                 <div style="cursor:pointer;">
                     <img src="/albums/${album.id}/image" alt="" class="clickable-image" onclick="openAlbumImageModalFromGraphs(${album.id})" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" style="width:50px;height:50px;object-fit:cover;border-radius:4px;">
-                    <div style="display:none;width:50px;height:50px;background:#2a2a2a;border-radius:4px;align-items:center;justify-content:center;color:#666;font-size:14px;">&#128191;</div>
+                    <div class="cover-ph-album" style="display:none;width:50px;height:50px;background-color:#2a2a2a;border-radius:4px;"></div>
                 </div>
             </td>
             <td class="ct-name ct-pin ct-pin-name"><a href="/albums/${album.id}">${escapeHtml(album.name || '-')}</a>${ctItunesBadge(album.inItunes)}</td>
@@ -913,17 +914,18 @@ function buildSongRow(song, rank) {
             <img src="/albums/${song.albumId}/image" alt="" class="album-image-default clickable-image" onclick="openSongImageModalFromGraphs(${song.id})" style="position:absolute;top:0;left:0;width:50px;height:50px;object-fit:cover;border-radius:4px;opacity:1;transition:opacity 0.2s;z-index:2;">
             <img src="/songs/${song.id}/image" alt="" class="song-image-hover clickable-image" onclick="openSongImageModalFromGraphs(${song.id})" style="position:absolute;top:0;left:0;width:50px;height:50px;object-fit:cover;border-radius:4px;opacity:0;transition:opacity 0.2s;z-index:1;">
         </div>`;
+    } else if (song.albumHasImage && song.albumId) {
+        // Album art first, then the song's own art, then the generic note
+        coverHtml = `<div style="cursor:pointer;">
+               <img src="/albums/${song.albumId}/image" alt="" class="inherited-cover clickable-image" onclick="openAlbumImageModalFromGraphs(${song.albumId})" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" style="width:50px;height:50px;object-fit:cover;border-radius:4px;">
+               <div class="cover-ph-song" style="display:none;width:50px;height:50px;background-color:#2a2a2a;border-radius:4px;"></div>
+           </div>`;
     } else if (song.hasImage) {
         coverHtml = `<div style="cursor:pointer;">
             <img src="/songs/${song.id}/image" alt="" class="clickable-image" onclick="openSongImageModalFromGraphs(${song.id})" style="width:50px;height:50px;object-fit:cover;border-radius:4px;">
         </div>`;
-    } else if (song.albumId) {
-        coverHtml = `<div style="cursor:pointer;">
-               <img src="/albums/${song.albumId}/image" alt="" class="inherited-cover clickable-image" onclick="openAlbumImageModalFromGraphs(${song.albumId})" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" style="width:50px;height:50px;object-fit:cover;border-radius:4px;">
-               <div style="display:none;width:50px;height:50px;background:#2a2a2a;border-radius:4px;align-items:center;justify-content:center;color:#666;font-size:14px;">&#128191;</div>
-           </div>`;
     } else {
-        coverHtml = `<div style="width:50px;height:50px;background:#2a2a2a;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#666;font-size:14px;">&#127925;</div>`;
+        coverHtml = `<div class="cover-ph-song" style="width:50px;height:50px;background-color:#2a2a2a;border-radius:4px;"></div>`;
     }
     const rowClasses = [];
     if (song.featuredOn) rowClasses.push('featured-song-row');

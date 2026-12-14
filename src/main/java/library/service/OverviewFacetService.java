@@ -133,8 +133,17 @@ public class OverviewFacetService {
         return switch (tab) {
             case "album" -> snapshot.albums.get(albumId(row));
             case "artist" -> snapshot.artists.get(artistId(row));
-            default -> snapshot.songs.get(songId(row));
+            // A chart entry not linked to a library song uses the library artist its credit matched
+            default -> songId(row) != null ? snapshot.songs.get(songId(row)) : snapshot.artists.get(songArtistId(row));
         };
+    }
+
+    /** The library artist of a song-tab row that has no library song (Hot 100 / TRL / Cuntdown entries). */
+    private Integer songArtistId(Object row) {
+        if (row instanceof PcOverviewRowDTO value) return value.getResolvedArtistId();
+        if (row instanceof BillboardHot100OverviewRowDTO value) return value.getResolvedArtistId();
+        if (row instanceof TrlDebut value) return value.getResolvedArtistId();
+        return null;
     }
 
     private Integer songId(Object row) {
@@ -165,15 +174,14 @@ public class OverviewFacetService {
         Map<Integer, Facets> artists = new HashMap<>();
         Map<Integer, Facets> albums = new HashMap<>();
         Map<Integer, Facets> songs = new HashMap<>();
+        if (!"album".equals(tab) && !"artist".equals(tab)) {
+            loadArtists(rows.stream().filter(row -> songId(row) == null).map(this::songArtistId)
+                    .filter(Objects::nonNull).distinct().map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(",")), artists);
+        }
         if (ids.isEmpty()) return new Snapshot(songs, albums, artists);
         if ("artist".equals(tab)) {
-        jdbcTemplate.query("SELECT id, gender_id, genre_id, subgenre_id, country, ethnicity_id, language_id FROM Artist WHERE id IN (" + ids + ")", rs -> {
-            int id = rs.getInt("id");
-            artists.put(id, new Facets(id, nullableInt(rs, "gender_id"), nullableInt(rs, "genre_id"),
-                    nullableInt(rs, "subgenre_id"), rs.getString("country"), nullableInt(rs, "ethnicity_id"),
-                    nullableInt(rs, "language_id")));
-        });
-        loadTags("ArtistTag", "artist_id", artists);
+        loadArtists(ids, artists);
         } else if ("album".equals(tab)) {
         jdbcTemplate.query("""
                 SELECT al.id, al.artist_id,
@@ -218,6 +226,17 @@ public class OverviewFacetService {
         });
         }
         return new Snapshot(songs, albums, artists);
+    }
+
+    private void loadArtists(String ids, Map<Integer, Facets> artists) {
+        if (ids.isEmpty()) return;
+        jdbcTemplate.query("SELECT id, gender_id, genre_id, subgenre_id, country, ethnicity_id, language_id FROM Artist WHERE id IN (" + ids + ")", rs -> {
+            int id = rs.getInt("id");
+            artists.put(id, new Facets(id, nullableInt(rs, "gender_id"), nullableInt(rs, "genre_id"),
+                    nullableInt(rs, "subgenre_id"), rs.getString("country"), nullableInt(rs, "ethnicity_id"),
+                    nullableInt(rs, "language_id")));
+        });
+        loadTags("ArtistTag", "artist_id", artists);
     }
 
     private void loadTags(String table, String idColumn, Map<Integer, Facets> facetsById) {

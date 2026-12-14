@@ -62,13 +62,13 @@
         return position === 1 ? 1 : position <= 5 ? 2 : position <= 10 ? 3 : 4;
     }
 
+    // coverUrl follows the app's cover rule (album art, then the song's own art); none shows the generic tile
     function coverHtml(entry, cls, full) {
-        const img = entry.songId
-            ? '<img src="/songs/' + entry.songId + '/image' + (full ? '' : '?thumbnail=true') + '" alt="" loading="lazy" onerror="this.remove()">'
-            : '';
+        const src = entry.coverUrl ? (full ? entry.coverUrl.replace('?thumbnail=true', '') : entry.coverUrl) : '';
+        const img = src ? '<img src="' + src + '" alt="" loading="lazy" onerror="this.remove()">' : '';
         return entry.songId
-            ? '<a class="co-cover ' + cls + '" href="/songs/' + entry.songId + '" tabindex="-1" aria-hidden="true">' + img + '</a>'
-            : '<span class="co-cover ' + cls + ' rc-cover-empty" aria-hidden="true"></span>';
+            ? '<a class="co-cover cover-ph-song ' + cls + '" href="/songs/' + entry.songId + '" tabindex="-1" aria-hidden="true">' + img + '</a>'
+            : '<span class="co-cover cover-ph-song ' + cls + ' rc-cover-empty" aria-hidden="true"></span>';
     }
 
     function nameHtml(entry, nameCls, artistCls) {
@@ -92,7 +92,8 @@
         if (entry.peak == null) return '<span class="ct-dim">-</span>';
         const now = mode === 'chart' && Number(entry.peak) === Number(entry.position)
             ? '<span class="wk-peak-now wk-desk" title="At its peak on this chart">Peak</span>' : '';
-        return '<span class="co-pk co-band-' + band(Number(entry.peak)) + '">#' + esc(entry.peak) + '</span>' + now;
+        const times = entry[atPeakKey] != null ? '<span class="wk-mob wk-pk-times">x' + esc(entry[atPeakKey]) + '</span>' : '';
+        return '<span class="co-pk co-band-' + band(Number(entry.peak)) + '">#' + esc(entry.peak) + '</span>' + times + now;
     }
 
     // ------------------------------------------------------------------ summary + breakdown tiles
@@ -243,7 +244,7 @@
     // ------------------------------------------------------------------ chart-run panel
 
     function runFacts(entry, mode) {
-        const facts = [['Movement', movementHtml(entry, mode)], [units + ' at peak', entry[atPeakKey] != null ? 'x' + esc(entry[atPeakKey]) : '-']];
+        const facts = [['Movement', movementHtml(entry, mode)]];
         return '<div class="wk-run-facts">' + facts.map(([label, value]) =>
             '<div class="wk-run-fact"><span class="co-eyebrow">' + label + '</span><b>' + value + '</b></div>').join('') + '</div>';
     }

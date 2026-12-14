@@ -84,8 +84,8 @@ public class MaleFunFactsService {
         Map<Integer, String> albumNames = names("Album", totals.albumPlays.keySet());
         Function<Integer, String> artistName = id -> artists.containsKey(id) ? artists.get(id).name() : "Unknown artist";
         Function<Integer, String> artistImage = id -> "/artists/" + id + "/image?thumbnail=true";
-        Function<Integer, String> songImage = id -> totals.songAlbum.containsKey(id)
-                ? "/albums/" + totals.songAlbum.get(id) + "/image?thumbnail=true" : "/songs/" + id + "/image?thumbnail=true";
+        // The app's cover rule (album art, then the song's own art); the page shows the generic note when neither exists
+        Function<Integer, String> songImage = library.util.CoverUrls::songCover;
         long malePlays = plays.size();
 
         List<Stat> stats = List.of(
@@ -310,7 +310,6 @@ public class MaleFunFactsService {
             if (play.albumId() != null) {
                 result.albumPlays.merge(play.albumId(), 1L, Long::sum);
                 result.albumArtist.putIfAbsent(play.albumId(), play.artistId());
-                result.songAlbum.putIfAbsent(play.songId(), play.albumId());
             }
             result.ranges.computeIfAbsent(play.artistId(), key -> new String[] {play.date(), play.date()})[1] = play.date();
             LocalDate date = LocalDate.parse(play.date().substring(0, 10));
@@ -545,7 +544,6 @@ public class MaleFunFactsService {
         final Map<Integer, Long> albumPlays = new HashMap<>();
         final Map<Integer, Integer> songArtist = new HashMap<>();
         final Map<Integer, Integer> albumArtist = new HashMap<>();
-        final Map<Integer, Integer> songAlbum = new HashMap<>();
         final Map<Integer, Set<Integer>> artistSongs = new HashMap<>();
         final Map<Integer, String[]> ranges = new HashMap<>();
         final Map<Integer, Streak> bestStreaks = new HashMap<>();

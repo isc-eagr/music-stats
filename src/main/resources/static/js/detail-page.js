@@ -351,7 +351,7 @@ function toggleEdit() {
     }
 }
 
-// Overflow menu next to Edit (Fetch external data, Delete)
+// Overflow menu next to Edit (Fetch image, Fetch external data, Delete)
 function toggleProfileMenu(event) {
     event.stopPropagation();
     const menu = document.getElementById('profileMenu');

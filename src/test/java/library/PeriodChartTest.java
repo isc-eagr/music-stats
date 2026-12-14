@@ -154,6 +154,37 @@ class PeriodChartTest {
         assertThat(page.select("#extraList").attr("data-pd-start")).isEqualTo("31");
         assertThat(page.select("[data-pd-count=song]").text()).isEqualTo("2/30");
         assertThat(page.select("script[src='/js/period-chart.js']")).hasSize(1);
+        assertThat(page.select("script[src='/js/period-chart-lines.js']")).as("divider lines on hover").hasSize(1);
+    }
+
+    @Test
+    void draftHeaderHoldsStatusTabsAndJumpWithoutHelperTexts() {
+        Document page = render("seasonal", false);
+
+        assertThat(page.select(".catalog-toolbar-heading .pd-status-draft").text()).isEqualTo("Draft");
+        assertThat(page.select(".catalog-toolbar .wk-nav .page-nav-tab[data-pd-view]")).hasSize(2);
+        assertThat(page.select(".pd-periodbar .wk-week #pdJumpSeason, .pd-periodbar .wk-week #pdJumpYear")).hasSize(2);
+        assertThat(page.select("#finalizeBtn").attr("title")).startsWith("Finalize unlocks when the season has ended");
+        assertThat(page.select(".pd-progress-rule")).isEmpty();
+        assertThat(page.select("#pdOpenListBtn[data-pd-open=songs]").text()).as("period-chart.js swaps it to Albums with the tab")
+                .isEqualTo("Open in Songs list");
+        assertThat(page.select("#songsSection .pd-editor-bar > .pd-search + [data-pd-progress=song]")).hasSize(1);
+        assertThat(page.select("#albumsSection .pd-editor-bar > .pd-search + [data-pd-progress=album]")).hasSize(1);
+        assertThat(page.select("#songsSection .co-hint, #albumsSection .co-hint")).isEmpty();
+        assertThat(page.select(".pd-bubbling-head .pd-sub, [data-pd-count=extra]")).isEmpty();
+        assertThat(page.select("[data-pd-search]").eachAttr("placeholder")).noneMatch(p -> p.contains("Enter"));
+    }
+
+    @Test
+    void songCoversShowTheAlbumArtFirstWithTheGenericCoverUnderneath() {
+        Document page = render("seasonal", true);
+
+        assertThat(page.select("#songList tr.pd-row img").eachAttr("src"))
+                .as("album art wins over the song's own art")
+                .containsExactly("/albums/50/image?thumbnail=true", "/albums/51/image?thumbnail=true");
+        assertThat(page.select("#songsSection .wk-hero-cover img").attr("src")).isEqualTo("/albums/50/image");
+        assertThat(page.select("#songList tr.pd-row .co-cover")).allMatch(cover -> cover.hasClass("cover-ph-song"));
+        assertThat(page.select("#songsSection .wk-hero-cover").hasClass("cover-ph-song")).isTrue();
     }
 
     @Test
@@ -171,7 +202,14 @@ class PeriodChartTest {
     private Document render(String periodType, boolean finalized) {
         boolean seasonal = "seasonal".equals(periodType);
         String key = seasonal ? "2025-Fall" : "2025";
-        List<ChartEntryDTO> songs = List.of(entry(1, 10, "Uno", 7, "Rauw", 2), entry(2, 11, "Dos", 8, "Karol", 1));
+        ChartEntryDTO uno = entry(1, 10, "Uno", 7, "Rauw", 2);
+        uno.setAlbumId(50);
+        uno.setHasImage(true);
+        uno.setAlbumHasImage(true);
+        ChartEntryDTO dos = entry(2, 11, "Dos", 8, "Karol", 1);
+        dos.setAlbumId(51);
+        dos.setAlbumHasImage(true);
+        List<ChartEntryDTO> songs = List.of(uno, dos);
         List<ChartEntryDTO> extras = seasonal ? List.of(entry(31, 12, "Extra", 9, "Other", 2)) : List.of();
         Map<Integer, ItemStats> stats = new HashMap<>();
         stats.put(10, new ItemStats(43, 2, 17, List.of(new Appearance("yearly", "2025", 7)), List.of(new Appearance("seasonal", "2026-Winter", 2))));

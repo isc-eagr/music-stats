@@ -125,7 +125,9 @@ public class TrlController {
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("date", effectiveDate);
         result.put("entries", countdown);
-        result.put("fallOffs", trlService.getFallOffsForDate(effectiveDate, countdown));
+        List<Map<String, Object>> fallOffs = trlService.getFallOffsForDate(effectiveDate, countdown);
+        trlService.applyBreakdownAttributes(fallOffs);
+        result.put("fallOffs", fallOffs);
         result.put("prevDate", trlService.getPrevChartDate(effectiveDate));
         result.put("nextDate", trlService.getNextChartDate(effectiveDate));
         return ResponseEntity.ok(result);

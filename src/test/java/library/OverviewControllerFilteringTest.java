@@ -87,7 +87,8 @@ class OverviewControllerFilteringTest {
     }
 
     private org.springframework.test.web.servlet.MockMvc overview(TrlService trl, PcService pc, BillboardHot100Service billboard) {
-        var service = new ChartOverviewService(mock(ChartService.class), trl, pc, billboard, new OverviewFilterService(), new OverviewCacheService());
+        var service = new ChartOverviewService(mock(ChartService.class), trl, pc, billboard, new OverviewFilterService(), new OverviewCacheService(),
+                mock(org.springframework.jdbc.core.JdbcTemplate.class));
         return MockMvcBuilders.standaloneSetup(new ChartOverviewController(service, new OverviewFilterService(), config())).build();
     }
 

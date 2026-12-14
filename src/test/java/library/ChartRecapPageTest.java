@@ -4,6 +4,7 @@ import library.controller.BillboardHot100Controller;
 import library.controller.PcController;
 import library.controller.TrlController;
 import library.service.BillboardHot100Service;
+import library.service.ChartOverviewService;
 import library.service.PcService;
 import library.service.TrlService;
 import library.util.ChartRowAttributes;
@@ -18,6 +19,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,6 +47,23 @@ class ChartRecapPageTest {
             assertThat(rows.get(1)).containsEntry("genreName", "Rock").containsEntry("languageName", "English")
                     .containsEntry("ethnicityName", "White").containsEntry("countryName", "United States");
             assertThat(rows.get(2)).containsEntry("genreName", null).containsEntry("countryName", null);
+        }
+    }
+
+    @Test
+    void unlinkedRecapRowsTakeTheLibraryArtistTheirCreditMatches() {
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            Map<String, Object> credited = row(null, null);
+            credited.put("artistName", "SELENA x Somebody");
+            Map<String, Object> stranger = row(null, null);
+            stranger.put("artistName", "Nobody In The Library");
+            List<Map<String, Object>> rows = new ArrayList<>(List.of(credited, stranger));
+
+            ChartRowAttributes.applyToRecapRows(db.jdbcTemplate, rows);
+
+            assertThat(credited).containsEntry("artistId", 1).containsEntry("genderClass", "gender-female")
+                    .containsEntry("genreName", "Pop").containsEntry("countryName", "Mexico");
+            assertThat(stranger).containsEntry("artistId", null).containsEntry("countryName", null);
         }
     }
 
@@ -82,7 +101,7 @@ class ChartRecapPageTest {
         ExtendedModelMap hot100 = new ExtendedModelMap();
         ExtendedModelMap trlModel = new ExtendedModelMap();
         ExtendedModelMap pcModel = new ExtendedModelMap();
-        assertThat(new BillboardHot100Controller(billboard).recaps(null, hot100)).isEqualTo("charts/recap");
+        assertThat(new BillboardHot100Controller(billboard, mock(ChartOverviewService.class)).recaps(null, hot100)).isEqualTo("charts/recap");
         assertThat(new TrlController(trl).recaps(null, trlModel)).isEqualTo("charts/recap");
         assertThat(new PcController(pc).recaps(null, pcModel)).isEqualTo("charts/recap");
 
@@ -103,8 +122,23 @@ class ChartRecapPageTest {
         when(billboard.findClosestChartDate("2010-06-05")).thenReturn("2010-06-05");
         when(billboard.getCountdownForDate("2010-06-05")).thenReturn(countdown);
 
-        new BillboardHot100Controller(billboard).recapsData("2010-06-05");
+        new BillboardHot100Controller(billboard, mock(ChartOverviewService.class)).recapsData("2010-06-05");
 
         verify(billboard).applyBreakdownAttributes(countdown);
+    }
+
+    @Test
+    void incrementalRefreshClearsTheCachedHot100OverviewEvenWhenItFails() {
+        BillboardHot100Service billboard = mock(BillboardHot100Service.class);
+        ChartOverviewService overview = mock(ChartOverviewService.class);
+        BillboardHot100Controller controller = new BillboardHot100Controller(billboard, overview);
+        when(billboard.importIncrementalCharts()).thenReturn(Map.of("ok", true))
+                .thenThrow(new IllegalStateException("Billboard down"));
+
+        assertThat(controller.importCharts().getStatusCode().value()).isEqualTo(200);
+        assertThat(controller.importCharts().getStatusCode().value()).isEqualTo(500);
+
+        // The overview keeps rows warm for a minute; a reload right after the import must show the new weeks
+        verify(overview, times(2)).invalidate(ChartOverviewService.Chart.HOT100);
     }
 }

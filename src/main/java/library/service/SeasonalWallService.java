@@ -43,14 +43,9 @@ public class SeasonalWallService {
             return periodKey == null ? null : "/charts/" + periodType + "/" + periodKey;
         }
 
-        public String initials() {
-            if (title == null || title.isBlank()) return "";
-            StringBuilder out = new StringBuilder();
-            for (String word : title.trim().split("\\s+")) {
-                if (!word.isEmpty() && Character.isLetterOrDigit(word.charAt(0))) out.append(Character.toUpperCase(word.charAt(0)));
-                if (out.length() == 2) break;
-            }
-            return out.toString();
+        /** The generic cover class shown when the tile has no art: disc for albums, music note for songs. */
+        public String genericCover() {
+            return link != null && link.startsWith("/albums/") ? "cover-ph-album" : "cover-ph-song";
         }
 
         Tile crown() {
@@ -405,7 +400,6 @@ public class SeasonalWallService {
                 ORDER BY c.period_type, c.period_key, ce.position
                 """;
         Map<ChartKey, List<Entry>> charts = new LinkedHashMap<>();
-        String itemBase = "album".equals(chartType) ? "/albums/" : "/songs/";
         jdbcTemplate.query(sql, rs -> {
             ChartKey key = new ChartKey(rs.getString("period_type"), rs.getString("period_key"));
             List<Entry> entries = charts.computeIfAbsent(key, k -> new ArrayList<>());
@@ -417,9 +411,11 @@ public class SeasonalWallService {
             Integer artistId = rs.wasNull() ? null : artistIdRaw;
             int albumIdRaw = rs.getInt("album_id");
             Integer albumId = rs.wasNull() ? null : albumIdRaw;
-            // Same rule as the chart overview: album art first, the song's own art otherwise.
-            String cover = albumId != null && rs.getInt("album_img") == 1 ? "/albums/" + albumId + "/image?thumbnail=true"
-                    : itemId != null && rs.getInt("item_img") == 1 ? itemBase + itemId + "/image?thumbnail=true" : null;
+            // The app's cover rule: album art first, then the song's own art (album charts: the album's art).
+            boolean itemImage = rs.getInt("item_img") == 1;
+            String cover = "album".equals(chartType)
+                    ? (itemId != null && itemImage ? library.util.CoverUrls.album(itemId) : null)
+                    : library.util.CoverUrls.song(itemId, itemImage, albumId, rs.getInt("album_img") == 1);
             String artistCover = artistId != null && rs.getInt("artist_img") == 1 ? "/artists/" + artistId + "/image?thumbnail=true" : null;
             entries.add(new Entry(key.periodType(), key.periodKey(), rs.getInt("is_finalized") == 1, pos,
                     itemId, rs.getString("item_name"), artistId, rs.getString("artist_name"),

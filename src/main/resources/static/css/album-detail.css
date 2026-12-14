@@ -73,3 +73,11 @@
 .album-detail .dt-name-tx small a.ab-by:hover {
     text-decoration: underline;
 }
+
+/* Generic disc when the album has no art (same look as the song page's note) */
+.no-image-large .album-ph-ico {
+    width: 72px;
+    height: 72px;
+    stroke-width: 1.5;
+    color: var(--ad-lbl);
+}

@@ -522,7 +522,9 @@
 
                 function createPlaceholder(type) {
                     const placeholder = document.createElement('span');
-                    placeholder.className = 'global-search-thumb-placeholder' + (type ? ' global-search-thumb--' + type : '');
+                    // Songs and albums get the generic note / disc; artists keep the plain tile
+                    const generic = type === 'song' ? ' cover-ph-song' : type === 'album' ? ' cover-ph-album' : '';
+                    placeholder.className = 'global-search-thumb-placeholder' + (type ? ' global-search-thumb--' + type : '') + generic;
                     placeholder.setAttribute('aria-hidden', 'true');
                     return placeholder;
                 }

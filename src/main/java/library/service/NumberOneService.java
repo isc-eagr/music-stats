@@ -2,6 +2,7 @@ package library.service;
 
 import library.dto.ChartOverviewRows.SongRow;
 import library.service.ChartOverviewService.Chart;
+import library.util.CoverUrls;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
@@ -130,8 +131,8 @@ public class NumberOneService {
         List<TopEntry> entries = new ArrayList<>();
         jdbcTemplate.query("""
                 SELECT s.id, s.name, ar.name AS artist_name, ar.id AS artist_id, ar.gender_id, s.album_id,
-                       (CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END) AS has_image,
-                       (CASE WHEN al.image IS NOT NULL THEN 1 ELSE 0 END) AS album_has_image,
+                       (%s) AS has_image,
+                       (%s) AS album_has_image,
                        c.period_start_date, c.period_end_date
                 FROM ChartEntry ce
                 JOIN Chart c ON ce.chart_id = c.id
@@ -140,16 +141,16 @@ public class NumberOneService {
                 LEFT JOIN Album al ON s.album_id = al.id
                 WHERE c.chart_type = 'song' AND c.period_type = 'weekly' AND ce.position = 1
                 ORDER BY c.period_start_date
-                """, rs -> {
+                """.formatted(CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("al")), rs -> {
             String key = String.valueOf(rs.getInt("id"));
             Integer albumId = intOrNull(rs.getObject("album_id"));
             boolean songImage = rs.getInt("has_image") == 1;
             boolean albumImage = albumId != null && rs.getInt("album_has_image") == 1;
-            String songImageUrl = songImage ? "/songs/" + key + "/image?thumbnail=true" : null;
-            String albumImageUrl = albumImage ? "/albums/" + albumId + "/image?thumbnail=true" : null;
+            // Album art is the cover; the song's own art shows on hover when both exist
+            String hoverUrl = songImage && albumImage ? "/songs/" + key + "/image?thumbnail=true" : null;
             displays.putIfAbsent(key, new Display(rs.getString("name"), rs.getString("artist_name"), rs.getInt("artist_id"),
                     genderFromId(intOrNull(rs.getObject("gender_id"))), "/songs/" + key,
-                    albumImageUrl != null ? albumImageUrl : songImageUrl, albumImageUrl != null ? songImageUrl : null));
+                    CoverUrls.song(Integer.valueOf(key), songImage, albumId, albumImage), hoverUrl));
             entries.add(new TopEntry(rs.getString("period_start_date"), rs.getString("period_end_date"), key));
         });
         return entries;
@@ -159,7 +160,7 @@ public class NumberOneService {
         List<TopEntry> entries = new ArrayList<>();
         jdbcTemplate.query("""
                 SELECT al.id, al.name, ar.name AS artist_name, ar.id AS artist_id, ar.gender_id,
-                       (CASE WHEN al.image IS NOT NULL THEN 1 ELSE 0 END) AS has_image,
+                       (%s) AS has_image,
                        c.period_start_date, c.period_end_date
                 FROM ChartEntry ce
                 JOIN Chart c ON ce.chart_id = c.id
@@ -167,11 +168,11 @@ public class NumberOneService {
                 JOIN Artist ar ON al.artist_id = ar.id
                 WHERE c.chart_type = 'album' AND c.period_type = 'weekly' AND ce.position = 1
                 ORDER BY c.period_start_date
-                """, rs -> {
+                """.formatted(CoverUrls.albumHasImageSql("al")), rs -> {
             String key = String.valueOf(rs.getInt("id"));
             displays.putIfAbsent(key, new Display(rs.getString("name"), rs.getString("artist_name"), rs.getInt("artist_id"),
                     genderFromId(intOrNull(rs.getObject("gender_id"))), "/albums/" + key,
-                    rs.getInt("has_image") == 1 ? "/albums/" + key + "/image?thumbnail=true" : null, null));
+                    rs.getInt("has_image") == 1 ? CoverUrls.album(Integer.valueOf(key)) : null, null));
             entries.add(new TopEntry(rs.getString("period_start_date"), rs.getString("period_end_date"), key));
         });
         return entries;

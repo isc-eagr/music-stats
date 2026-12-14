@@ -187,7 +187,7 @@
                     <span class="dt-num dp-lp-t" th:text="${p.time}">00:00</span>
                     <span class="dp-lp-nm">
                         <!-- Album cover first, then the song's own cover (no album, or an album without art) -->
-                        <span class="dp-cov"><img loading="lazy" decoding="async" alt=""
+                        <span class="dp-cov cover-ph-song"><img loading="lazy" decoding="async" alt=""
                                                    th:src="${p.albumId != null} ? @{'/albums/' + ${p.albumId} + '/image?thumbnail=true'} : @{'/songs/' + ${p.songId} + '/image?thumbnail=true'}"
                                                    th:attr="data-fallback=${p.albumId != null} ? @{'/songs/' + ${p.songId} + '/image?thumbnail=true'} : null"
                                                    onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.remove(); }"></span>

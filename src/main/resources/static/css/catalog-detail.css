@@ -203,12 +203,22 @@
     font-size: 15px;
 }
 
-.cd-glabel { font-size: 11px; color: #9ca3af; }
+.cd-glabel { font-size: 13px; font-weight: 700; color: #f3f4f6; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Number and word wrap onto two lines when the column gets narrow, instead of cutting off */
+.cd-gtotal { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 4px; line-height: 1.2; }
+.cd-gtotal b { font-size: 12px; color: #e5e7eb; white-space: nowrap; }
+.cd-gtotal small { font-size: 10px; color: #9ca3af; }
+/* Narrow card: every total stacks the same way so the bars stay the same height, and the bar % shrinks to fit */
+.cd-gender { container-type: inline-size; }
+@container (max-width: 520px) {
+    .cd-gtotal { flex-direction: column; align-items: center; }
+    .cd-gbar .is-m { font-size: 12px; }
+}
 
 /* ── Breakdown table ── */
 .cd-brow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 64px 64px 44px;
+    grid-template-columns: minmax(0, 1fr) 64px 64px 70px;
     gap: 8px;
     align-items: center;
     padding: 6px 4px;
@@ -299,7 +309,7 @@
 
 .cd-peer {
     display: grid;
-    grid-template-columns: 22px 120px minmax(0, 1fr) 54px;
+    grid-template-columns: 22px 120px minmax(0, 1fr) 104px;
     gap: 8px;
     align-items: center;
     padding: 3px 6px;
@@ -353,7 +363,7 @@
 
 .cd-mrow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 46px 40px;
+    grid-template-columns: minmax(0, 1fr) 74px 70px;
     gap: 8px;
     align-items: center;
     padding: 5px 4px;
@@ -370,10 +380,19 @@
 .cd-mbar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
 .cd-mbar i { display: block; height: 100%; border-radius: 999px; background: var(--mix); }
 
+/* ── Two-decimal shares with the count behind them ── */
+.cd-pc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.cd-pc small,
+.cd-peer > b small { font-size: 10.5px; font-weight: 500; color: #8b8b93; white-space: nowrap; }
+.cd-male.cd-pc small,
+.cd-peer > b.is-m small { color: rgba(147, 197, 253, 0.7); }
+.dp-band small { margin-right: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #8b8b93; }
+.dp-sband small { margin-right: 0; }
+
 @media (max-width: 760px) {
     .cd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .cd-hero h1 { font-size: 34px; }
     .cd-peer-cols, .cd-when-grid, .cd-when-grid.is-pair { grid-template-columns: minmax(0, 1fr); }
-    .cd-peer { grid-template-columns: 22px 96px minmax(0, 1fr) 50px; }
+    .cd-peer { grid-template-columns: 22px 80px minmax(0, 1fr) 100px; }
     .cd-pill > span, .cd-pv small { font-size: 8px; }
 }

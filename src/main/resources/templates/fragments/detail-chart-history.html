@@ -159,7 +159,7 @@
             <img th:if="${c.coverUrl() != null}" loading="lazy" decoding="async" alt=""
                  th:src="@{${c.coverUrl()}}" th:data-fallback="${c.fallbackUrl() != null} ? @{${c.fallbackUrl()}} : null"
                  onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
-            <span class="chh-cover-ph" th:text="${c.initials()}" th:hidden="${c.coverUrl() != null}">UV</span>
+            <span class="chh-cover-ph" th:classappend="${c.kind() == 'album'} ? 'cover-ph-album' : 'cover-ph-song'" th:hidden="${c.coverUrl() != null}"></span>
         </a>
         <div class="chh-hit-title is-wrap">
             <a class="chh-hit-name" th:href="@{${c.href()}}" th:title="${c.name()}" th:text="${c.name()}">Song</a>

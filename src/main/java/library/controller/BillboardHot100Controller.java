@@ -20,9 +20,11 @@ import java.util.Map;
 public class BillboardHot100Controller {
 
     private final BillboardHot100Service billboardHot100Service;
+    private final ChartOverviewService chartOverviewService;
 
-    public BillboardHot100Controller(BillboardHot100Service billboardHot100Service) {
+    public BillboardHot100Controller(BillboardHot100Service billboardHot100Service, ChartOverviewService chartOverviewService) {
         this.billboardHot100Service = billboardHot100Service;
+        this.chartOverviewService = chartOverviewService;
     }
 
     @PostMapping("/import")
@@ -35,6 +37,9 @@ public class BillboardHot100Controller {
             result.put("ok", false);
             result.put("error", e.getMessage() != null ? e.getMessage() : "Billboard import failed");
             return ResponseEntity.internalServerError().body(result);
+        } finally {
+            // Even a failed import may have written some weeks, so the overview reloads its rows on the next visit
+            chartOverviewService.invalidate(ChartOverviewService.Chart.HOT100);
         }
     }
 
@@ -74,7 +79,9 @@ public class BillboardHot100Controller {
         result.put("prevDate", effectiveDate != null ? billboardHot100Service.getPrevChartDate(effectiveDate) : null);
         result.put("nextDate", effectiveDate != null ? billboardHot100Service.getNextChartDate(effectiveDate) : null);
         result.put("entries", countdown);
-        result.put("fallOffs", effectiveDate != null ? billboardHot100Service.getFallOffsForDate(effectiveDate, countdown) : List.of());
+        List<Map<String, Object>> fallOffs = effectiveDate != null ? billboardHot100Service.getFallOffsForDate(effectiveDate, countdown) : List.of();
+        billboardHot100Service.applyBreakdownAttributes(fallOffs);
+        result.put("fallOffs", fallOffs);
         return ResponseEntity.ok(result);
     }
 

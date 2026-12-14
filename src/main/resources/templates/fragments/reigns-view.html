@@ -16,15 +16,17 @@
         <p class="cd-empty">No plays yet, so there are no reigns to show.</p>
     </section>
 
-    <th:block th:if="${r.current != null}" th:with="c=${r.current}, s=${r.stats}, base=${'/' + r.type + 's/'}">
+    <!-- Song covers use /cover (album art, then the song's own art); a missing one shows the generic note -->
+    <th:block th:if="${r.current != null}" th:with="c=${r.current}, s=${r.stats}, base=${'/' + r.type + 's/'}, img=${r.type == 'song' ? '/cover' : '/image'}">
 
     <!-- Hero: the current #1, with #2 and #3 beside it -->
     <section class="dt-card cd-hero rg-hero">
         <div class="rg-throne">
             <figure class="rg-trophy" th:if="${r.type != 'genre'}">
                 <a class="rg-trophy-frame" th:href="@{${base} + ${c.first.itemId}}" th:title="${c.first.name}">
-                    <svg class="rg-trophy-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>
-                    <img th:src="@{${base} + ${c.first.itemId} + '/image'}" alt="" onerror="this.remove()">
+                    <svg th:if="${r.type == 'song'}" class="rg-trophy-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    <svg th:unless="${r.type == 'song'}" class="rg-trophy-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>
+                    <img th:src="@{${base} + ${c.first.itemId} + ${img}}" alt="" onerror="this.remove()">
                 </a>
                 <span class="rg-trophy-badge dt-num"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>#1</span>
                 <figcaption class="rg-trophy-ribbon" th:text="${#numbers.formatInteger(c.reignDays, 1, 'COMMA')} + ' days on top'">196 days on top</figcaption>
@@ -50,7 +52,7 @@
             <div class="rg-podium">
                 <a th:if="${c.second != null}" class="rg-runner" th:href="@{${base} + ${c.second.itemId}}">
                     <span class="rg-pos is-2">#2</span>
-                    <span class="rg-thumb is-2" th:if="${r.type != 'genre'}"><img th:src="@{${base} + ${c.second.itemId} + '/image'(thumbnail=true)}" alt="" onerror="this.remove()"></span>
+                    <span class="rg-thumb is-2" th:if="${r.type != 'genre'}" th:classappend="${r.type == 'song'} ? 'cover-ph-song'"><img th:src="@{${base} + ${c.second.itemId} + ${img}(thumbnail=true)}" alt="" onerror="this.remove()"></span>
                     <span class="rg-dot" th:classappend="'is-' + ${c.second.tone}"></span>
                     <span class="rg-runner-n">
                         <b th:text="${c.second.name}">Bad Bunny</b>
@@ -60,7 +62,7 @@
                 </a>
                 <a th:if="${c.third != null}" class="rg-runner" th:href="@{${base} + ${c.third.itemId}}">
                     <span class="rg-pos is-3">#3</span>
-                    <span class="rg-thumb is-3" th:if="${r.type != 'genre'}"><img th:src="@{${base} + ${c.third.itemId} + '/image'(thumbnail=true)}" alt="" onerror="this.remove()"></span>
+                    <span class="rg-thumb is-3" th:if="${r.type != 'genre'}" th:classappend="${r.type == 'song'} ? 'cover-ph-song'"><img th:src="@{${base} + ${c.third.itemId} + ${img}(thumbnail=true)}" alt="" onerror="this.remove()"></span>
                     <span class="rg-dot" th:classappend="'is-' + ${c.third.tone}"></span>
                     <span class="rg-runner-n">
                         <b th:text="${c.third.name}">Rihanna</b>

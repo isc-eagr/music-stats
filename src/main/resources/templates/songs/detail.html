@@ -175,18 +175,20 @@
                          class="item-image-large album-cover-default"
                          onclick="openSongImageModal()"
                          onerror="this.remove()">
-                    <img th:if="${!hasImage and song.albumId != null}"
-                         th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}"
+                    <!-- Album art first, then the song's gallery art, then the generic note -->
+                    <img th:if="${!hasImage and (song.albumId != null or hasGalleryImage)}"
+                         th:src="${song.albumId != null} ? @{'/albums/' + ${song.albumId} + '/image?thumbnail=true'} : @{'/songs/' + ${song.id} + '/image?thumbnail=true'}"
+                         th:attr="data-fallback=${song.albumId != null and hasGalleryImage} ? @{'/songs/' + ${song.id} + '/image?thumbnail=true'} : null"
                          th:alt="${song.name}"
                          id="albumImage"
                          class="item-image-large clickable-image"
                          style="cursor: pointer;"
                          onclick="openSongImageModal()"
-                         onerror="this.style.display='none'; document.getElementById('noImagePlaceholder').style.display='flex';">
-                    <div th:if="${!hasImage and song.albumId == null}" class="no-image-large" id="noImagePlaceholder">
+                         onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.style.display='none'; document.getElementById('noImagePlaceholder').style.display='flex'; }">
+                    <div th:if="${!hasImage and song.albumId == null and !hasGalleryImage}" class="no-image-large" id="noImagePlaceholder">
                         <svg class="dt-ico sd-ph-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                     </div>
-                    <div th:if="${!hasImage and song.albumId != null}" class="no-image-large" id="noImagePlaceholder" style="display: none;">
+                    <div th:if="${!hasImage and (song.albumId != null or hasGalleryImage)}" class="no-image-large" id="noImagePlaceholder" style="display: none;">
                         <svg class="dt-ico sd-ph-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                     </div>
 
@@ -221,7 +223,7 @@
                         <button type="button" class="btn-fetch-external" id="btnFetchExternal"
                                 th:attr="data-artist=${artistName},data-song=${song.name},data-id=${song.id},data-has-image=${hasImage}"
                                 onclick="openExternalFetchFromButton(this, 'song', 'image')">
-                            Fetch
+                            Fetch image
                         </button>
                         <button type="button" class="btn-remove-image" id="btnRemoveMain" th:if="${hasImage}" onclick="removeImage()">
                             Remove
@@ -250,6 +252,11 @@
                                 </button>
                             </div>
                             <div class="dt-menu" id="profileMenu" role="menu" hidden>
+                                <button type="button" class="dt-menu-item" id="menuFetchImage" role="menuitem"
+                                        onclick="closeProfileMenu(); openExternalFetchFromButton(document.getElementById('btnFetchExternal'), 'song', 'image')">
+                                    <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>
+                                    <span>Fetch image<small>Searches online for the cover and saves it</small></span>
+                                </button>
                                 <button type="button" class="dt-menu-item" role="menuitem" onclick="openExternalMetadataFromMenu()">
                                     <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
                                     <span>Fetch external data<small>Opens the editor and fills release date and length</small></span>
@@ -620,7 +627,11 @@
                             <input type="hidden" name="linkedSongIds" th:value="${linkedSong.id}">
                             <span class="dt-cover">
                                 <span class="dt-cover-ph"><svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-                                <img loading="lazy" decoding="async" th:src="@{'/songs/' + ${linkedSong.id} + '/image?thumbnail=true'}" alt="" style="position: relative;" onerror="this.style.display='none'">
+                                <!-- Album art first, then the song's own art (its image URL), then the note underneath -->
+                                <img loading="lazy" decoding="async" alt="" style="position: relative;"
+                                     th:src="${linkedSong.albumId != null} ? @{'/albums/' + ${linkedSong.albumId} + '/image?thumbnail=true'} : @{'/songs/' + ${linkedSong.id} + '/image?thumbnail=true'}"
+                                     th:attr="data-fallback=${linkedSong.albumId != null} ? @{'/songs/' + ${linkedSong.id} + '/image?thumbnail=true'} : null"
+                                     onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.style.display='none'; }">
                             </span>
                             <div class="linked-song-name">
                                 <a th:href="@{'/songs/' + ${linkedSong.id}}" th:text="${linkedSong.name}" th:title="${linkedSong.name}">Song</a>
@@ -1491,7 +1502,7 @@
                         results.innerHTML = filtered.map(song => {
                             const album = song.albumName ? ' (' + escapeHtml(song.albumName) + ')' : '';
                             const label = `${escapeHtml(song.name)} - ${escapeHtml(song.artistName || '')}${album}`;
-                            return `<div class="dropdown-item" data-id="${song.id}" data-name="${escapeHtml(song.name)}" data-artist="${escapeHtml(song.artistName || '')}" data-album="${escapeHtml(song.albumName || '')}">${label}</div>`;
+                            return `<div class="dropdown-item" data-id="${song.id}" data-name="${escapeHtml(song.name)}" data-artist="${escapeHtml(song.artistName || '')}" data-album="${escapeHtml(song.albumName || '')}" data-cover="${escapeHtml(song.coverUrl || '')}">${label}</div>`;
                         }).join('');
                         results.style.display = 'block';
                         positionResults();
@@ -1516,7 +1527,7 @@
                         <input type="hidden" name="linkedSongIds" value="${item.dataset.id}">
                         <span class="dt-cover">
                             <span class="dt-cover-ph"><svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-                            <img loading="lazy" decoding="async" src="/songs/${item.dataset.id}/image?thumbnail=true" alt="" style="position: relative;" onerror="this.style.display='none'">
+                            ${item.dataset.cover ? `<img loading="lazy" decoding="async" src="${escapeHtml(item.dataset.cover)}" alt="" style="position: relative;" onerror="this.style.display='none'">` : ''}
                         </span>
                         <div class="linked-song-name">
                             <a href="/songs/${item.dataset.id}">${escapeHtml(item.dataset.name)}</a>

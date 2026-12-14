@@ -3,8 +3,8 @@
 <!--
   Weekly chart table pieces (charts/weekly.html). One column set for every table on the page:
   run toggle, position (+ movement on phones), movement, cover, name + artist, plays, weeks, peak, weeks at peak.
-  Plays, weeks and peak stay on the main row at every width; movement and weeks at peak move into the
-  expanded run panel on phones. mode: 'chart' (this week's chart), 'falloff' (no Plays column, not sortable)
+  Plays, weeks and peak stay on the main row at every width; on phones weeks at peak sits under the peak badge
+  and movement moves into the expanded run panel. mode: 'chart' (this week's chart), 'falloff' (no Plays column, not sortable)
   or 'contender' (live preview 21-50).
 -->
 <body>
@@ -47,6 +47,8 @@
               th:classappend="${'co-band-' + (entry.peakPosition == 1 ? 1 : (entry.peakPosition <= 5 ? 2 : (entry.peakPosition <= 10 ? 3 : 4)))}"
               th:text="${'#' + entry.peakPosition}">#1</span>
         <span th:if="${entry.peakPosition == null}" class="ct-dim">-</span>
+        <span th:if="${entry.peakPosition != null and entry.weeksAtPeak != null}" class="wk-mob wk-pk-times"
+              th:text="${'x' + entry.weeksAtPeak}">x1</span>
         <span th:if="${mode == 'chart' and entry.peakPosition != null and entry.position == entry.peakPosition}"
               class="wk-peak-now wk-desk" title="At its peak this week">Peak</span>
     </td>
@@ -74,14 +76,11 @@
 
 <tr th:fragment="songRow(entry, mode)" class="wk-row" data-entry="song"
     th:classappend="${entry.genderId == 2 ? 'ct-male' : (entry.genderId == 1 ? 'ct-female' : '')}"
-    th:attr="data-song-id=${entry.songId},data-gender=${entry.genderId},data-album=${entry.albumName},data-weeks-at-peak=${entry.weeksAtPeak != null ? 'x' + entry.weeksAtPeak : '-'}">
+    th:attr="data-song-id=${entry.songId},data-gender=${entry.genderId},data-album=${entry.albumName}">
     <th:block th:replace="~{fragments/weekly-chart-rows :: lead(${entry}, ${mode})}"></th:block>
     <td class="wk-c-cover">
-        <a class="co-cover wk-cover" th:href="@{/songs/{id}(id=${entry.songId})}" tabindex="-1" aria-hidden="true">
-            <img th:if="${entry.albumHasImage and entry.albumId != null}"
-                 th:src="@{/albums/{id}/image(id=${entry.albumId}, thumbnail=true)}" alt="" loading="lazy">
-            <img th:if="${!entry.albumHasImage and entry.hasImage}"
-                 th:src="@{/songs/{id}/image(id=${entry.songId}, thumbnail=true)}" alt="" loading="lazy">
+        <a class="co-cover wk-cover cover-ph-song" th:href="@{/songs/{id}(id=${entry.songId})}" tabindex="-1" aria-hidden="true">
+            <img th:if="${entry.songCoverUrl != null}" th:src="${entry.songCoverUrl}" alt="" loading="lazy">
         </a>
     </td>
     <td class="wk-c-name" th:attr="data-sort-val=${entry.songName}">
@@ -93,10 +92,10 @@
 
 <tr th:fragment="albumRow(entry, mode)" class="wk-row" data-entry="album"
     th:classappend="${entry.genderId == 2 ? 'ct-male' : (entry.genderId == 1 ? 'ct-female' : '')}"
-    th:attr="data-album-id=${entry.albumId},data-gender=${entry.genderId},data-weeks-at-peak=${entry.weeksAtPeak != null ? 'x' + entry.weeksAtPeak : '-'}">
+    th:attr="data-album-id=${entry.albumId},data-gender=${entry.genderId}">
     <th:block th:replace="~{fragments/weekly-chart-rows :: lead(${entry}, ${mode})}"></th:block>
     <td class="wk-c-cover">
-        <a class="co-cover wk-cover" th:href="@{/albums/{id}(id=${entry.albumId})}" tabindex="-1" aria-hidden="true">
+        <a class="co-cover wk-cover cover-ph-album" th:href="@{/albums/{id}(id=${entry.albumId})}" tabindex="-1" aria-hidden="true">
             <img th:if="${entry.hasImage}" th:src="@{/albums/{id}/image(id=${entry.albumId}, thumbnail=true)}" alt="" loading="lazy">
         </a>
     </td>
@@ -111,13 +110,12 @@
 <div th:fragment="summary(kind, rows, top)" class="co-summary wk-summary" th:if="${rows != null and !rows.isEmpty()}"
      th:with="total=${#lists.size(rows)}, male=${#lists.size(rows.?[genderId == 2])}, female=${#lists.size(rows.?[genderId == 1])}, other=${total - male - female}">
     <div th:if="${top != null}" class="wk-hero" th:classappend="${top.genderId == 2 ? 'ct-male' : (top.genderId == 1 ? 'ct-female' : '')}">
-        <a class="co-cover wk-hero-cover" th:href="${kind == 'album'} ? @{/albums/{id}(id=${top.albumId})} : @{/songs/{id}(id=${top.songId})}" tabindex="-1" aria-hidden="true">
+        <a class="co-cover wk-hero-cover" th:classappend="${kind == 'album'} ? 'cover-ph-album' : 'cover-ph-song'" th:href="${kind == 'album'} ? @{/albums/{id}(id=${top.albumId})} : @{/songs/{id}(id=${top.songId})}" tabindex="-1" aria-hidden="true">
             <th:block th:if="${kind == 'album'}">
                 <img th:if="${top.hasImage}" th:src="@{/albums/{id}/image(id=${top.albumId})}" alt="">
             </th:block>
             <th:block th:unless="${kind == 'album'}">
-                <img th:if="${top.albumHasImage and top.albumId != null}" th:src="@{/albums/{id}/image(id=${top.albumId})}" alt="">
-                <img th:if="${!top.albumHasImage and top.hasImage}" th:src="@{/songs/{id}/image(id=${top.songId})}" alt="">
+                <img th:if="${top.songCoverUrl != null}" th:src="${#strings.replace(top.songCoverUrl, '?thumbnail=true', '')}" alt="">
             </th:block>
         </a>
         <div class="wk-hero-body">

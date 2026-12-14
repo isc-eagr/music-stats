@@ -28,4 +28,16 @@ class OverviewCacheServiceTest {
         assertThat(cache.get("weekly:song", () -> List.of("load-" + loads.incrementAndGet())))
                 .containsExactly("load-2");
     }
+
+    @Test
+    void aLoaderCanReadOtherCachedRows() {
+        OverviewCacheService cache = new OverviewCacheService();
+
+        // The artist tab builds its rows from the cached song rows, many keys deep, without "Recursive update"
+        for (int i = 0; i < 200; i++) {
+            String songKey = "trl:song:" + i;
+            List<String> artists = cache.get("trl:artist:" + i, () -> List.of("artist of " + cache.get(songKey, () -> List.of("song")).getFirst()));
+            assertThat(artists).containsExactly("artist of song");
+        }
+    }
 }

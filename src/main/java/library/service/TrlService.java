@@ -509,10 +509,12 @@ public class TrlService {
             "       t.id AS debut_id, t.song_id, t.retired, " +
             "       a.id AS artist_id, LOWER(g.name) AS gender_name, " +
             "       ss.days_on_chart, ss.peak_pos, pd.dap AS days_at_peak, " +
-            "       pp.pp AS prev_position, ss.first_appearance " +
+            "       pp.pp AS prev_position, ss.first_appearance, " +
+            "       " + library.util.CoverUrls.SONG_COVER_COLUMNS_SQL + " " +
             "FROM trl_chart_entry ce " +
             "LEFT JOIN trl_debut t ON t.id = ce.debut_id " +
             "LEFT JOIN Song s ON s.id = t.song_id " +
+            "LEFT JOIN Album al ON al.id = s.album_id " +
             "LEFT JOIN Artist a ON a.id = s.artist_id " +
             "LEFT JOIN Gender g ON g.id = a.gender_id " +
             "LEFT JOIN song_stats ss ON ss.debut_id = ce.debut_id " +
@@ -535,6 +537,7 @@ public class TrlService {
             } else {
                 row.put("songId", null);
             }
+            row.put("coverUrl", library.util.CoverUrls.song(rs));
             row.put("retired", rs.getInt("retired") == 1);
             int artistId = rs.getInt("artist_id");
             if (!rs.wasNull()) {
@@ -909,7 +912,7 @@ public class TrlService {
         if (scope == null) return List.of();
         String sql =
             "WITH stats AS ( " +
-            "    SELECT t.song_id, s.name AS song_name, s.artist_id AS owner_id, ar.name AS owner_name, " +
+            "    SELECT t.song_id, s.name AS song_name, s.album_id, s.artist_id AS owner_id, ar.name AS owner_name, " +
             "           " + scope.featuredFlag() + " AS featured_on, t.days_on_countdown, " +
             "           MIN(ce.position) AS peak_position, COUNT(DISTINCT ce.chart_date) AS actual_days, " +
             "           MIN(ce.chart_date) AS debut_date, " +
@@ -919,9 +922,9 @@ public class TrlService {
             "    JOIN artist ar ON s.artist_id = ar.id " +
             "    LEFT JOIN trl_chart_entry ce ON ce.debut_id = t.id " +
             "    WHERE " + scope.where() + " " +
-            "    GROUP BY t.song_id, s.name, s.artist_id, ar.name, t.days_on_countdown " +
+            "    GROUP BY t.song_id, s.name, s.album_id, s.artist_id, ar.name, t.days_on_countdown " +
             ") " +
-            "SELECT song_id, song_name, owner_id, owner_name, featured_on, days_on_countdown, peak_position, actual_days, debut_date, peak_date, " +
+            "SELECT song_id, song_name, album_id, owner_id, owner_name, featured_on, days_on_countdown, peak_position, actual_days, debut_date, peak_date, " +
             "       (SELECT COUNT(*) FROM trl_chart_entry ce2 " +
             "        JOIN trl_debut t2 ON ce2.debut_id = t2.id " +
             "        WHERE t2.song_id = stats.song_id AND ce2.position = stats.peak_position) AS days_at_peak, " +

@@ -1,39 +1,60 @@
 @echo off
-setlocal enabledelayedexpansion
-
-REM Music Stats JAR Runner
-REM This script runs the music-stats application
-
+REM Music Stats - (re)start the app (http://localhost:8080, live DB).
+REM   music-stats.bat          restart the app
+REM   music-stats.bat deploy   stop, copy the fresh target\ jar over the root jar, start (used by deploy-prod.bat)
+REM The app always runs inside the "Music Stats" task (set up once by install-autostart.ps1): hidden, without
+REM admin rights, started at boot, logging to music-stats.log. Closing this window does not stop it.
+setlocal
 cd /d "%~dp0"
+title Music Stats
 
-set "PROD_JAR_PATH=C:\Code\music-stats\music-stats-0.0.1-SNAPSHOT.jar"
+set "TASK=Music Stats"
+set "JAR=%~dp0music-stats-0.0.1-SNAPSHOT.jar"
+set "BUILT_JAR=%~dp0target\music-stats-0.0.1-SNAPSHOT.jar"
+set "LOG=%~dp0music-stats.log"
 
-echo.
-echo ======================================
-echo   Music Stats - Starting...
-echo ======================================
-echo.
-
-echo Stopping running Music Stats Java processes...
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$jarProcs = @(); try { $javaProcs = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -eq 'java.exe' -or $_.Name -eq 'javaw.exe' }; $jarProcs = @($javaProcs | Where-Object { $_.CommandLine -like '*music-stats-0.0.1-SNAPSHOT.jar*' }) } catch { Write-Warning ('Could not inspect Java command lines: {0}. Port 8080 checks will still run.' -f $_.Exception.Message) };" ^
-  "try { $listenerPids = @(Get-NetTCPConnection -State Listen -LocalPort 8080 -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique) } catch { Write-Warning ('Get-NetTCPConnection failed: {0}. Falling back to netstat.' -f $_.Exception.Message); $listenerPids = @(netstat -ano -p tcp | ForEach-Object { if ($_ -match '^\s*TCP\s+\S+:8080\s+\S+\s+LISTENING\s+(\d+)\s*$') { [int]$matches[1] } } | Sort-Object -Unique); if ($LASTEXITCODE -ne 0) { Write-Error 'Could not inspect port 8080 listeners with netstat.'; exit 1 } };" ^
-  "$listenerProcs = @(); foreach ($listenerPid in $listenerPids) { try { $listenerProcs += Get-Process -Id $listenerPid -ErrorAction Stop } catch { Write-Error ('Could not inspect port 8080 owner PID {0}: {1}' -f $listenerPid, $_.Exception.Message); exit 1 } };" ^
-  "$nonJavaListeners = $listenerProcs | Where-Object { $_.ProcessName -ne 'java' -and $_.ProcessName -ne 'javaw' };" ^
-  "if ($nonJavaListeners) { $nonJavaListeners | ForEach-Object { Write-Error ('Port 8080 is owned by non-Java PID {0} ({1}). It was not stopped.' -f $_.Id, $_.ProcessName) }; exit 1 };" ^
-  "$processIds = @($jarProcs | Select-Object -ExpandProperty ProcessId); $processIds += @($listenerProcs | Select-Object -ExpandProperty Id); $processIds = @($processIds | Sort-Object -Unique);" ^
-  "if (-not $processIds) { Write-Host 'No running Music Stats Java processes or Java listeners on port 8080 found. Continuing startup.' }" ^
-  "else { foreach ($processId in $processIds) { $jarProc = $jarProcs | Where-Object { $_.ProcessId -eq $processId } | Select-Object -First 1; if ($jarProc) { Write-Host ('Stopping PID {0}: {1}' -f $processId, $jarProc.CommandLine) } else { $listenerProc = $listenerProcs | Where-Object { $_.Id -eq $processId } | Select-Object -First 1; Write-Host ('Stopping Java process listening on port 8080, PID {0} ({1}).' -f $processId, $listenerProc.ProcessName) }; Stop-Process -Id $processId -Force -ErrorAction Stop } }"
+schtasks /Query /TN "%TASK%" >nul 2>&1
 if errorlevel 1 (
-  echo Failed to stop running Music Stats processes.
-  exit /b 1
+  echo The "%TASK%" task is missing. Run install-autostart.ps1 once as administrator.
+  goto :fail
 )
 
+echo Stopping Music Stats...
+schtasks /End /TN "%TASK%" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "function Test-Busy { @(Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue).Count -gt 0 }; function Wait-Free($s) { $d = (Get-Date).AddSeconds($s); while ((Test-Busy) -and (Get-Date) -lt $d) { Start-Sleep -Milliseconds 500 }; -not (Test-Busy) }; if (Wait-Free 20) { exit 0 }; Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue } | Where-Object { $_.ProcessName -in 'java','javaw' } | Stop-Process -Force -ErrorAction SilentlyContinue; if (Wait-Free 10) { exit 0 }; Write-Host 'Port 8080 is still in use and could not be freed. Run install-autostart.ps1 as administrator, or reboot.'; exit 1"
+if errorlevel 1 goto :fail
+
+if /i not "%~1"=="deploy" goto :start
+if not exist "%BUILT_JAR%" (
+  echo Built jar not found: "%BUILT_JAR%"
+  goto :fail
+)
+REM The old process can hold the jar for a moment after the port closes, so retry the copy.
+set /a TRIES=0
+:copy
+copy /Y "%BUILT_JAR%" "%JAR%" >nul 2>&1
+if not errorlevel 1 goto :copied
+set /a TRIES+=1
+if %TRIES% geq 15 (
+  echo Could not replace "%JAR%" ^(still in use^).
+  goto :fail
+)
+timeout /t 1 /nobreak >nul
+goto :copy
+:copied
+echo Deployed the new build.
+
+:start
+echo Starting Music Stats...
+schtasks /Run /TN "%TASK%" >nul
+if errorlevel 1 goto :fail
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Sleep 3; $d = (Get-Date).AddMinutes(3); while ((Get-Date) -lt $d) { if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue) { Write-Host 'Music Stats is running: http://localhost:8080'; exit 0 }; if ((Get-ScheduledTask -TaskName '%TASK%').State -ne 'Running') { break }; Start-Sleep 2 }; Write-Host 'Music Stats did not come up. Last lines of music-stats.log:'; Get-Content -LiteralPath '%LOG%' -Tail 30 -ErrorAction SilentlyContinue; exit 1"
+if errorlevel 1 goto :fail
+timeout /t 5 >nul
+exit /b 0
+
+:fail
 echo.
-if not exist "%PROD_JAR_PATH%" (
-  echo Expected jar was not found: "%PROD_JAR_PATH%"
-  exit /b 1
-)
-
-java -jar "%PROD_JAR_PATH%" --debug=false --logging.level.root=INFO --logging.level.org.springframework=INFO --logging.level.org.hibernate=INFO --spring.jpa.show-sql=false
-exit /b %errorlevel%
+echo Music Stats did not start.
+pause
+exit /b 1

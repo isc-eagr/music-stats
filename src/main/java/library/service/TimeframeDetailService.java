@@ -8,6 +8,7 @@ import library.service.CatalogDetailService.MixRow;
 import library.service.CatalogDetailService.PeerRow;
 import library.service.CatalogDetailService.Rhythm;
 import library.service.CatalogDetailService.Stream;
+import library.util.CoverUrls;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -69,7 +70,8 @@ public class TimeframeDetailService {
     public record ChartLink(String text, String href) {}
     /** Hero tile with an optional note under the value ({@code tone} up, down or empty). */
     public record Tile(String label, String value, String note, String tone, String href) {}
-    public record Pill(String label, String plays, String time, int malePct, boolean best, String href, String title) {}
+    /** {@code male} is the male share of the slice's plays (two decimals, no % sign), {@code maleCount} those male plays. */
+    public record Pill(String label, String plays, String time, String male, String maleCount, boolean best, String href, String title) {}
     /** One step of the Across card (months, weeks, days, hours): plays and time streams with a pill per slice. */
     public record Step(String id, String label, Stream plays, Stream time, List<Pill> pills) {}
     /** Session strip under the hours of a Day page; positions are percentages of the day. */
@@ -85,12 +87,13 @@ public class TimeframeDetailService {
                            List<SessionRow> rows, List<Run> runs) {}
     public record TopRow(int rank, String name, String sub, String plays, int barPct, String gender, String href, String img) {}
     public record TopColumn(String title, String note, List<TopRow> all, List<TopRow> male, List<TopRow> female) {}
-    public record Discovery(String name, String gender, String first, String plays, String since, int insidePct,
+    /** {@code split} is the tooltip of the inside vs since bar (counts and the inside share). */
+    public record Discovery(String name, String gender, String first, String plays, String since, int insidePct, String split,
                             boolean faded, String href, String img) {}
     public record Discoveries(String note, boolean showSince, List<Discovery> artists, List<Discovery> songs) {}
     public record Comeback(String name, String gender, String sub, String gap, int gapPx, String plays, String href, String img) {}
     public record Farewell(String name, String gender, String sub, String lifetime, String href, String img) {}
-    public record DateBar(String label, int height, int femalePct, boolean self, String href, String title) {}
+    public record DateBar(String label, int height, int malePct, boolean self, String href, String title) {}
 
     public record Detail(TimeframePeriod period, String name, String eyebrow, String sub, String theme, String listLabel,
                          NavLink prev, NavLink next, List<NavLink> partOf, String containsLabel, List<NavLink> contains,
@@ -166,14 +169,12 @@ public class TimeframeDetailService {
         long[][] counts = {sizes(artistsBy), sizes(albumsBy), sizes(songsBy)};
         List<GenderRow> gender = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            int[] s = CatalogDetailService.shares(counts[i]);
             String base = "/" + lists[i][1] + "?" + range + "&view=table&genderMode=includes&gender=";
-            gender.add(new GenderRow(lists[i][0], fmt(counts[i][0]), fmt(counts[i][1]), s[0], s[2], s[1],
+            gender.add(CatalogDetailService.genderRow(lists[i][0], counts[i], TimeframeDetailService::fmt,
                     genderIds.containsKey(0) ? base + genderIds.get(0) : null, genderIds.containsKey(1) ? base + genderIds.get(1) : null));
         }
-        int[] ps = CatalogDetailService.shares(playsBy), ts = CatalogDetailService.shares(timeBy);
-        gender.add(new GenderRow("Plays", fmt(playsBy[0]), fmt(playsBy[1]), ps[0], ps[2], ps[1], null, null));
-        gender.add(new GenderRow("Time", TimeFormatUtils.formatTime(timeBy[0]), TimeFormatUtils.formatTime(timeBy[1]), ts[0], ts[2], ts[1], null, null));
+        gender.add(CatalogDetailService.genderRow("Plays", playsBy, TimeframeDetailService::fmt, null, null));
+        gender.add(CatalogDetailService.genderRow("Time", timeBy, TimeFormatUtils::formatTime, null, null));
         List<BreakdownRow> genres = breakdown(rows, Dimension.GENRE, names, range);
         List<MixCard> mixes = new ArrayList<>();
         for (Dimension d : MIX_DIMS) mixes.add(mix(rows, d, names, range, plays));
@@ -397,7 +398,7 @@ public class TimeframeDetailService {
         for (Agg a : aggs) {
             int[] s = CatalogDetailService.shares(a.by);
             out.add(new BreakdownRow(label(dim, a.key, names), songsHref(range, dim, a.key), a.key == null, fmt(a.plays),
-                    TimeFormatUtils.formatTime(a.time), s[0], s[2], pct(a.plays, max)));
+                    TimeFormatUtils.formatTime(a.time), s[0], s[2], pct(a.plays, max), CatalogDetailService.malePct2(a.by), fmt(a.by[0])));
         }
         return out;
     }
@@ -408,7 +409,7 @@ public class TimeframeDetailService {
         List<MixRow> out = new ArrayList<>();
         for (Agg a : aggs) {
             out.add(new MixRow(label(dim, a.key, names), songsHref(range, dim, a.key), a.key == null,
-                    CatalogDetailService.share(a.plays, plays), CatalogDetailService.shares(a.by)[0], pct(a.plays, max)));
+                    CatalogDetailService.pct2(a.plays, plays), fmt(a.plays), CatalogDetailService.malePct2(a.by), fmt(a.by[0]), pct(a.plays, max)));
         }
         return new MixCard(dim.plural, MIX_COLORS.get(dim), out);
     }
@@ -464,11 +465,11 @@ public class TimeframeDetailService {
         for (int i = 0; i < keys.size(); i++) {
             long[] pv = playsSeries.get(i), tv = timeSeries.get(i);
             long total = pv[0] + pv[1] + pv[2];
-            int male = total == 0 ? 0 : CatalogDetailService.shares(pv)[0];
+            String male = CatalogDetailService.malePct2(pv);
             String time = TimeFormatUtils.formatHoursMinutes(tv[0] + tv[1] + tv[2]);
-            pills.add(new Pill(labels.get(i), fmt(total), time,
-                    male, best > 0 && total == best, total == 0 ? null : hrefs.get(i),
-                    names.get(i) + ": " + fmt(total) + " plays" + (total == 0 ? "" : " · " + time + " listened · " + male + "% of plays by male artists")));
+            pills.add(new Pill(labels.get(i), fmt(total), time, male, fmt(pv[0]), best > 0 && total == best, total == 0 ? null : hrefs.get(i),
+                    names.get(i) + ": " + fmt(total) + " plays" + (total == 0 ? "" : " · " + time + " listened · " + fmt(pv[0])
+                            + " plays by male artists · " + male + "%")));
         }
         return new Step(step, capitalize(step), CatalogDetailService.paths(playsSeries), CatalogDetailService.paths(timeSeries), pills);
     }
@@ -498,7 +499,7 @@ public class TimeframeDetailService {
         List<String> femaleWon = new ArrayList<>();
         String closest = null;
         double closestGap = Double.MAX_VALUE;
-        int closestMale = 0;
+        long closestMale = 0, closestTotal = 0;
         for (String[] s : labelled) {
             long m = Long.parseLong(s[1]), f = Long.parseLong(s[2]);
             if (m + f == 0) continue;
@@ -511,14 +512,16 @@ public class TimeframeDetailService {
             if (gap < closestGap) {
                 closestGap = gap;
                 closest = s[0];
-                closestMale = (int) Math.round(m * 100.0 / (m + f));
+                closestMale = m;
+                closestTotal = m + f;
             }
         }
         String note;
         if (female > 0 && female <= 6) note = "female: " + String.join(" · ", femaleWon);
         else if (closest == null) note = "no plays";
-        else if (female == 0 && ties == 0 && closestMale == 100) note = "every one 100% male";
-        else note = "closest: " + closest + " · " + closestMale + "% male";
+        else if (female == 0 && ties == 0 && closestMale == closestTotal) note = "every one 100.00% male";
+        else note = "closest: " + closest + " · " + fmt(closestMale) + " of " + fmt(closestTotal) + " male · "
+                    + CatalogDetailService.pct2(closestMale, closestTotal) + "%";
         int won = male + female;
         return new Tally(capitalize(slice), male, female, ties, won == 0 ? 0 : (int) Math.round(male * 100.0 / won), note);
     }
@@ -786,12 +789,12 @@ public class TimeframeDetailService {
                 var e = top.get(i);
                 String[] n = name.apply(e.getKey());
                 list.add(new TopRow(i + 1, n[0], n[1], fmt(e.getValue()[0]), pct(e.getValue()[0], max), genderCode((int) e.getValue()[1]),
-                        hrefBase + e.getKey(), image(hrefBase + e.getKey())));
+                        hrefBase + e.getKey(), "/songs/".equals(hrefBase) ? CoverUrls.songCover(e.getKey()) : image(hrefBase + e.getKey())));
             }
             lists.add(list);
         }
-        long femaleTop10 = lists.get(0).stream().limit(10).filter(r -> r.gender().equals("f")).count();
-        String note = femaleTop10 == 0 ? "no women in the top 10" : femaleTop10 + " female in the top 10";
+        long maleTop10 = lists.get(0).stream().limit(10).filter(r -> "m".equals(r.gender())).count();
+        String note = maleTop10 == 0 ? "no men in the top 10" : maleTop10 + " male in the top 10";
         return new TopColumn(title, note, lists.get(0), lists.get(1), lists.get(2));
     }
 
@@ -811,6 +814,7 @@ public class TimeframeDetailService {
             if (g >= 0) byGender[g]++;
             artists.add(new Discovery(String.valueOf(info[0]), genderCode(g), oneDay ? first.format(HM) : first.toLocalDate().format(DMY),
                     fmt(in), inProgress ? null : fmt(later), (int) Math.round(in * 100.0 / Math.max(1, in + later)),
+                    fmt(in) + " plays inside · " + CatalogDetailService.pct2(in, in + later) + "% · " + fmt(later) + " since",
                     !inProgress && later < in * 0.25, "/artists/" + e.getKey(), image("/artists/" + e.getKey())));
         }
         artists.sort(Comparator.comparingLong((Discovery d) -> -Long.parseLong(d.plays().replace(",", ""))).thenComparing(Discovery::name));
@@ -829,7 +833,7 @@ public class TimeframeDetailService {
                 LocalDateTime at = parse((String) f[1]);
                 long n = songPlays.getOrDefault((Integer) f[0], 0L);
                 songs.add(new Discovery(f[2] + " · " + f[3], genderCode((int) f[4]), oneDay ? at.format(HM) : at.toLocalDate().format(DMY),
-                        fmt(n), null, 100, false, "/songs/" + f[0], image("/songs/" + f[0])));
+                        fmt(n), null, 100, null, false, "/songs/" + f[0], CoverUrls.songCover((Integer) f[0])));
             }
             songs.sort(Comparator.comparing(Discovery::first));
             if (songs.size() > 20) songs = songs.subList(0, 20);
@@ -908,13 +912,14 @@ public class TimeframeDetailService {
             boolean me = e.getKey().equals(self);
             if (me) ranks[0] = i + 1;
             TimeframePeriod p = periods.get(e.getKey());
-            byPlays.add(new PeerRow(i + 1, p.name(), p.href(), fmt(v[0]), s[0], s[2], pct(v[0], max), me));
+            byPlays.add(new PeerRow(i + 1, p.name(), p.href(), fmt(v[0]), v[1] * 100.0 / v[0], s[2], pct(v[0], max), me,
+                    CatalogDetailService.pct2(v[1], v[0]), fmt(v[1])));
         }
-        List<PeerRow> male = byPlays.stream().sorted(Comparator.comparingInt(PeerRow::malePct).reversed().thenComparing(PeerRow::rank)).toList();
+        List<PeerRow> male = byPlays.stream().sorted(Comparator.comparingDouble(PeerRow::malePct).reversed().thenComparing(PeerRow::rank)).toList();
         for (int i = 0; i < male.size(); i++) {
             PeerRow r = male.get(i);
             if (r.self()) ranks[1] = i + 1;
-            byMale.add(new PeerRow(i + 1, r.name(), r.href(), r.plays(), r.malePct(), r.otherPct(), r.barPct(), r.self()));
+            byMale.add(r.withRank(i + 1));
         }
         return ranks;
     }
@@ -927,7 +932,7 @@ public class TimeframeDetailService {
         List<PeerRow> out = new ArrayList<>(rows.subList(0, 50));
         if (self >= 50) {
             int from = Math.max(50, self - 5), to = Math.min(rows.size(), self + 6);
-            if (from > 50) out.add(new PeerRow(0, "", null, "", 0, 0, 0, false));
+            if (from > 50) out.add(new PeerRow(0, "", null, "", 0, 0, 0, false, "", ""));
             out.addAll(rows.subList(from, to));
         }
         return out;
@@ -941,10 +946,11 @@ public class TimeframeDetailService {
         List<DateBar> out = new ArrayList<>();
         for (var e : days) {
             long[] v = e.getValue();
-            int female = (int) Math.round(v[2] * 100.0 / v[0]);
-            out.add(new DateBar("'" + String.valueOf(e.getKey().getYear()).substring(2), pct(v[0], max), female,
+            int male = (int) Math.round(v[1] * 100.0 / v[0]);
+            out.add(new DateBar("'" + String.valueOf(e.getKey().getYear()).substring(2), pct(v[0], max), male,
                     e.getKey().equals(period.from()), TimeframePeriod.of("days", e.getKey()).href(),
-                    e.getKey().format(DMY) + ": " + fmt(v[0]) + " plays · " + Math.round(v[1] * 100.0 / v[0]) + "% male"));
+                    e.getKey().format(DMY) + ": " + fmt(v[0]) + " plays · " + fmt(v[1]) + " male · " + CatalogDetailService.pct2(v[1], v[0])
+                            + "% · " + fmt(v[2]) + " female · " + CatalogDetailService.pct2(v[2], v[0]) + "%"));
         }
         return out;
     }
@@ -954,11 +960,11 @@ public class TimeframeDetailService {
     private List<Tile> tiles(TimeframePeriod period, long plays, long time, int artists, int albums, int songs, int discovered,
                              long[] comp, long[] compDistinct, String compName, String range) {
         List<Tile> out = new ArrayList<>();
-        out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", "/artists?" + range + "&view=table"));
-        out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", "/albums?" + range + "&view=table"));
-        out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", "/songs?" + range + "&view=table"));
-        out.add(delta("Plays", fmt(plays), plays, comp[0], comp[0] > 0 ? " vs " + compName : "", null));
-        out.add(delta("Time listened", hours(time), time, comp[3], "", null));
+        out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", "/artists?" + range + "&view=table", TimeframeDetailService::fmt));
+        out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", "/albums?" + range + "&view=table", TimeframeDetailService::fmt));
+        out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", "/songs?" + range + "&view=table", TimeframeDetailService::fmt));
+        out.add(delta("Plays", fmt(plays), plays, comp[0], comp[0] > 0 ? " vs " + compName : "", null, TimeframeDetailService::fmt));
+        out.add(delta("Time listened", hours(time), time, comp[3], "", null, TimeframeDetailService::hours));
         out.add(new Tile("New artists", fmt(discovered), "first play ever", "", discovered == 0 ? null : "#tf-discoveries"));
         String released = "releaseDateMode=between&releaseDateFrom=" + period.from().format(DMY) + "&releaseDateTo="
                 + period.to().format(DMY) + "&sortby=release_date&sortdir=asc&view=table";
@@ -986,11 +992,12 @@ public class TimeframeDetailService {
         return new Tile(label, fmt(counts[0]), note, "", counts[0] == 0 ? null : href);
     }
 
-    private static Tile delta(String label, String value, long now, long before, String suffix, String href) {
+    /** Change against the comparison period: the difference ({@code f} formats it like the value) and its share. */
+    private static Tile delta(String label, String value, long now, long before, String suffix, String href, Function<Long, String> f) {
         if (before <= 0) return new Tile(label, value, null, "", href);
-        double change = (now - before) * 100.0 / before;
-        String text = (change >= 0 ? "▲ " : "▼ ") + String.format(Locale.US, "%.1f%%", Math.abs(change)) + suffix;
-        return new Tile(label, value, text, change >= 0 ? "up" : "down", href);
+        long diff = now - before;
+        String text = (diff >= 0 ? "▲ " : "▼ ") + f.apply(Math.abs(diff)) + " · " + CatalogDetailService.pct2(Math.abs(diff), before) + "%" + suffix;
+        return new Tile(label, value, text, diff >= 0 ? "up" : "down", href);
     }
 
     /**
@@ -1000,7 +1007,7 @@ public class TimeframeDetailService {
     private static List<Standing> standing(TimeframePeriod period, int[] ranks, int peerCount, long[] playsBy, boolean inProgress) {
         List<Standing> out = new ArrayList<>();
         String noun = period.plural();
-        String topShare = peerCount > 50 && ranks[0] > 0 ? "top " + Math.max(1, Math.round(ranks[0] * 100.0 / peerCount)) + "%" : null;
+        String topShare = peerCount > 50 && ranks[0] > 0 ? "top " + CatalogDetailService.pct2(ranks[0], peerCount) + "%" : null;
         if (ranks[0] > 0) {
             out.add(new Standing("#" + fmt(ranks[0]), "of " + fmt(peerCount) + " " + noun + " by plays" + (inProgress ? " so far" : ""),
                     topShare, ranks[0] <= 3));
@@ -1008,7 +1015,7 @@ public class TimeframeDetailService {
         long total = playsBy[0] + playsBy[1] + playsBy[2];
         if (ranks[1] > 0 && total > 0) {
             out.add(new Standing("#" + fmt(ranks[1]), "of " + fmt(peerCount) + " by male share",
-                    CatalogDetailService.shares(playsBy)[0] + "% male plays", ranks[1] <= 3));
+                    fmt(playsBy[0]) + " male plays · " + CatalogDetailService.pct2(playsBy[0], total) + "%", ranks[1] <= 3));
         }
         return out;
     }
@@ -1166,7 +1173,7 @@ public class TimeframeDetailService {
         return "/songs?" + range + "&" + row + "&view=table";
     }
 
-    /** Thumbnail of an artist, album or song page ({@code /songs/{id}/image} already falls back to the album cover). */
+    /** Thumbnail of an artist or album page; songs use {@link CoverUrls#songCover} (album art first). */
     static String image(String href) {
         return href + "/image?thumbnail=true";
     }

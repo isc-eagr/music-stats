@@ -29,6 +29,13 @@
         document.getElementById('songsSection').hidden = albums;
         document.getElementById('albumsSection').hidden = !albums;
         page.querySelectorAll('[data-pd-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.pdView === view));
+        const openList = document.getElementById('pdOpenListBtn');
+        if (openList) {
+            const name = albums ? 'Albums' : 'Songs';
+            openList.dataset.pdOpen = view;
+            openList.textContent = 'Open in ' + name + ' list';
+            openList.title = 'Opens the ' + name + " list filtered to this period's plays";
+        }
         const url = new URL(window.location.href);
         if (albums) url.searchParams.set('view', 'albums'); else url.searchParams.delete('view');
         history.replaceState(null, '', url);
@@ -80,16 +87,17 @@
     }
     if (jumpPeriod) jumpPeriod.addEventListener('change', () => go(jumpPeriod.value));
 
-    // ── Open the Songs list filtered to this period's plays ──
-    page.querySelector('[data-pd-list="songs"]')?.addEventListener('click', () => {
+    // ── Open the Songs or Albums list (whichever tab is showing) filtered to this period's plays ──
+    document.getElementById('pdOpenListBtn')?.addEventListener('click', event => {
         if (!S.periodStart || !S.periodEnd) return;
+        const target = event.currentTarget.dataset.pdOpen === 'albums' ? '/albums' : '/songs';
         const params = new URLSearchParams({
             listenedDateFrom: S.periodStart.substring(0, 10),
             listenedDateTo: S.periodEnd.substring(0, 10),
             periodLabel: S.displayName,
             view: 'table'
         });
-        window.open('/songs?' + params.toString(), '_blank');
+        window.open(target + '?' + params.toString(), '_blank');
     });
 
     // ── Playlist (top 30 then bubbling under) ──
@@ -187,7 +195,7 @@
         const over = count > maxOf[list];
         const badge = page.querySelector('[data-pd-count="' + list + '"]');
         if (badge) {
-            badge.textContent = list === 'extra' ? count + ' / ' + maxOf[list] : count + '/' + maxOf[list];
+            badge.textContent = count + '/' + maxOf[list];
             badge.classList.toggle('pd-over', over);
         }
         const progress = page.querySelector('[data-pd-progress="' + kindOf(list) + '"]');
@@ -264,7 +272,7 @@
     function newRowHtml(list, item) {
         const album = kindOf(list) === 'album';
         const link = (album ? '/albums/' : '/songs/') + item.id;
-        const cover = item.hasImage ? '<img src="' + link + '/image?thumbnail=true" alt="" loading="lazy">' : '';
+        const cover = item.cover ? '<img src="' + esc(item.cover) + '" alt="" loading="lazy">' : '';
         const artist = item.artistId
             ? '<a class="wk-artist" href="/artists/' + esc(item.artistId) + '">' + esc(item.artist) + '</a>'
             : '<span class="wk-artist">' + esc(item.artist) + '</span>';
@@ -274,7 +282,7 @@
         return '<tr class="wk-row pd-row" data-id="' + esc(item.id) + '" data-album="' + esc(item.albumName || '') + '">'
             + '<td class="pd-c-grip"><span class="pd-grip" draggable="true" title="Drag to reorder" aria-hidden="true"><i></i><i></i><i></i></span></td>'
             + '<td class="wk-c-pos rank-col"><span class="wk-pos pd-pos"></span></td>'
-            + '<td class="wk-c-cover"><a class="co-cover wk-cover" href="' + link + '" tabindex="-1" aria-hidden="true">' + cover + '</a></td>'
+            + '<td class="wk-c-cover"><a class="co-cover wk-cover ' + (album ? 'cover-ph-album' : 'cover-ph-song') + '" href="' + link + '" tabindex="-1" aria-hidden="true">' + cover + '</a></td>'
             + '<td class="wk-c-name"><a class="wk-name" href="' + link + '">' + esc(item.name) + '</a>' + artist + '</td>'
             + '<td class="wk-c-num"><span class="wk-plays">-</span></td>'
             + '<td class="wk-c-peak"><span class="ct-dim">-</span></td>'
@@ -361,7 +369,9 @@
                 fetch(url).then(r => r.json()).then(data => {
                     found = (data || []).map(x => ({
                         id: x.id, name: x.name, artist: x.artistName || '', artistId: x.artistId || '',
-                        albumName: x.albumName || '', hasImage: !!x.hasImage
+                        albumName: x.albumName || '',
+                        // Songs: the search hands over the app's cover rule (album art, then song art); albums: their own art
+                        cover: list === 'album' ? (x.hasImage ? '/albums/' + x.id + '/image?thumbnail=true' : '') : (x.coverUrl || '')
                     }));
                     render();
                 }).catch(() => {

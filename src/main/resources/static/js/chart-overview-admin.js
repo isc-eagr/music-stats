@@ -212,9 +212,21 @@
         });
     }
 
+    /** Blocks the page with a spinner so a long action shows it is running; the page reload afterwards clears it. */
+    function showBusy(title, hint) {
+        const busy = document.getElementById('coBusy');
+        if (!busy) return;
+        document.getElementById('coBusyTitle').textContent = title;
+        document.getElementById('coBusyHint').textContent = hint;
+        busy.hidden = false;
+    }
+
     function runImport(button) {
         button.disabled = true;
         button.textContent = 'Refreshing...';
+        const menu = button.closest('details');
+        if (menu) menu.open = false;
+        showBusy('Refreshing Hot 100', 'Downloading the new Billboard charts. The page reloads when it finishes.');
         post('/misc/billboard-hot-100/import').then(data => {
             const message = data.ok
                 ? 'Imported ' + (data.chartsImported || 0) + ' charts (' + (data.rowsImported || 0) + ' rows), kept ' + (data.preservedLinks || 0) + ' links'

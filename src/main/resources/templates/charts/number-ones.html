@@ -75,8 +75,9 @@
                             th:attr="data-gender=${run.display().gender()},data-year=${run.year()},data-start=${run.startDate()},data-end=${run.endDate()},data-length=${run.length()},data-run=${run.runNumber()},data-cumulative=${run.cumulative()},data-total=${run.total()},data-title=${run.display().title()},data-artist=${run.display().artistName()}">
                             <td class="n1-col-cover">
                                 <img th:if="${run.display().coverUrl() != null}" th:src="${run.display().coverUrl()}" alt="" class="n1-cover" loading="lazy"
-                                     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'n1-cover n1-cover-empty'}))">
-                                <span th:unless="${run.display().coverUrl() != null}" class="n1-cover n1-cover-empty"></span>
+                                     th:data-empty="${'n1-cover n1-cover-empty ' + (selectedType == 'album' ? 'cover-ph-album' : 'cover-ph-song')}"
+                                     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: this.dataset.empty}))">
+                                <span th:unless="${run.display().coverUrl() != null}" class="n1-cover n1-cover-empty" th:classappend="${selectedType == 'album'} ? 'cover-ph-album' : 'cover-ph-song'"></span>
                             </td>
                             <td class="n1-title">
                                 <a th:if="${run.display().link() != null}" th:href="${run.display().link()}" th:text="${run.display().title()}">Title</a>

@@ -10,13 +10,14 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * Keeps expensive overview aggregates warm while the user filters, sorts, and
- * loads subsequent pages. Entries expire quickly so chart edits remain visible.
+ * Keeps expensive overview aggregates warm across visits, filters, sorts and pages. Entries live for hours:
+ * any write request clears them (OverviewCacheInvalidationInterceptor) and the Hot 100 import clears its chart,
+ * so edits show on the next visit.
  */
 @Service
 public class OverviewCacheService {
 
-    private static final Duration DEFAULT_TTL = Duration.ofSeconds(60);
+    private static final Duration DEFAULT_TTL = Duration.ofHours(6);
 
     private final ConcurrentHashMap<String, CacheEntry> entries = new ConcurrentHashMap<>();
     private final long ttlNanos;
@@ -34,12 +35,13 @@ public class OverviewCacheService {
     @SuppressWarnings("unchecked")
     public <T> List<T> get(String key, Supplier<List<T>> loader) {
         long now = nanoTime.getAsLong();
-        CacheEntry entry = entries.compute(key, (ignored, current) -> {
-            if (current != null && now - current.createdAtNanos() < ttlNanos) {
-                return current;
-            }
-            return new CacheEntry(now, List.copyOf(loader.get()));
-        });
+        CacheEntry entry = entries.get(key);
+        if (entry == null || now - entry.createdAtNanos() >= ttlNanos) {
+            // Loaded outside the map: album and artist loaders read the cached song rows themselves, and a nested
+            // ConcurrentHashMap.compute throws "Recursive update". Two requests racing a cold key both load; the last wins.
+            entry = new CacheEntry(now, List.copyOf(loader.get()));
+            entries.put(key, entry);
+        }
         return new ArrayList<>((List<T>) entry.rows());
     }
 

@@ -85,7 +85,9 @@ public class PcController {
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("date", effectiveDate);
         result.put("entries", countdown);
-        result.put("fallOffs", pcService.getFallOffsForDate(effectiveDate, countdown));
+        List<Map<String, Object>> fallOffs = pcService.getFallOffsForDate(effectiveDate, countdown);
+        pcService.applyBreakdownAttributes(fallOffs);
+        result.put("fallOffs", fallOffs);
         result.put("prevDate", pcService.getPrevChartDate(effectiveDate));
         result.put("nextDate", pcService.getNextChartDate(effectiveDate));
         return ResponseEntity.ok(result);

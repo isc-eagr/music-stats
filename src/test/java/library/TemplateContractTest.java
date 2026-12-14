@@ -63,6 +63,67 @@ class TemplateContractTest {
     }
 
     @Test
+    void weeksAtPeakSitsUnderThePeakBadgeOnPhones() throws IOException {
+        // Phones hide the Wks at peak column, so the count rides on the main row instead of the run panel
+        assertThat(read("fragments/weekly-chart-rows.html"))
+                .contains("class=\"wk-mob wk-pk-times\"")
+                .doesNotContain("data-weeks-at-peak");
+        assertThat(read("charts/weekly.html")).doesNotContain("'Weeks at peak'");
+        assertThat(Files.readString(Path.of("src/main/resources/static/js/chart-recap.js"), StandardCharsets.UTF_8))
+                .contains("wk-mob wk-pk-times")
+                .doesNotContain("units + ' at peak'");
+    }
+
+    @Test
+    void chartPagesShareTheTitleRowTabsAndJumpToInsideThePeriodHeader() throws IOException {
+        Document weekly = parse("charts/weekly.html");
+        assertThat(weekly.select(".catalog-toolbar-heading.wk-heading .wk-preview")).hasSize(1);
+        assertThat(weekly.select(".catalog-toolbar > .page-nav.wk-nav #songsToggle.page-nav-tab, .catalog-toolbar > .page-nav.wk-nav #albumsToggle.page-nav-tab")).hasSize(2);
+        assertThat(weekly.select(".view-toggle, .wk-tools")).isEmpty();
+        assertThat(weekly.select(".wk-weekbar .wk-week .wk-jump select")).hasSize(3);
+
+        Document recap = parse("charts/recap.html");
+        assertThat(recap.select(".wk-weekbar .wk-week .wk-jump select")).hasSize(3);
+        assertThat(recap.select(".wk-tools")).isEmpty();
+    }
+
+    @Test
+    void chartSongCoversFollowTheAlbumFirstRuleWithAGenericCover() throws IOException {
+        // songCoverUrl: album art, then the song's own art, then nothing (the generic note shows)
+        for (String template : new String[] {"fragments/weekly-chart-rows.html", "fragments/period-chart-rows.html"}) {
+            assertThat(read(template))
+                    .contains("<img th:if=\"${entry.songCoverUrl != null}\" th:src=\"${entry.songCoverUrl}\"")
+                    .contains("th:src=\"${#strings.replace(top.songCoverUrl, '?thumbnail=true', '')}\"")
+                    .contains("co-cover wk-cover cover-ph-song", "co-cover wk-cover cover-ph-album")
+                    .doesNotContain("/songs/{id}/image");
+        }
+    }
+
+    @Test
+    void mobileDetailRowsSpanOnlyVisibleColumns() throws IOException {
+        // Spanning the columns phones hide squeezes the parent rows under the fixed table layout
+        for (String template : new String[] {"artists/detail.html", "albums/detail.html"}) {
+            assertThat(read(template))
+                    .contains("detailCell.colSpan = Array.from(mainRow.cells).filter(c => getComputedStyle(c).display !== 'none').length;")
+                    .doesNotContain("detailCell.colSpan = mainRow.cells.length;");
+        }
+    }
+
+    @Test
+    void chartOverviewToolsMenuShowsOnPhones() throws IOException {
+        assertThat(read("charts/chart-overview.html"))
+                .contains("<details class=\"co-tools\" th:if")
+                .doesNotContain("co-tools desktop-only");
+    }
+
+    @Test
+    void hot100RefreshShowsABusyOverlayWhileItRuns() throws IOException {
+        assertThat(read("charts/chart-overview.html")).contains("id=\"coBusy\"");
+        assertThat(Files.readString(Path.of("src/main/resources/static/js/chart-overview-admin.js"), StandardCharsets.UTF_8))
+                .contains("showBusy('Refreshing Hot 100'");
+    }
+
+    @Test
     void weeklyFallOffsHaveNoPlaysColumnOrHelperText() throws IOException {
         String weekly = read("charts/weekly.html");
 
@@ -816,6 +877,27 @@ class TemplateContractTest {
                 "languages/list.html",
                 "subgenres/list.html"
         );
+    }
+
+    @Test
+    void albumAndSongProfileMenuOffersImageFetchSeparateFromDataFetch() throws IOException {
+        // The photo overlay is hidden on phones, so the profile menu carries its own image fetch
+        for (String[] page : List.of(new String[] {"albums/detail.html", "album"}, new String[] {"songs/detail.html", "song"})) {
+            Document detail = parse(page[0]);
+            Element overlayFetch = detail.selectFirst(".image-upload-overlay #btnFetchExternal");
+            assertThat(overlayFetch).isNotNull();
+            assertThat(overlayFetch.text()).isEqualTo("Fetch image");
+            assertThat(overlayFetch.attr("onclick")).contains("'image'");
+
+            Element menuImage = detail.selectFirst("#profileMenu #menuFetchImage");
+            assertThat(menuImage).describedAs(page[0]).isNotNull();
+            assertThat(menuImage.text()).startsWith("Fetch image");
+            assertThat(menuImage.attr("onclick"))
+                    .contains("closeProfileMenu()")
+                    .contains("getElementById('btnFetchExternal'), '" + page[1] + "', 'image')");
+            assertThat(detail.select("#profileMenu .dt-menu-item").eachText())
+                    .anyMatch(text -> text.startsWith("Fetch external data"));
+        }
     }
 
     private static Document parse(String relativePath) throws IOException {

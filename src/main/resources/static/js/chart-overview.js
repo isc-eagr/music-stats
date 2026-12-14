@@ -96,7 +96,8 @@
         const hover = row.coverHoverUrl ? '<img class="co-cover-hover" src="' + esc(row.coverHoverUrl) + '" alt="" loading="lazy">' : '';
         const img = row.coverUrl ? '<img src="' + esc(row.coverUrl) + '" alt="" loading="lazy">' : '';
         const zoom = row.coverHoverUrl ? row.coverHoverUrl.replace('?thumbnail=true', '') : full;
-        return '<span class="co-cover' + (kind === 'artist' ? ' co-cover-artist' : '') + '"' + (zoom ? ' data-zoom="' + esc(zoom) + '"' : '') + '>' + img + hover + '</span>';
+        const generic = kind === 'artist' ? ' co-cover-artist' : kind === 'album' ? ' cover-ph-album' : ' cover-ph-song';
+        return '<span class="co-cover' + generic + '"' + (zoom ? ' data-zoom="' + esc(zoom) + '"' : '') + '>' + img + hover + '</span>';
     }
 
     /** tip: also show the text as a hover tooltip (for names that may be cut off). */
@@ -808,7 +809,10 @@
 
     function cardCover(row, title, href) {
         const img = row.coverUrl ? '<img loading="lazy" decoding="async" alt="" src="' + esc(row.coverUrl) + '" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">' : '';
-        const inner = img + '<span class="chh-cover-ph"' + (row.coverUrl ? ' hidden' : '') + '>' + esc(initials(title)) + '</span>';
+        // Songs and albums get the generic note / disc; artists keep their initials
+        const generic = state.tab === 'artist' ? '' : state.tab === 'album' ? ' cover-ph-album' : ' cover-ph-song';
+        const inner = img + '<span class="chh-cover-ph' + generic + '"' + (row.coverUrl ? ' hidden' : '') + '>'
+            + (state.tab === 'artist' ? esc(initials(title)) : '') + '</span>';
         return href ? '<a class="chh-cover" href="' + esc(href) + '" tabindex="-1" aria-hidden="true">' + inner + '</a>' : '<span class="chh-cover" aria-hidden="true">' + inner + '</span>';
     }
 

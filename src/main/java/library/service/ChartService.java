@@ -2734,12 +2734,7 @@ public class ChartService {
     public List<ChartEntryDTO> getAllChartEntriesForEdit(String periodType, String chartType, String periodKey) {
         String itemTable = "song".equals(chartType) ? "Song" : "Album";
         String itemIdCol = "song".equals(chartType) ? "song_id" : "album_id";
-
-        // For songs, get both single_cover and album image separately for hover pattern
-        String imageColumns = "song".equals(chartType)
-            ? "CASE WHEN item.single_cover IS NOT NULL THEN 1 ELSE 0 END as has_single_cover, " +
-              "CASE WHEN EXISTS(SELECT 1 FROM Album al WHERE al.id = item.album_id AND al.image IS NOT NULL) THEN 1 ELSE 0 END as album_has_image"
-            : "CASE WHEN item.image IS NOT NULL THEN 1 ELSE 0 END as has_image, 0 as album_has_image";
+        String imageColumns = periodChartImageColumns(chartType);
 
         String genreSubquery = "song".equals(chartType)
             ? "(SELECT g.name FROM Genre g WHERE g.id = COALESCE(item.override_genre_id, (SELECT al2.override_genre_id FROM Album al2 WHERE al2.id = item.album_id), ar.genre_id)) as genre_name"
@@ -2803,15 +2798,18 @@ public class ChartService {
      * Returns only main entries (position 1-30), not extras.
      * Includes play count for the period if chart is finalized.
      */
+    /** Cover flags of a Seasonal / Yearly chart item (aliased item): the song's own art and its album's, or the album's. */
+    private static String periodChartImageColumns(String chartType) {
+        return "song".equals(chartType)
+            ? library.util.CoverUrls.songHasImageSql("item") + " as has_single_cover, "
+                + library.util.CoverUrls.songAlbumHasImageSql("item") + " as album_has_image"
+            : library.util.CoverUrls.albumHasImageSql("item") + " as has_image, 0 as album_has_image";
+    }
+
     public List<ChartEntryDTO> getSeasonalYearlyChartEntries(String periodType, String chartType, String periodKey) {
         String itemTable = "song".equals(chartType) ? "Song" : "Album";
         String itemIdCol = "song".equals(chartType) ? "song_id" : "album_id";
-
-        // For songs, get both single_cover and album image separately for hover pattern
-        String imageColumns = "song".equals(chartType)
-            ? "CASE WHEN item.single_cover IS NOT NULL THEN 1 ELSE 0 END as has_single_cover, " +
-              "CASE WHEN EXISTS(SELECT 1 FROM Album al WHERE al.id = item.album_id AND al.image IS NOT NULL) THEN 1 ELSE 0 END as album_has_image"
-            : "CASE WHEN item.image IS NOT NULL THEN 1 ELSE 0 END as has_image, 0 as album_has_image";
+        String imageColumns = periodChartImageColumns(chartType);
 
         // Subquery to count plays within the period date range
         String playCountSubquery = "song".equals(chartType)
@@ -2889,8 +2887,8 @@ public class ChartService {
                    item.name as item_name,
                    ar.id as artist_id, ar.name as artist_name,
                    COALESCE(item.override_gender_id, ar.gender_id) as gender_id,
-                   CASE WHEN item.single_cover IS NOT NULL THEN 1 ELSE 0 END as has_single_cover,
-                   CASE WHEN EXISTS(SELECT 1 FROM Album al WHERE al.id = item.album_id AND al.image IS NOT NULL) THEN 1 ELSE 0 END as album_has_image,
+                   %s as has_single_cover,
+                   %s as album_has_image,
                    item.album_id, (SELECT name FROM Album WHERE id = item.album_id) as album_name,
                    (SELECT g.name FROM Genre g WHERE g.id = COALESCE(item.override_genre_id, (SELECT al2.override_genre_id FROM Album al2 WHERE al2.id = item.album_id), ar.genre_id)) as genre_name
             FROM ChartEntry ce
@@ -2900,8 +2898,8 @@ public class ChartService {
             WHERE c.period_type = 'seasonal' AND c.chart_type = 'song' AND c.period_key = ?
               AND ce.position > ?
             ORDER BY ce.position ASC
-            """;
-        
+            """.formatted(library.util.CoverUrls.songHasImageSql("item"), library.util.CoverUrls.songAlbumHasImageSql("item"));
+
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
             ChartEntryDTO dto = new ChartEntryDTO();
             dto.setPosition(rs.getInt("position"));

@@ -55,7 +55,9 @@ public class SongMergeService {
             "ChartEntry", "billboard_hot100_entry", "billboard_hot100_debut", "trl_debut", "vatos_cuntdown_entry"
     );
 
-    public record SongSummary(int id, String name, String artistName, String albumName, int playCount) {}
+    /** coverUrl: album art first, the song's own art when the album has none (the page falls back on load errors). */
+    public record SongSummary(int id, String name, String artistName, String albumName, int playCount, String coverUrl,
+                              String coverFallbackUrl) {}
 
     /** One scalar field: display values for each side; imageUrl is set only for the cover row. */
     public record FieldOption(String key, String label, String destination, String source,
@@ -310,9 +312,13 @@ public class SongMergeService {
 
     private SongSummary summary(int songId, Map<String, Object> row) {
         Integer plays = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Play WHERE song_id = ?", Integer.class, songId);
+        Object albumId = row.get("album_id");
+        String songImage = "/songs/" + songId + "/image?thumbnail=true";
         return new SongSummary(songId, (String) row.get("name"),
-                lookupName("Artist", row.get("artist_id")), lookupName("Album", row.get("album_id")),
-                plays != null ? plays : 0);
+                lookupName("Artist", row.get("artist_id")), lookupName("Album", albumId),
+                plays != null ? plays : 0,
+                albumId != null ? "/albums/" + albumId + "/image?thumbnail=true" : songImage,
+                albumId != null ? songImage : null);
     }
 
     private int countChartRows(int songId) {

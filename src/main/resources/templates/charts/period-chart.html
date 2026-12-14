@@ -13,6 +13,7 @@
     <link rel="stylesheet" th:href="@{/css/breakdowns.css}">
     <link rel="stylesheet" th:href="@{/css/period-chart.css}">
     <script th:src="@{/js/period-chart.js}" defer></script>
+    <script th:src="@{/js/period-chart-lines.js}" defer></script>
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -25,28 +26,37 @@
                   unit=${periodType == 'seasonal' ? 'season' : 'year'}">
         <div class="toolbar catalog-toolbar">
             <div class="catalog-toolbar-header">
-                <div class="catalog-toolbar-heading">
+                <div class="catalog-toolbar-heading wk-heading">
                     <h1 class="catalog-toolbar-title" th:text="${seasonal ? 'Seasonal Chart' : 'Yearly Chart'}">Seasonal Chart</h1>
-                    <div class="view-toggle" role="group" aria-label="Chart">
-                        <button type="button" id="songsToggle" class="view-btn active" data-pd-view="songs">Songs
-                            <span th:if="${songEdit}" class="pd-toggle-count" data-pd-count="song" th:text="${#lists.size(songEntries) + '/' + maxSongs}">0/30</span></button>
-                        <button type="button" id="albumsToggle" class="view-btn" data-pd-view="albums">Albums
-                            <span th:if="${albumEdit}" class="pd-toggle-count" data-pd-count="album" th:text="${#lists.size(albumEntries) + '/' + maxAlbums}">0/5</span></button>
-                    </div>
+                    <span th:if="${bothFinal}" class="pd-status" th:classappend="${seasonal ? 'pd-status-season' : 'pd-status-year'}">Finalized</span>
+                    <span th:unless="${bothFinal}" class="pd-status pd-status-draft"
+                          th:text="${songChartFinalized ? 'Albums draft' : (albumChartFinalized ? 'Songs draft' : 'Draft')}">Draft</span>
                 </div>
                 <div class="catalog-toolbar-actions wk-actions">
                     <span th:unless="${bothFinal}" class="pd-save-state" id="pdSaveState" aria-live="polite"></span>
                     <a class="toolbar-btn" th:href="${seasonal ? '/charts/seasonal/overview' : '/charts/yearly/overview'}" href="/charts/seasonal/overview">Chart overview</a>
-                    <button type="button" class="toolbar-btn wk-desk" data-pd-list="songs" title="Opens the Songs list filtered to this period's plays">Open in Songs list</button>
+                    <button type="button" class="toolbar-btn wk-desk" id="pdOpenListBtn" data-pd-open="songs" title="Opens the Songs list filtered to this period's plays">Open in Songs list</button>
                     <button th:if="${bothFinal}" type="button" class="toolbar-btn" id="pdEditBtn"
                             title="Turns both charts back into drafts so they can be edited">Edit chart</button>
                     <button th:unless="${bothFinal}" type="button" class="toolbar-btn" id="pdSaveBtn">Save draft</button>
                     <button th:unless="${bothFinal}" type="button" class="toolbar-btn pd-finalize" id="finalizeBtn"
                             th:disabled="${!canFinalize}"
-                            th:title="${!isComplete ? 'The ' + unit + ' has not ended yet' : (!canFinalize ? 'Fill every position first' : 'Save or finalize the charts')}">Finalize</button>
+                            th:title="${'Finalize unlocks when the ' + unit + ' has ended and the songs and albums charts are full. Each one can be saved on its own once it is full.' + (seasonal ? ' Bubbling under is optional.' : '')}">Finalize</button>
                     <button th:if="${songChartFinalized}" type="button" id="pdPlaylistBtn" class="toolbar-btn toolbar-btn-primary wk-desk">Generate playlist</button>
                 </div>
             </div>
+
+            <nav class="page-nav wk-nav" th:classappend="${seasonal ? 'co-tone-seasonal' : 'pd-tone-yearly'}" aria-label="Chart">
+                <div class="page-nav-row">
+                    <span class="page-nav-label">Chart</span>
+                    <div class="page-nav-group" role="tablist" aria-label="Chart">
+                        <button type="button" id="songsToggle" class="page-nav-tab active" data-pd-view="songs"><span class="co-dot"></span>Songs
+                            <span th:if="${songEdit}" class="wk-tab-count" data-pd-count="song" th:text="${#lists.size(songEntries) + '/' + maxSongs}">0/30</span></button>
+                        <button type="button" id="albumsToggle" class="page-nav-tab" data-pd-view="albums"><span class="co-dot"></span>Albums
+                            <span th:if="${albumEdit}" class="wk-tab-count" data-pd-count="album" th:text="${#lists.size(albumEntries) + '/' + maxAlbums}">0/5</span></button>
+                    </div>
+                </div>
+            </nav>
         </div>
 
         <nav class="wk-weekbar pd-periodbar" th:attr="aria-label=${seasonal ? 'Season navigation' : 'Year navigation'}">
@@ -61,6 +71,20 @@
                 <div class="wk-week">
                     <span class="pd-period"><span class="wk-week-range" th:text="${displayName}">Fall 2025</span>
                         <span class="pd-range" th:text="${periodRange}">01/09/2025 - 30/11/2025</span></span>
+                    <div class="wk-jump">
+                        <span class="co-menu-label">Jump to</span>
+                        <th:block th:if="${seasonal}">
+                            <select id="pdJumpSeason" aria-label="Season">
+                                <option th:each="name : ${seasonNames}" th:value="${name}" th:text="${name}"
+                                        th:selected="${#strings.endsWith(periodKey, '-' + name)}">Winter</option>
+                            </select>
+                            <select id="pdJumpYear" aria-label="Year"></select>
+                        </th:block>
+                        <select th:unless="${seasonal}" id="pdJumpPeriod" aria-label="Year">
+                            <option th:each="y : ${allYears}" th:value="${y.periodKey}" th:text="${y.displayName != null ? y.displayName : y.periodKey}"
+                                    th:selected="${y.periodKey == periodKey}">2025</option>
+                        </select>
+                    </div>
                 </div>
                 <a th:if="${nextPeriodKey != null}" class="wk-step" th:href="@{/charts/{t}/{pk}(t=${periodType}, pk=${nextPeriodKey})}"
                    th:title="${'Next: ' + nextLabel}" th:attr="aria-label=${'Next: ' + nextLabel}">
@@ -70,30 +94,11 @@
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                 </span>
             </div>
-            <div class="wk-tools">
-                <span th:if="${bothFinal}" class="pd-status" th:classappend="${seasonal ? 'pd-status-season' : 'pd-status-year'}">Finalized</span>
-                <span th:unless="${bothFinal}" class="pd-status pd-status-draft"
-                      th:text="${songChartFinalized ? 'Albums draft' : (albumChartFinalized ? 'Songs draft' : 'Draft')}">Draft</span>
-
-                <div th:if="${!seasonal and yearSeasons != null and !yearSeasons.isEmpty()}" class="pd-year-seasons">
+            <div th:if="${!seasonal and yearSeasons != null and !yearSeasons.isEmpty()}" class="wk-tools">
+                <div class="pd-year-seasons">
                     <span class="co-menu-label">Seasons</span>
                     <a th:each="key : ${yearSeasons}" class="pd-chip" th:href="@{/charts/seasonal/{pk}(pk=${key})}"
                        th:text="${#strings.substringAfter(key, '-')}">Winter</a>
-                </div>
-
-                <div class="wk-jump">
-                    <span class="co-menu-label">Jump to</span>
-                    <th:block th:if="${seasonal}">
-                        <select id="pdJumpSeason" aria-label="Season">
-                            <option th:each="name : ${seasonNames}" th:value="${name}" th:text="${name}"
-                                    th:selected="${#strings.endsWith(periodKey, '-' + name)}">Winter</option>
-                        </select>
-                        <select id="pdJumpYear" aria-label="Year"></select>
-                    </th:block>
-                    <select th:unless="${seasonal}" id="pdJumpPeriod" aria-label="Year">
-                        <option th:each="y : ${allYears}" th:value="${y.periodKey}" th:text="${y.displayName != null ? y.displayName : y.periodKey}"
-                                th:selected="${y.periodKey == periodKey}">2025</option>
-                    </select>
                 </div>
             </div>
         </nav>
@@ -104,14 +109,14 @@
                 <div th:replace="~{fragments/period-chart-rows :: summary('song', ${songSummary}, ${seasonal}, ${periodYear})}"></div>
                 <div th:replace="~{fragments/breakdowns :: breakdowns(${songBreakdowns})}"></div>
             </th:block>
-            <th:block th:if="${songEdit}">
-                <div th:replace="~{fragments/period-chart-rows :: progress('song', ${maxSongs}, ${maxExtraSongs}, ${seasonal})}"></div>
-                <div th:replace="~{fragments/period-chart-rows :: search('song', 'Add a song', 'Search a song or artist... (Enter adds the first result)')}"></div>
-            </th:block>
+            <div th:if="${songEdit}" class="pd-editor-bar">
+                <div th:replace="~{fragments/period-chart-rows :: search('song', 'Add a song', 'Search a song or artist...')}"></div>
+                <div th:replace="~{fragments/period-chart-rows :: progress('song', ${maxSongs}, ${maxExtraSongs})}"></div>
+            </div>
 
             <div class="wk-section-head">
                 <h2 class="wk-section-title" th:text="${'Top ' + maxSongs + ' songs'}">Top 30 songs</h2>
-                <span class="co-hint" th:text="${songEdit ? 'Drag the handle or use the arrows to reorder. Positions renumber as you go.' : 'Plays are counted inside the ' + unit + '. Weekly peak and weeks are its run on the Weekly chart.'}">Hint</span>
+                <span th:unless="${songEdit}" class="co-hint" th:text="${'Plays are counted inside the ' + unit + '. Weekly peak and weeks are its run on the Weekly chart.'}">Hint</span>
             </div>
             <div class="table-scroll wk-table-shell">
                 <table id="songsChartTable" class="sticky-head catalog-table wk-table pd-table" th:classappend="${songEdit ? 'pd-editing' : ''}">
@@ -127,8 +132,8 @@
 
             <th:block th:if="${seasonal}">
                 <div class="wk-section-head pd-bubbling-head">
-                    <h2 class="wk-section-title">Bubbling under <span class="pd-sub" th:text="${'31 - ' + (maxSongs + maxExtraSongs) + (songEdit ? ' · ' : '')}">31 - 35</span><span th:if="${songEdit}" class="pd-sub" data-pd-count="extra" th:text="${#lists.size(extraSongEntries) + ' / ' + maxExtraSongs}">0 / 5</span></h2>
-                    <span class="co-hint" th:text="${songEdit ? 'Optional. Goes in the playlist, never counts as a chart entry.' : 'Kept with the chart and in the playlist, not counted as chart entries.'}">Hint</span>
+                    <h2 class="wk-section-title">Bubbling under <span th:unless="${songEdit}" class="pd-sub" th:text="${'31 - ' + (maxSongs + maxExtraSongs)}">31 - 35</span></h2>
+                    <span th:unless="${songEdit}" class="co-hint">Kept with the chart and in the playlist, not counted as chart entries.</span>
                 </div>
                 <div class="pd-bubbling" th:if="${songEdit or !extraSongEntries.isEmpty()}">
                     <th:block th:if="${songEdit}">
@@ -155,14 +160,14 @@
                 <div th:replace="~{fragments/period-chart-rows :: summary('album', ${albumSummary}, ${seasonal}, ${periodYear})}"></div>
                 <div th:replace="~{fragments/breakdowns :: breakdowns(${albumBreakdowns})}"></div>
             </th:block>
-            <th:block th:if="${albumEdit}">
-                <div th:replace="~{fragments/period-chart-rows :: progress('album', ${maxAlbums}, 0, ${seasonal})}"></div>
-                <div th:replace="~{fragments/period-chart-rows :: search('album', 'Add an album', 'Search an album or artist... (Enter adds the first result)')}"></div>
-            </th:block>
+            <div th:if="${albumEdit}" class="pd-editor-bar">
+                <div th:replace="~{fragments/period-chart-rows :: search('album', 'Add an album', 'Search an album or artist...')}"></div>
+                <div th:replace="~{fragments/period-chart-rows :: progress('album', ${maxAlbums}, 0)}"></div>
+            </div>
 
             <div class="wk-section-head">
                 <h2 class="wk-section-title" th:text="${'Top ' + maxAlbums + ' albums'}">Top 5 albums</h2>
-                <span class="co-hint" th:text="${albumEdit ? 'Drag the handle or use the arrows to reorder.' : 'Plays are counted inside the ' + unit + '.'}">Hint</span>
+                <span th:unless="${albumEdit}" class="co-hint" th:text="${'Plays are counted inside the ' + unit + '.'}">Hint</span>
             </div>
             <div class="table-scroll wk-table-shell">
                 <table id="albumsChartTable" class="sticky-head catalog-table wk-table pd-table" th:classappend="${albumEdit ? 'pd-editing' : ''}">

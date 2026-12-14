@@ -100,7 +100,7 @@
             </div>
             <th:block th:if="${tab == 'song'}">
                 <span class="co-spacer"></span>
-                <details class="co-tools desktop-only" th:if="${chart.key() != 'weekly'}">
+                <details class="co-tools" th:if="${chart.key() != 'weekly'}">
                     <summary class="toolbar-btn">Tools</summary>
                     <div class="co-tools-menu">
                         <span class="co-eyebrow">Data maintenance</span>
@@ -127,6 +127,14 @@
         <span>Targets: <b id="coMergeTargets">none</b></span>
         <button type="button" class="toolbar-btn toolbar-btn-primary" id="coMergeGo" disabled>Merge</button>
         <button type="button" class="toolbar-btn" id="coMergeCancel">Cancel</button>
+    </div>
+
+    <div class="co-modal" id="coBusy" hidden role="alertdialog" aria-modal="true" aria-busy="true" aria-labelledby="coBusyTitle">
+        <div class="co-modal-card co-busy-card">
+            <span class="co-busy-spinner" aria-hidden="true"></span>
+            <div class="co-modal-title" id="coBusyTitle">Working...</div>
+            <div class="co-hint" id="coBusyHint"></div>
+        </div>
     </div>
 
     <div class="co-modal" id="coMatchModal" hidden role="dialog" aria-modal="true" aria-labelledby="coMatchTitle">

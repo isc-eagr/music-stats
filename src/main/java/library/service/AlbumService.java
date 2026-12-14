@@ -1198,7 +1198,7 @@ public class AlbumService {
         String searchTerm = "%" + normalized + "%";
 
         String sql = "SELECT a.id, a.name, ar.id as artist_id, ar.name as artist_name, "
-            + "CASE WHEN a.image IS NOT NULL THEN 1 ELSE 0 END as has_image "
+            + library.util.CoverUrls.albumHasImageSql("a") + " as has_image "
             + "FROM Album a "
             + "JOIN Artist ar ON a.artist_id = ar.id "
             + "WHERE " + library.util.StringNormalizer.sqlNormalizeColumn("a.name") + " LIKE ? OR " + library.util.StringNormalizer.sqlNormalizeColumn("ar.name") + " LIKE ? "

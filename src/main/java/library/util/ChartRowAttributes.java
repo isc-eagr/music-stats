@@ -66,11 +66,13 @@ public final class ChartRowAttributes {
     /**
      * Adds genreName, ethnicityName, languageName and countryName to recap rows (maps with songId / artistId).
      * A row linked to a library song uses the song's values; a row only matched to an artist uses the artist's.
+     * A row with neither first takes the library artist its credited artistName matches (artistId and genderClass).
      */
     public static void applyToRecapRows(JdbcTemplate jdbcTemplate, List<Map<String, Object>> rows) {
         if (rows == null || rows.isEmpty()) {
             return;
         }
+        linkArtistsByName(jdbcTemplate, rows);
         Map<Integer, Attributes> songs = forSongs(jdbcTemplate, rows.stream().map(row -> asInteger(row.get("songId"))).toList());
         Map<Integer, Attributes> artists = forArtists(jdbcTemplate, rows.stream()
                 .filter(row -> row.get("songId") == null)
@@ -85,6 +87,22 @@ public final class ChartRowAttributes {
             row.put("ethnicityName", attributes != null ? attributes.ethnicity() : null);
             row.put("languageName", attributes != null ? attributes.language() : null);
             row.put("countryName", attributes != null ? attributes.country() : null);
+        }
+    }
+
+    private static void linkArtistsByName(JdbcTemplate jdbcTemplate, List<Map<String, Object>> rows) {
+        List<Map<String, Object>> unlinked = rows.stream()
+                .filter(row -> row.get("songId") == null && row.get("artistId") == null && row.get("artistName") != null)
+                .toList();
+        if (unlinked.isEmpty()) {
+            return;
+        }
+        ChartArtistNameResolver resolver = ChartArtistNameResolver.load(jdbcTemplate);
+        for (Map<String, Object> row : unlinked) {
+            ChartArtistNameResolver.ArtistRef artist = resolver.resolve(String.valueOf(row.get("artistName")));
+            if (artist == null) continue;
+            row.put("artistId", artist.id());
+            row.put("genderClass", artist.genderClass());
         }
     }
 

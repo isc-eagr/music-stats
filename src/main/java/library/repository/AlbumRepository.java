@@ -192,7 +192,7 @@ public class AlbumRepository {
                 a.release_date as release_date,
                 COALESCE(song_stats.song_count, 0) as song_count,
                 COALESCE(song_stats.album_length, 0) as album_length,
-                CASE WHEN a.image IS NOT NULL THEN 1 ELSE 0 END as has_image,
+                CASE WHEN a.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = a.id) THEN 1 ELSE 0 END as has_image,
                 gender.name as gender_name,
                 ar.gender_id as gender_id,
                 COALESCE(play_stats.play_count, 0) as play_count,

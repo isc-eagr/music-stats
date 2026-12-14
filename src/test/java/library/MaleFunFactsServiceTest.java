@@ -84,9 +84,10 @@ class MaleFunFactsServiceTest {
         assertThat(list(facts, "Top male artists").rows().getFirst()).isEqualTo(new MaleFunFactsService.FactRow(
                 "Rauw", "/artists/1", "/artists/1/image?thumbnail=true", "50.0% of male plays", "4", 0, 100));
         assertThat(list(facts, "Top male artists").rows().get(1).barWidth()).isEqualTo(50.0);
-        assertThat(list(facts, "Top male songs").rows().getFirst().imageUrl()).isEqualTo("/albums/1/image?thumbnail=true");
+        // Song covers follow the app's rule on the server (album art, then the song's own art)
+        assertThat(list(facts, "Top male songs").rows().getFirst().imageUrl()).isEqualTo("/songs/1/cover?thumbnail=true");
         assertThat(list(facts, "Top male songs").rows()).filteredOn(row -> row.name().equals("C"))
-                .extracting(MaleFunFactsService.FactRow::imageUrl).containsExactly("/songs/3/image?thumbnail=true");
+                .extracting(MaleFunFactsService.FactRow::imageUrl).containsExactly("/songs/3/cover?thumbnail=true");
         assertThat(list(facts, "Top male artists").rows()).extracting(MaleFunFactsService.FactRow::name).contains("Selena");
         assertThat(list(facts, "Top male songs").rows().getFirst().name()).isEqualTo("A");
         assertThat(list(facts, "Top male albums").rows()).extracting(MaleFunFactsService.FactRow::name).containsExactly("Album One", "Album Two");

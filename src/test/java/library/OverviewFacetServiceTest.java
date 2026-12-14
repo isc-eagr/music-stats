@@ -1,5 +1,6 @@
 package library;
 
+import library.dto.BillboardHot100OverviewRowDTO;
 import library.dto.ChartAlbumOverviewRowDTO;
 import library.dto.ChartArtistOverviewRowDTO;
 import library.dto.ChartSongOverviewRowDTO;
@@ -109,6 +110,25 @@ class OverviewFacetServiceTest {
                     .containsExactly("Colombia", "Mexico", "Puerto Rico", "United States");
             assertThat(options.get("tag")).extracting(OverviewFacetService.Option::value)
                     .containsExactly("20", "10");
+        }
+    }
+
+    @Test
+    void entriesNotLinkedToASongFilterByTheirLibraryArtist() {
+        try (var db = TestDatabaseSupport.create()) {
+            var service = new OverviewFilterService(new OverviewFacetService(
+                    db.jdbcTemplate, new LookupRepository(db.jdbcTemplate)));
+            // Hot 100 entries with no library song: one credited to Bad Bunny, one to nobody in the library
+            var badBunny = new BillboardHot100OverviewRowDTO(); badBunny.setResolvedArtistId(2); badBunny.setArtistName("Bad Bunny & Friend");
+            var stranger = new BillboardHot100OverviewRowDTO(); stranger.setArtistName("Unknown Act");
+            var params = new LinkedMultiValueMap<String, String>();
+            params.add("genre", "1");
+            params.add("country", "Puerto Rico");
+            params.add("tag", "20");
+
+            assertThat(service.filter("billboard", "song", List.of(badBunny, stranger), params)).containsExactly(badBunny);
+            params.set("genre", "2");
+            assertThat(service.filter("billboard", "song", List.of(badBunny, stranger), params)).isEmpty();
         }
     }
 

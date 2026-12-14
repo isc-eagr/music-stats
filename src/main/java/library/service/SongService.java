@@ -1338,12 +1338,13 @@ public class SongService {
     }
     
     public byte[] getSongImage(Integer id) {
-        // Priority: 1) single_cover, 2) first SongImage gallery image, 3) album image
+        // Priority: 1) single_cover, 2) first SongImage gallery image, 3) album image, 4) first album gallery image
         String sql = """
             SELECT COALESCE(
                 s.single_cover,
                 (SELECT image FROM SongImage WHERE song_id = s.id ORDER BY display_order ASC LIMIT 1),
-                a.image
+                a.image,
+                (SELECT image FROM AlbumImage WHERE album_id = a.id ORDER BY display_order ASC LIMIT 1)
             ) as image
             FROM Song s
             LEFT JOIN Album a ON s.album_id = a.id
@@ -1356,6 +1357,26 @@ public class SongService {
         }
     }
     
+    /** The app's cover rule: album image, first album gallery image, single_cover, first SongImage gallery image. */
+    public byte[] getSongCover(Integer id) {
+        String sql = """
+            SELECT COALESCE(
+                a.image,
+                (SELECT image FROM AlbumImage WHERE album_id = a.id ORDER BY display_order ASC LIMIT 1),
+                s.single_cover,
+                (SELECT image FROM SongImage WHERE song_id = s.id ORDER BY display_order ASC LIMIT 1)
+            ) as image
+            FROM Song s
+            LEFT JOIN Album a ON s.album_id = a.id
+            WHERE s.id = ?
+            """;
+        try {
+            return jdbcTemplate.queryForObject(sql, (rs, rowNum) -> rs.getBytes("image"), id);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     // Get only the song's own image (single_cover), not falling back to album
     public byte[] getSongOwnImage(Integer id) {
         String sql = "SELECT single_cover FROM Song WHERE id = ?";
@@ -2097,7 +2118,8 @@ public class SongService {
     public List<Map<String, Object>> searchSongs(String artistQuery, String songQuery, int limit) {
         StringBuilder sql = new StringBuilder(
             "SELECT s.id, s.name, a.id as artist_id, a.name as artist_name, al.name as album_name, " +
-            "CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id) THEN 1 ELSE 0 END as has_image " +
+            "CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id) THEN 1 ELSE 0 END as has_image, " +
+            library.util.CoverUrls.SONG_COVER_COLUMNS_SQL + " " +
             "FROM Song s " +
             "JOIN Artist a ON s.artist_id = a.id " +
             "LEFT JOIN Album al ON s.album_id = al.id " +
@@ -2146,6 +2168,7 @@ public class SongService {
             song.put("artistName", rs.getString("artist_name"));
             song.put("albumName", rs.getString("album_name"));
             song.put("hasImage", rs.getInt("has_image") == 1);
+            song.put("coverUrl", library.util.CoverUrls.song(rs));
             return song;
         }, params.toArray());
     }

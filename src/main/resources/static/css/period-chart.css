@@ -13,18 +13,13 @@
     --pd-draft: #fb923c;
 }
 
-/* ── Toolbar ── */
-.pd-toggle-count {
-    margin-left: 4px;
-    font: 700 11px var(--co-num);
-    opacity: 0.7;
+/* ── Toolbar (title pill and tabs come from weekly-chart.css) ── */
+.pd-tone-yearly {
+    --co-tone: #a78bfa;
 }
 
-.pd-toggle-count.pd-over,
-.pd-sub.pd-over,
 .pd-over {
     color: #f87171 !important;
-    opacity: 1;
 }
 
 .pd-save-state {
@@ -238,6 +233,50 @@
     color: #fca5a5;
 }
 
+/* Divider lines (period-chart-lines.js): a dashed amber cut below a position, added from the hover button */
+.pd-table td.wk-c-pos {
+    position: relative;
+}
+
+.pd-table tbody tr.pd-row.pd-line-below > td {
+    border-bottom: 2px dashed #fbbf24 !important;
+}
+
+.pd-line-btn {
+    position: absolute;
+    left: 50%;
+    bottom: -10px;
+    z-index: 2;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    transform: translateX(-50%);
+    border: 1px solid #fbbf24;
+    border-radius: 50%;
+    background: #18181b;
+    color: #fbbf24;
+    font: 700 14px/1 Inter, system-ui, sans-serif;
+    cursor: pointer;
+}
+
+.pd-table tbody tr.pd-row:hover .pd-line-btn:not([hidden]),
+.pd-line-btn:focus-visible {
+    display: inline-flex;
+}
+
+.pd-line-btn:hover {
+    background: #fbbf24;
+    color: #18181b;
+}
+
+.pd-line-btn.pd-line-on:hover {
+    border-color: #f87171;
+    background: #f87171;
+}
+
 /* Open spots in a draft */
 .pd-slot td {
     border-bottom: 1px dashed #26262b !important;
@@ -284,6 +323,31 @@
     margin: 0;
 }
 
+/* ── Draft editor bar: search on the left, progress pips beside it ── */
+.pd-editor-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px 20px;
+    margin-bottom: 18px;
+}
+
+.pd-editor-bar .pd-search {
+    flex: 1 1 340px;
+    margin-bottom: 0;
+}
+
+.pd-editor-bar .pd-search-box {
+    max-width: none;
+}
+
+.pd-editor-bar .pd-progress {
+    flex: 1 1 420px;
+    gap: 10px 24px;
+    margin-bottom: 0;
+    padding: 10px 16px;
+}
+
 /* ── Draft progress ── */
 .pd-progress {
     display: flex;
@@ -295,7 +359,7 @@
 
 .pd-progress-main {
     display: flex;
-    flex: 1 1 420px;
+    flex: 1 1 260px;
     flex-direction: column;
     gap: 8px;
     min-width: 0;
@@ -316,17 +380,6 @@
     flex-direction: column;
     gap: 4px;
     min-width: 120px;
-}
-
-.pd-progress-rule {
-    display: flex;
-    flex: 1 1 260px;
-    flex-direction: column;
-    gap: 4px;
-    padding-left: 18px;
-    border-left: 1px solid var(--co-line);
-    color: #d4d4d8;
-    font-size: 13px;
 }
 
 .pd-blocks {
@@ -494,10 +547,6 @@
 @media (max-width: 768px) {
     .pd-c-edit { width: auto; }
     .pd-ib { width: 30px; height: 30px; }
-    .pd-progress-rule { padding-left: 0; border-left: 0; }
-    .pd-year-seasons { order: 5; width: 100%; }
-}
-
-@media (max-width: 768px) {
+    .pd-year-seasons { justify-content: center; width: 100%; }
     .pd-periodbar .wk-jump select { min-width: 7.5em; }
 }

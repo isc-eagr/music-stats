@@ -118,7 +118,7 @@
     object-fit: cover;
 }
 
-.n1-cover-empty { background: var(--co-fill); }
+.n1-cover-empty { background-color: var(--co-fill); }
 
 .n1-title a, .n1-title span { color: #fff; font-weight: 600; }
 .n1-title a:hover { color: var(--co-accent); }

@@ -2477,7 +2477,8 @@
 
             const detailCell = document.createElement('td');
             detailCell.className = 'mobile-table-detail-cell';
-            detailCell.colSpan = mainRow.cells.length;
+            // Span only the visible cells: with the fixed table layout, columns hidden on mobile would otherwise take width from the parent rows
+            detailCell.colSpan = Array.from(mainRow.cells).filter(c => getComputedStyle(c).display !== 'none').length;
             detailCell.innerHTML = renderArtistMobileTableDetails(mainRow);
 
             detailRow.appendChild(detailCell);

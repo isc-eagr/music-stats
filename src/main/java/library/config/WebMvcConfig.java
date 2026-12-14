@@ -9,13 +9,17 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AutomationBannerInterceptor automationBannerInterceptor;
+    private final OverviewCacheInvalidationInterceptor overviewCacheInvalidationInterceptor;
 
-    public WebMvcConfig(AutomationBannerInterceptor automationBannerInterceptor) {
+    public WebMvcConfig(AutomationBannerInterceptor automationBannerInterceptor,
+                        OverviewCacheInvalidationInterceptor overviewCacheInvalidationInterceptor) {
         this.automationBannerInterceptor = automationBannerInterceptor;
+        this.overviewCacheInvalidationInterceptor = overviewCacheInvalidationInterceptor;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(automationBannerInterceptor);
+        registry.addInterceptor(overviewCacheInvalidationInterceptor);
     }
 }

@@ -118,6 +118,11 @@ public class ChartEntryDTO {
         this.albumHasImage = albumHasImage;
     }
 
+    /** Song entries: album art, else the song's own art, else null (the page shows the generic cover). */
+    public String getSongCoverUrl() {
+        return library.util.CoverUrls.song(songId, hasImage, albumId, albumHasImage);
+    }
+
     public Integer getGenderId() {
         return genderId;
     }

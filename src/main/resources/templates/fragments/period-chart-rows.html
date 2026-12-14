@@ -87,11 +87,8 @@
     th:attr="data-id=${entry.songId},data-gender=${entry.genderId},data-album=${entry.albumName}">
     <th:block th:replace="~{fragments/period-chart-rows :: lead(${entry}, ${editing}, ${medal})}"></th:block>
     <td class="wk-c-cover">
-        <a class="co-cover wk-cover" th:href="@{/songs/{id}(id=${entry.songId})}" tabindex="-1" aria-hidden="true">
-            <img th:if="${entry.albumHasImage and entry.albumId != null}"
-                 th:src="@{/albums/{id}/image(id=${entry.albumId}, thumbnail=true)}" alt="" loading="lazy">
-            <img th:if="${!entry.albumHasImage and entry.hasImage}"
-                 th:src="@{/songs/{id}/image(id=${entry.songId}, thumbnail=true)}" alt="" loading="lazy">
+        <a class="co-cover wk-cover cover-ph-song" th:href="@{/songs/{id}(id=${entry.songId})}" tabindex="-1" aria-hidden="true">
+            <img th:if="${entry.songCoverUrl != null}" th:src="${entry.songCoverUrl}" alt="" loading="lazy">
         </a>
     </td>
     <td class="wk-c-name" th:attr="data-sort-val=${entry.songName}">
@@ -107,7 +104,7 @@
     th:attr="data-id=${entry.albumId},data-gender=${entry.genderId}">
     <th:block th:replace="~{fragments/period-chart-rows :: lead(${entry}, ${editing}, ${medal})}"></th:block>
     <td class="wk-c-cover">
-        <a class="co-cover wk-cover" th:href="@{/albums/{id}(id=${entry.albumId})}" tabindex="-1" aria-hidden="true">
+        <a class="co-cover wk-cover cover-ph-album" th:href="@{/albums/{id}(id=${entry.albumId})}" tabindex="-1" aria-hidden="true">
             <img th:if="${entry.hasImage}" th:src="@{/albums/{id}/image(id=${entry.albumId}, thumbnail=true)}" alt="" loading="lazy">
         </a>
     </td>
@@ -123,13 +120,12 @@
 <div th:fragment="summary(kind, sum, seasonal, year)" class="co-summary wk-summary" th:if="${sum != null}"
      th:with="top=${sum.top()}, ts=${sum.topStats()}">
     <div class="wk-hero" th:classappend="${top.genderId == 2 ? 'ct-male' : (top.genderId == 1 ? 'ct-female' : '')}">
-        <a class="co-cover wk-hero-cover" th:href="${kind == 'album'} ? @{/albums/{id}(id=${top.albumId})} : @{/songs/{id}(id=${top.songId})}" tabindex="-1" aria-hidden="true">
+        <a class="co-cover wk-hero-cover" th:classappend="${kind == 'album'} ? 'cover-ph-album' : 'cover-ph-song'" th:href="${kind == 'album'} ? @{/albums/{id}(id=${top.albumId})} : @{/songs/{id}(id=${top.songId})}" tabindex="-1" aria-hidden="true">
             <th:block th:if="${kind == 'album'}">
                 <img th:if="${top.hasImage}" th:src="@{/albums/{id}/image(id=${top.albumId})}" alt="">
             </th:block>
             <th:block th:unless="${kind == 'album'}">
-                <img th:if="${top.albumHasImage and top.albumId != null}" th:src="@{/albums/{id}/image(id=${top.albumId})}" alt="">
-                <img th:if="${!top.albumHasImage and top.hasImage}" th:src="@{/songs/{id}/image(id=${top.songId})}" alt="">
+                <img th:if="${top.songCoverUrl != null}" th:src="${#strings.replace(top.songCoverUrl, '?thumbnail=true', '')}" alt="">
             </th:block>
         </a>
         <div class="wk-hero-body">
@@ -165,8 +161,9 @@
     </div>
 </div>
 
-<!-- Draft progress: one block per position coloured by gender, the other counters and when Finalize unlocks -->
-<div th:fragment="progress(kind, max, maxExtra, seasonal)" class="co-panel pd-progress" th:attr="data-pd-progress=${kind}">
+<!-- Draft progress: one block per position coloured by gender, plus the bubbling-under counter.
+     When Finalize unlocks is the Finalize button's tooltip. -->
+<div th:fragment="progress(kind, max, maxExtra)" class="co-panel pd-progress" th:attr="data-pd-progress=${kind}">
     <div class="pd-progress-main">
         <div class="pd-progress-head">
             <span class="co-eyebrow" th:text="${kind == 'album' ? 'Albums placed' : 'Songs placed'}">Songs placed</span>
@@ -175,15 +172,10 @@
         <div class="pd-blocks" data-pd-blocks th:style="${'--pd-slots:' + max}" aria-hidden="true">
             <i th:each="n : ${#numbers.sequence(1, max)}"></i>
         </div>
-        <span class="co-hint">One block per position, coloured by gender as you place them</span>
     </div>
     <div th:if="${kind == 'song' and maxExtra > 0}" class="pd-progress-side">
         <span class="co-eyebrow">Bubbling under</span>
         <span class="co-num pd-progress-count"><b data-pd-extra-count>0</b> <span class="ct-dim" th:text="${'/ ' + maxExtra}">/ 5</span></span>
-    </div>
-    <div class="pd-progress-rule">
-        <span class="co-eyebrow">Finalize unlocks when</span>
-        <span th:text="${'the ' + (seasonal ? 'season' : 'year') + ' has ended and the songs and albums charts are full. Each one can be saved on its own once it is full.' + (seasonal ? ' Bubbling under is optional.' : '')}">the season has ended</span>
     </div>
 </div>
 

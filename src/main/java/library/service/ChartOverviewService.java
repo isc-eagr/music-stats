@@ -9,6 +9,8 @@ import library.dto.ChartOverviewRows.SongRow;
 import library.dto.ChartSongOverviewRowDTO;
 import library.dto.PcOverviewRowDTO;
 import library.entity.TrlDebut;
+import library.util.ChartArtistNameResolver;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MultiValueMap;
 
@@ -18,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -91,16 +94,18 @@ public class ChartOverviewService {
     private final BillboardHot100Service billboardService;
     private final OverviewFilterService filterService;
     private final OverviewCacheService cacheService;
+    private final JdbcTemplate jdbcTemplate;
 
     public ChartOverviewService(ChartService chartService, TrlService trlService, PcService pcService,
                                 BillboardHot100Service billboardService, OverviewFilterService filterService,
-                                OverviewCacheService cacheService) {
+                                OverviewCacheService cacheService, JdbcTemplate jdbcTemplate) {
         this.chartService = chartService;
         this.trlService = trlService;
         this.pcService = pcService;
         this.billboardService = billboardService;
         this.filterService = filterService;
         this.cacheService = cacheService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public static String normalizeTab(String tab) {
@@ -203,26 +208,73 @@ public class ChartOverviewService {
             case WEEKLY -> chartService.getChartOverviewArtistRows("weekly", chartService.getChartOverviewSongRows("weekly"),
                     chartService.getChartOverviewAlbumRows("weekly"), includeFeatured);
             case HOT100 -> cacheService.get("billboard:artist:" + includeFeatured,
-                    () -> billboardService.getArtistOverviewRows(billboardSongs(), includeFeatured));
+                    () -> withLibraryNames(billboardService.getArtistOverviewRows(billboardSongs(), includeFeatured)));
             case TRL -> cacheService.get("trl:artist:" + includeFeatured,
-                    () -> trlService.getArtistOverviewRows(trlSongs(), includeFeatured));
+                    () -> withLibraryNames(trlService.getArtistOverviewRows(trlSongs(), includeFeatured)));
             case CUNTDOWN -> cacheService.get("pc:artist:" + includeFeatured,
-                    () -> pcService.getArtistOverviewRows(pcSongs(), includeFeatured));
+                    () -> withLibraryNames(pcService.getArtistOverviewRows(pcSongs(), includeFeatured)));
         };
         return filterService.filter(chart.source(), "artist", rows, filterParams).stream()
                 .map(row -> artist(row, topSong, topAlbum)).toList();
     }
 
     private List<BillboardHot100OverviewRowDTO> billboardSongs() {
-        return cacheService.get("billboard:song", billboardService::getAllOverviewRows);
+        return cacheService.get("billboard:song", () -> withLibraryArtists(billboardService.getAllOverviewRows(),
+                BillboardHot100OverviewRowDTO::getSongId, BillboardHot100OverviewRowDTO::getResolvedArtistId,
+                BillboardHot100OverviewRowDTO::getArtistName, (row, artist) -> {
+                    row.setResolvedArtistId(artist.id());
+                    row.setGenderClass(artist.genderClass());
+                    row.setArtistHasImage(artist.hasImage());
+                }));
     }
 
     private List<TrlDebut> trlSongs() {
-        return cacheService.get("trl:song", trlService::getAllDebuts);
+        return cacheService.get("trl:song", () -> withLibraryArtists(trlService.getAllDebuts(),
+                TrlDebut::getSongId, TrlDebut::getResolvedArtistId, TrlDebut::getArtistName, (row, artist) -> {
+                    row.setResolvedArtistId(artist.id());
+                    row.setGenderClass(artist.genderClass());
+                    row.setArtistHasImage(artist.hasImage());
+                }));
     }
 
     private List<PcOverviewRowDTO> pcSongs() {
-        return cacheService.get("pc:song", pcService::getOverviewRows);
+        return cacheService.get("pc:song", () -> withLibraryArtists(pcService.getOverviewRows(),
+                PcOverviewRowDTO::getSongId, PcOverviewRowDTO::getResolvedArtistId, PcOverviewRowDTO::getArtistName, (row, artist) -> {
+                    row.setResolvedArtistId(artist.id());
+                    row.setGenderClass(artist.genderClass());
+                    row.setArtistHasImage(artist.hasImage());
+                }));
+    }
+
+    /** Library artists show their library name, not a chart credit such as "Rihanna Featuring Drake" from an unlinked entry. */
+    private List<ChartArtistOverviewRowDTO> withLibraryNames(List<ChartArtistOverviewRowDTO> rows) {
+        if (rows.stream().noneMatch(row -> row.getResolvedArtistId() != null)) {
+            return rows;
+        }
+        ChartArtistNameResolver resolver = ChartArtistNameResolver.load(jdbcTemplate);
+        for (ChartArtistOverviewRowDTO row : rows) {
+            String name = resolver.nameOf(row.getResolvedArtistId());
+            if (name != null) row.setArtistName(name);
+        }
+        return rows;
+    }
+
+    /**
+     * Entries not linked to a library song take the library artist their credited name matches, so their gender,
+     * artist link, artist-tab grouping and catalog filters (genre, ethnicity, ...) come from that artist.
+     */
+    private <T> List<T> withLibraryArtists(List<T> rows, Function<T, Integer> songId, Function<T, Integer> artistId,
+                                           Function<T, String> artistName, BiConsumer<T, ChartArtistNameResolver.ArtistRef> apply) {
+        if (rows.stream().noneMatch(row -> songId.apply(row) == null && artistId.apply(row) == null)) {
+            return rows;
+        }
+        ChartArtistNameResolver resolver = ChartArtistNameResolver.load(jdbcTemplate);
+        for (T row : rows) {
+            if (songId.apply(row) != null || artistId.apply(row) != null) continue;
+            ChartArtistNameResolver.ArtistRef artist = resolver.resolve(artistName.apply(row));
+            if (artist != null) apply.accept(row, artist);
+        }
+        return rows;
     }
 
     static SongRow weeklySong(ChartSongOverviewRowDTO r) {
@@ -386,9 +438,7 @@ public class ChartOverviewService {
     }
 
     private static String cover(Integer songId, boolean songImage, Integer albumId, boolean albumImage) {
-        if (albumId != null && albumImage) return "/albums/" + albumId + "/image?thumbnail=true";
-        if (songId != null && songImage) return "/songs/" + songId + "/image?thumbnail=true";
-        return null;
+        return library.util.CoverUrls.song(songId, songImage, albumId, albumImage);
     }
 
     /** The song's own art, shown on hover when the album art is the default cover. */

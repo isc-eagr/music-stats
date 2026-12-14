@@ -92,7 +92,7 @@
 .male-facts-thumb.portrait { width: 36px; height: 54px; justify-self: center; border-radius: 6px; }
 .male-facts-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .male-facts-thumb.portrait img { object-position: center 20%; }
-.male-facts-initial { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; color: var(--male-text); font-weight: 700; background: #172235; }
+.male-facts-initial { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; color: var(--male-text); font-weight: 700; background-color: #172235; }
 .male-facts-podium-image .male-facts-initial { font-size: 40px; }
 .male-facts-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
 .male-facts-name > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

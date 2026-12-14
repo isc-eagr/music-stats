@@ -178,8 +178,11 @@
     <span class="male-facts-thumb" th:classappend="${row.href != null and #strings.startsWith(row.href, '/artists/') ? 'portrait' : ''}">
         <img th:if="${row.imageUrl != null}" loading="lazy" decoding="async" th:src="${row.imageUrl}" alt=""
              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <!-- Songs and albums get the generic note / disc; artists and countries keep their initial -->
         <span class="male-facts-initial" th:style="${row.imageUrl == null ? 'display: flex' : ''}"
-              th:text="${#strings.isEmpty(row.name) ? '?' : #strings.substring(row.name, 0, 1)}">A</span>
+              th:with="cover=${row.href == null ? null : #strings.startsWith(row.href, '/songs/') ? 'cover-ph-song' : #strings.startsWith(row.href, '/albums/') ? 'cover-ph-album' : null}"
+              th:classappend="${cover}"
+              th:text="${cover != null ? '' : #strings.isEmpty(row.name) ? '?' : #strings.substring(row.name, 0, 1)}">A</span>
     </span>
     <span class="male-facts-name">
         <a th:if="${row.href != null}" th:href="${row.href}" th:text="${row.name}">Name</a>

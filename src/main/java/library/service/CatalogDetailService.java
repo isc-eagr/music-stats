@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 /**
  * Detail page for the secondary catalogs (genre, subgenre, language, ethnicity, country): hero totals,
@@ -90,28 +91,46 @@ public class CatalogDetailService {
 
     public record Stat(String label, String value) {}
     public record ListLink(String label, String value, String href) {}
-    /** One gender column: counts, shares (male, other, female add up to 100) and the filtered list links. */
+    /**
+     * One gender column: counts, whole-number shares for the bar heights (male, other, female add up to 100) and the
+     * filtered list links. {@code maleShare} is the two-decimal bar text (no % sign), {@code title} the bar tooltip,
+     * {@code total} the formatted sum of every gender (other included).
+     */
     public record GenderRow(String label, String male, String female, int malePct, int otherPct, int femalePct,
-                            String maleHref, String femaleHref) {}
-    /** {@code href} opens the Songs table filtered by the page item and this row (unset rows filter on an empty value). */
-    public record BreakdownRow(String name, String href, boolean unset, String plays, String time, int malePct, int otherPct, int barPct) {}
+                            String maleHref, String femaleHref, String maleShare, String title, String total) {}
+    /**
+     * {@code href} opens the Songs table filtered by the page item and this row (unset rows filter on an empty value).
+     * {@code male} is the two-decimal male share (no % sign), {@code maleCount} the male plays behind it.
+     */
+    public record BreakdownRow(String name, String href, boolean unset, String plays, String time, int malePct, int otherPct,
+                               int barPct, String male, String maleCount) {}
     /** Plays or time per year stacked by gender, as SVG paths over a 1000 x 220 box. */
     public record Stream(String male, String other, String female, String note) {}
     /** One year under the chart: rank among peers and this item's value, by plays and by time (null rank = no plays). */
     public record YearPill(int year, String label, Integer rank, Integer timeRank, String plays, String time,
                            String playsTitle, String timeTitle) {}
-    public record PeerRow(int rank, String name, String href, String plays, int malePct, int otherPct, int barPct, boolean self) {}
+    /** {@code male} is the two-decimal male share (no % sign), {@code maleCount} the male plays behind it. */
+    public record PeerRow(int rank, String name, String href, String plays, double malePct, int otherPct, int barPct,
+                          boolean self, String male, String maleCount) {
+        public PeerRow withRank(int newRank) {
+            return new PeerRow(newRank, name, href, plays, malePct, otherPct, barPct, self, male, maleCount);
+        }
+    }
     public record Bar(String value, String label, int height, boolean best, String title) {}
-    /** A labelled band behind a group of bars; {@code left} and {@code width} are CSS lengths. */
-    public record Band(String name, int share, String left, String width, String icon) {}
+    /**
+     * A labelled band behind a group of bars; {@code left} and {@code width} are CSS lengths. {@code share} is the
+     * whole-number share, {@code shareText} the shown two-decimal share (no % sign) and {@code count} the plays behind it.
+     */
+    public record Band(String name, int share, String shareText, String count, String left, String width, String icon) {}
     public record Rhythm(List<Band> hourBands, List<Bar> hours, String hourNote,
                          List<Band> weekBands, List<Bar> week, String weekNote,
                          List<Band> monthBands, List<Bar> months, String monthNote, String excludedNote) {}
-    public record MixRow(String name, String href, boolean unset, String share, int malePct, int barPct) {}
+    /** {@code share} and {@code male} are two-decimal shares (no % sign); {@code plays} and {@code maleCount} the plays behind them. */
+    public record MixRow(String name, String href, boolean unset, String share, String plays, String male, String maleCount, int barPct) {}
     public record MixCard(String title, String color, List<MixRow> rows) {}
 
     public record Detail(Dimension dimension, String key, String name, String typeLabel, String parentName,
-                         String parentHref, String theme, String rankLabel, String shareLabel, String firstPlay,
+                         String parentHref, String theme, String rankLabel, String shareLabel, String shareNote, String firstPlay,
                          String lastPlay, List<Stat> stats, List<ListLink> links, List<GenderRow> gender,
                          String breakdownTitle, List<BreakdownRow> breakdown, Stream playsStream, Stream timeStream,
                          List<YearPill> years, List<PeerRow> byPlays, List<PeerRow> byMale, Rhythm rhythm,
@@ -218,16 +237,13 @@ public class CatalogDetailService {
         long[][] counts = {artistCounts, albumCounts, songsBy};
         List<GenderRow> gender = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            long[] c = counts[i];
-            int[] pct = shares(c);
             String base = "/" + listDefs[i][1] + "?" + filter + "&view=table&genderMode=includes&gender=";
-            gender.add(new GenderRow(listDefs[i][0], fmt(c[0]), fmt(c[1]), pct[0], pct[2], pct[1],
+            gender.add(genderRow(listDefs[i][0], counts[i], CatalogDetailService::fmt,
                     genderIds.containsKey(0) ? base + genderIds.get(0) : null,
                     genderIds.containsKey(1) ? base + genderIds.get(1) : null));
         }
-        int[] pp = shares(playsBy), tp = shares(timeBy);
-        gender.add(new GenderRow("Plays", fmt(playsBy[0]), fmt(playsBy[1]), pp[0], pp[2], pp[1], null, null));
-        gender.add(new GenderRow("Time", TimeFormatUtils.formatTime(timeBy[0]), TimeFormatUtils.formatTime(timeBy[1]), tp[0], tp[2], tp[1], null, null));
+        gender.add(genderRow("Plays", playsBy, CatalogDetailService::fmt, null, null));
+        gender.add(genderRow("Time", timeBy, TimeFormatUtils::formatTime, null, null));
 
         // Breakdown table and mix cards from the same song rows
         Dimension bigDim = BIG.get(dim);
@@ -237,7 +253,7 @@ public class CatalogDetailService {
         for (Agg a : bigAggs) {
             int[] s = shares(a.playsBy);
             breakdown.add(new BreakdownRow(label(bigDim, a.key, names), songsHref(filter, bigDim, a.key), a.key == null,
-                    fmt(a.plays), TimeFormatUtils.formatTime(a.time), s[0], s[2], pct(a.plays, bigMax)));
+                    fmt(a.plays), TimeFormatUtils.formatTime(a.time), s[0], s[2], pct(a.plays, bigMax), malePct2(a.playsBy), fmt(a.playsBy[0])));
         }
         List<MixCard> mixes = new ArrayList<>();
         for (Dimension md : MIXES.get(dim)) {
@@ -247,7 +263,7 @@ public class CatalogDetailService {
             for (Agg a : aggs) {
                 if (a.plays == 0) continue;
                 rows.add(new MixRow(label(md, a.key, names), songsHref(filter, md, a.key), a.key == null,
-                        share(a.plays, plays), shares(a.playsBy)[0], pct(a.plays, max)));
+                        pct2(a.plays, plays), fmt(a.plays), malePct2(a.playsBy), fmt(a.playsBy[0]), pct(a.plays, max)));
             }
             mixes.add(new MixCard(md.plural, MIX_COLORS.get(md), rows));
         }
@@ -308,23 +324,24 @@ public class CatalogDetailService {
         int selfRank = 0;
         for (int i = 0; i < peers.size(); i++) {
             var e = peers.get(i);
-            int[] s = shares(e.getValue());
+            long[] v = e.getValue();
+            int[] s = shares(v);
+            long gendered = v[0] + v[1] + v[2];
             boolean self = e.getKey().equals(key);
             if (self) selfRank = i + 1;
-            byPlays.add(new PeerRow(i + 1, label(dim, e.getKey(), names), dim.detailHref(e.getKey()), fmt(e.getValue()[3]),
-                    s[0], s[2], pct(e.getValue()[3], peerMax), self));
+            byPlays.add(new PeerRow(i + 1, label(dim, e.getKey(), names), dim.detailHref(e.getKey()), fmt(v[3]),
+                    gendered == 0 ? 0 : v[0] * 100.0 / gendered, s[2], pct(v[3], peerMax), self, malePct2(v), fmt(v[0])));
         }
-        List<PeerRow> sortedByMale = byPlays.stream().sorted(Comparator.comparingInt(PeerRow::malePct).reversed()
+        List<PeerRow> sortedByMale = byPlays.stream().sorted(Comparator.comparingDouble(PeerRow::malePct).reversed()
                 .thenComparing(PeerRow::rank)).toList();
         List<PeerRow> byMale = new ArrayList<>();
-        for (int i = 0; i < sortedByMale.size(); i++) {
-            PeerRow r = sortedByMale.get(i);
-            byMale.add(new PeerRow(i + 1, r.name(), r.href(), r.plays(), r.malePct(), r.otherPct(), r.barPct(), r.self()));
-        }
+        for (int i = 0; i < sortedByMale.size(); i++) byMale.add(sortedByMale.get(i).withRank(i + 1));
 
         Long allPlays = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Play WHERE song_id IS NOT NULL", Long.class);
         String rankLabel = selfRank == 0 ? null : "#" + selfRank + " of " + peers.size() + " " + dim.plural.toLowerCase(Locale.ROOT);
-        String shareLabel = allPlays == null || allPlays == 0 || plays == 0 ? null : share(plays, allPlays) + "% of all your plays";
+        boolean hasShare = allPlays != null && allPlays > 0 && plays > 0;
+        String shareLabel = hasShare ? pct2(plays, allPlays) + "% of all your plays" : null;
+        String shareNote = hasShare ? fmt(plays) + " of " + fmt(allPlays) + " plays" : null;
 
         String[] span = jdbcTemplate.queryForObject("SELECT MIN(p.play_date) AS f, MAX(p.play_date) AS l FROM Play p JOIN Song s ON s.id = p.song_id"
                 + " JOIN Artist ar ON ar.id = s.artist_id LEFT JOIN Album al ON al.id = s.album_id WHERE " + dim.songExpr + " = ?",
@@ -351,7 +368,7 @@ public class CatalogDetailService {
             }
         }
 
-        return Optional.of(new Detail(dim, key, name, typeLabel, parentName, parentHref, theme, rankLabel, shareLabel,
+        return Optional.of(new Detail(dim, key, name, typeLabel, parentName, parentHref, theme, rankLabel, shareLabel, shareNote,
                 firstPlay, lastPlay, stats, links, gender, bigDim.plural, breakdown, playsStream, timeStream, years,
                 byPlays, byMale, rhythm(dim, keyParam), mixes, plays));
     }
@@ -526,6 +543,7 @@ public class CatalogDetailService {
         return rhythm(hours, week, months, excluded[0]);
     }
 
+    /** Band shares and peak notes carry two decimals and the plays behind them. */
     static Rhythm rhythm(long[] hours, long[] week, long[] months, long excluded) {
         long hSum = sum(hours), hMax = max(hours);
         String[] bandNames = {"Night", "Morning", "Afternoon", "Evening"};
@@ -533,7 +551,7 @@ public class CatalogDetailService {
         for (int i = 0; i < 4; i++) {
             long part = 0;
             for (int h = i * 6; h < i * 6 + 6; h++) part += hours[h];
-            hourBands.add(new Band(bandNames[i], hSum == 0 ? 0 : (int) Math.round(part * 100.0 / hSum), (i * 25) + "%", null, null));
+            hourBands.add(band(bandNames[i], part, hSum, (i * 25) + "%", null, null));
         }
         int peakHour = indexOfMax(hours);
         List<Bar> hourBars = new ArrayList<>();
@@ -542,7 +560,7 @@ public class CatalogDetailService {
                     hMax > 0 && h == peakHour, String.format("%02d:00 · %s plays", h, fmt(hours[h]))));
         }
         String hourNote = hSum == 0 ? "No listen times recorded"
-                : String.format(Locale.US, "Peak hour %02d:00 · %.1f%% of plays", peakHour, hours[peakHour] * 100.0 / hSum);
+                : String.format(Locale.US, "Peak hour %02d:00 · ", peakHour) + peakShare(hours[peakHour], hSum);
 
         long wSum = sum(week);
         List<Band> weekBands = List.of(
@@ -551,7 +569,7 @@ public class CatalogDetailService {
         List<Bar> weekBars = columnBars(week, WEEKDAYS, WEEKDAY_NAMES);
         int peakDay = indexOfMax(week);
         String weekNote = wSum == 0 ? "No plays yet"
-                : String.format(Locale.US, "Peak day %s · %.1f%% of plays", WEEKDAY_NAMES[peakDay], week[peakDay] * 100.0 / wSum);
+                : "Peak day " + WEEKDAY_NAMES[peakDay] + " · " + peakShare(week[peakDay], wSum);
 
         long mSum = sum(months);
         long winter = months[0] + months[1] + months[11];
@@ -565,7 +583,7 @@ public class CatalogDetailService {
         List<Bar> monthBars = columnBars(months, initials, MONTHS);
         int peakMonth = indexOfMax(months);
         String monthNote = mSum == 0 ? "No plays yet"
-                : String.format(Locale.US, "Peak month %s · %.1f%% of plays", MONTHS[peakMonth], months[peakMonth] * 100.0 / mSum);
+                : "Peak month " + MONTHS[peakMonth] + " · " + peakShare(months[peakMonth], mSum);
 
         String excludedNote = excluded == 0 ? null : "Leaves out " + fmt(excluded) + " plays from "
                 + DetailPlaysService.displayDate(MaleFunFactsService.EXCLUDED_DAY) + ", the initial Last.fm load without real listen dates.";
@@ -577,7 +595,17 @@ public class CatalogDetailService {
         int gaps = (columns - 1) * 6;
         String left = "calc((100% - " + gaps + "px) * " + first + " / " + columns + " + " + (first * 6) + "px)";
         String width = "calc((100% - " + gaps + "px) * " + count + " / " + columns + " + " + ((count - 1) * 6) + "px)";
-        return new Band(name, total == 0 ? 0 : (int) Math.round(part * 100.0 / total), left, width, icon);
+        return band(name, part, total, left, width, icon);
+    }
+
+    private static Band band(String name, long part, long total, String left, String width, String icon) {
+        int share = total == 0 ? 0 : (int) Math.round(part * 100.0 / total);
+        return new Band(name, share, pct2(part, total), fmt(part) + " plays", left, width, icon);
+    }
+
+    /** "1,234 plays · 12.34%". */
+    private static String peakShare(long part, long total) {
+        return fmt(part) + " plays · " + pct2(part, total) + "%";
     }
 
     private static List<Bar> columnBars(long[] values, String[] labels, String[] names) {
@@ -628,12 +656,24 @@ public class CatalogDetailService {
         return max == 0 ? 0 : (int) Math.max(v > 0 ? 2 : 0, Math.round(v * 100.0 / max));
     }
 
-    /** Share of a whole as text: one decimal under 10%, none above, "<0.1" for tiny ones. */
-    static String share(long part, long whole) {
-        if (whole == 0) return "0";
-        double p = part * 100.0 / whole;
-        if (p > 0 && p < 0.1) return "<0.1";
-        return p < 10 ? String.format(Locale.US, "%.1f", p) : String.valueOf(Math.round(p));
+    /** Share of a whole with two decimals, no % sign ("75.24"); "0.00" when the whole is empty. */
+    static String pct2(long part, long whole) {
+        return whole == 0 ? "0.00" : String.format(Locale.US, "%.2f", part * 100.0 / whole);
+    }
+
+    /** Male share of values bucketed {male, female, other}, two decimals, no % sign. */
+    static String malePct2(long[] by) {
+        return pct2(by[0], by[0] + by[1] + by[2]);
+    }
+
+    /** Gender column with two-decimal shares; the tooltip gives each gender's value ({@code f} formats it) next to its share. */
+    static GenderRow genderRow(String label, long[] v, Function<Long, String> f, String maleHref, String femaleHref) {
+        int[] s = shares(v);
+        long total = v[0] + v[1] + v[2];
+        String title = f.apply(v[0]) + " male · " + pct2(v[0], total) + "% · " + f.apply(v[1]) + " female · " + pct2(v[1], total) + "%"
+                + (v[2] > 0 ? " · " + f.apply(v[2]) + " other · " + pct2(v[2], total) + "%" : "");
+        return new GenderRow(label, f.apply(v[0]), f.apply(v[1]), s[0], s[2], s[1], maleHref, femaleHref, pct2(v[0], total), title,
+                f.apply(total));
     }
 
     /** Songs table filtered by the page item ({@code filter}) and the {@code by} value, or by {@code by} being empty. */

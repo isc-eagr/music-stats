@@ -218,7 +218,7 @@ public class SongRepository {
                 COALESCE(play_stats.years_listened, 0) as years_listened,
                 ar.country as country,
                 s.organized,
-                CASE WHEN alb.image IS NOT NULL THEN 1 ELSE 0 END as album_has_image,
+                CASE WHEN alb.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = alb.id) THEN 1 ELSE 0 END as album_has_image,
                 s.is_single,
                 ar.birth_date,
                 ar.death_date,

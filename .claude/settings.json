@@ -10,7 +10,9 @@
       "Bash(*music-stats.bat*)",
       "Bash(*deploy-prod.bat*)",
       "PowerShell(*music-stats.bat*)",
-      "PowerShell(*deploy-prod.bat*)"
+      "PowerShell(*deploy-prod.bat*)",
+      "Bash(*install-autostart.ps1*)",
+      "PowerShell(*install-autostart.ps1*)"
     ],
     "deny": [
       "Bash(git push:*)",
