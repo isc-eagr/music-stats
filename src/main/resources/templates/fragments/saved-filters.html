@@ -1,26 +1,33 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
+<!-- Saved filters sit behind one small button; the pick and save pills open in a popover under it -->
 <div th:fragment="saved-filters" class="saved-filters" data-saved-filter-widget>
-    <span class="saved-filters-title">Saved</span>
-    <div class="saved-filter-group">
-        <select class="saved-filter-select" aria-label="Saved filters">
-            <option value="">None</option>
-        </select>
-        <button type="button" class="saved-filter-icon-btn saved-filter-apply" title="Apply" aria-label="Apply saved filter" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
-        </button>
-        <button type="button" class="saved-filter-icon-btn saved-filter-delete" title="Delete" aria-label="Delete saved filter" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
-        </button>
+    <button type="button" class="saved-filters-toggle toolbar-btn"title="Saved filters" aria-label="Saved filters" aria-haspopup="true" aria-expanded="false" onclick="toggleSavedFilters(this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+        <span class="saved-filters-toggle-label">Saved</span>
+    </button>
+    <div class="saved-filters-panel" hidden>
+        <span class="saved-filters-title">Saved filters</span>
+        <div class="saved-filter-group">
+            <select class="saved-filter-select" aria-label="Saved filters">
+                <option value="">None</option>
+            </select>
+            <button type="button" class="saved-filter-icon-btn saved-filter-apply" title="Apply" aria-label="Apply saved filter" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+            </button>
+            <button type="button" class="saved-filter-icon-btn saved-filter-delete" title="Delete" aria-label="Delete saved filter" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+            </button>
+        </div>
+        <div class="saved-filter-group">
+            <input type="text" class="saved-filter-name" maxlength="80" autocomplete="off" placeholder="Name current filters" aria-label="Name for new saved filter">
+            <button type="button" class="saved-filter-icon-btn saved-filter-save" title="Save" aria-label="Save current filters">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+        </div>
+        <div class="saved-filter-status" aria-live="polite"></div>
     </div>
-    <div class="saved-filter-group">
-        <input type="text" class="saved-filter-name" maxlength="80" autocomplete="off" placeholder="Name current filters" aria-label="Name for new saved filter">
-        <button type="button" class="saved-filter-icon-btn saved-filter-save" title="Save" aria-label="Save current filters">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-    </div>
-    <div class="saved-filter-status" aria-live="polite"></div>
 </div>
 </body>
 </html>

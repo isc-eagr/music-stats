@@ -134,10 +134,6 @@
 /* ── Cards ── */
 .container-wide.dt-page .cd-card { padding: 18px 20px; min-width: 0; }
 
-.cd-row { display: flex; flex-wrap: wrap; gap: 16px; }
-.cd-row > .cd-gender { flex: 1 1 340px; }
-.cd-row > .cd-break { flex: 1.4 1 440px; }
-
 .cd-head {
     display: flex;
     justify-content: space-between;
@@ -164,84 +160,53 @@
 .cd-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
 .cd-scroll:hover::-webkit-scrollbar-thumb, .cd-scroll:focus-within::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); }
 
-/* ── Gender breakdown: stacked columns ── */
-.cd-gcols {
+/* ── Hero bars: label and total, a slim male / female / other bar, the two shares, an optional note ── */
+.cd-bars {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 10px;
-    height: 250px;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 16px 24px;
 }
 
-.cd-gcol { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-align: center; }
+.cd-bar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cd-bar-hd { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: inherit; text-decoration: none; }
 
-.cd-gv { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cd-gv.is-f { color: #f9a8d4; }
-.cd-gv.is-m { color: #93c5fd; }
-.cd-page a.cd-gv { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.2); text-underline-offset: 3px; }
-.cd-page a.cd-gv:hover { color: #fff; }
-
-.cd-gbar {
-    flex: 1;
+.cd-bar-l {
     display: flex;
-    flex-direction: column;
-    border-radius: 10px;
-    overflow: hidden;
-    background: rgba(255, 255, 255, 0.04);
-}
-
-.cd-gbar .is-f { background: var(--cd-f); }
-.cd-gbar .is-o { background: var(--cd-o); }
-
-.cd-gbar .is-m {
-    flex: 1;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    padding-bottom: 8px;
-    background: var(--cd-m);
-    color: #08111f;
-    font-size: 15px;
-}
-
-.cd-glabel { font-size: 13px; font-weight: 700; color: #f3f4f6; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Number and word wrap onto two lines when the column gets narrow, instead of cutting off */
-.cd-gtotal { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 4px; line-height: 1.2; }
-.cd-gtotal b { font-size: 12px; color: #e5e7eb; white-space: nowrap; }
-.cd-gtotal small { font-size: 10px; color: #9ca3af; }
-/* Narrow card: every total stacks the same way so the bars stay the same height, and the bar % shrinks to fit */
-.cd-gender { container-type: inline-size; }
-@container (max-width: 520px) {
-    .cd-gtotal { flex-direction: column; align-items: center; }
-    .cd-gbar .is-m { font-size: 12px; }
-}
-
-/* ── Breakdown table ── */
-.cd-brow {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 64px 64px 70px;
-    gap: 8px;
     align-items: center;
-    padding: 6px 4px;
-    border-radius: 8px;
-    font-size: 13px;
-}
-
-.cd-page a.cd-brow:hover { background: rgba(255, 255, 255, 0.04); }
-.cd-brow > :not(:first-child) { text-align: right; }
-.cd-brow.is-unset .cd-bname > span:first-child { color: #8b8b93; font-style: italic; }
-
-.cd-bhead {
+    gap: 4px;
+    min-width: 0;
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: #6b7280;
+    color: #9ca3af;
+    white-space: nowrap;
 }
 
-.cd-bname-h { color: var(--ad-lbl); letter-spacing: 0.12em; }
-.cd-bname { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.cd-bname > span:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-bar-hd.is-link .cd-bar-l { color: var(--ad-t); }
+.cd-bar-hd.is-link:hover .cd-bar-l > span { text-decoration: underline; text-underline-offset: 3px; }
+.cd-bar-l .dt-ico { flex: none; width: 12px; height: 12px; stroke-width: 2.4; }
+.cd-bar-v { font-size: 22px; font-weight: 700; line-height: 1; white-space: nowrap; color: #f3f4f6; }
 
+.cd-bar-track { display: flex; gap: 3px; height: 6px; }
+.cd-bar-track i { min-width: 0; border-radius: 3px; }
+.cd-bar-track .is-m { background: linear-gradient(90deg, #3b82f6, #60a5fa); box-shadow: 0 0 10px rgba(96, 165, 250, 0.35); }
+.cd-bar-track .is-f { background: linear-gradient(90deg, #f472b6, #f9a8d4); box-shadow: 0 0 10px rgba(244, 114, 182, 0.35); }
+.cd-bar-track .is-o { background: #71717a; }
+.cd-bar-track .is-empty { flex: 1 1 0; background: rgba(255, 255, 255, 0.08); }
+
+.cd-bar-pc { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.cd-bar-pc .is-m { color: #93c5fd; }
+.cd-bar-pc .is-f { color: #f9a8d4; }
+.cd-page a.cd-bar-pc, .cd-page .cd-bar-pc a { text-decoration: none; }
+.cd-page .cd-bar-pc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.cd-bar-n { font-size: 11px; font-weight: 600; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-bar-n.is-up { color: #86efac; }
+.cd-bar-n.is-down { color: #fdba74; }
+
+
+/* ── Gender split bar (breakdown and mix rows, peers) ── */
 .cd-bbar, .cd-pbar {
     display: flex;
     height: 6px;
@@ -359,26 +324,30 @@
 .cd-when-grid.is-pair .cd-when-hours { grid-column: auto; }
 
 /* ── Mix cards ── */
-.cd-mixes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+/* The breakdown leads the row and every card gets the same width; the cards wrap and each row stretches
+   to fill, so no gaps are left whatever the number of mix cards */
+.cd-mixes { display: flex; flex-wrap: wrap; gap: 16px; }
+.cd-mixes > * { flex: 1 1 280px; min-width: 0; margin: 0; }
 
+/* One layout for the breakdown and mix cards: name with its gender split bar, then Plays, Time, Male (plays) and
+   Male time, each value with its share under it */
 .cd-mrow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 74px 70px;
+    grid-template-columns: minmax(0, 1fr) repeat(4, minmax(48px, auto));
     gap: 8px;
     align-items: center;
-    padding: 5px 4px;
+    padding: 6px 4px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 12.5px;
 }
 
 .cd-page a.cd-mrow:hover { background: rgba(255, 255, 255, 0.04); }
 .cd-mrow > :not(:first-child) { text-align: right; }
-.cd-mrow > .cd-male { font-size: 12px; }
 .cd-mrow.is-unset .cd-mname > span:first-child { color: #8b8b93; font-style: italic; }
-.cd-mname { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.cd-mname > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cd-mbar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
-.cd-mbar i { display: block; height: 100%; border-radius: 999px; background: var(--mix); }
+.cd-mhead { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; }
+.cd-mname-h { color: var(--ad-lbl); letter-spacing: 0.12em; }
+.cd-mname { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cd-mname > span:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Two-decimal shares with the count behind them ── */
 .cd-pc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
@@ -395,4 +364,6 @@
     .cd-peer-cols, .cd-when-grid, .cd-when-grid.is-pair { grid-template-columns: minmax(0, 1fr); }
     .cd-peer { grid-template-columns: 22px 80px minmax(0, 1fr) 100px; }
     .cd-pill > span, .cd-pv small { font-size: 8px; }
+    /* Many years on a phone: each year's full total reads bottom-up so it fits its narrow column */
+    .cd-pills.is-dense .cd-pv small { writing-mode: vertical-rl; transform: rotate(180deg); min-height: 30px; line-height: 1; }
 }

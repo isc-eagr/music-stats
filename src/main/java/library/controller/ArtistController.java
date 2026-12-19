@@ -2,7 +2,6 @@ package library.controller;
 
 import library.dto.ArtistCardDTO;
 import library.dto.ArtistSongDTO;
-import library.dto.ChartFilterDTO;
 import library.dto.FeaturedArtistCardDTO;
 import library.dto.BreakdownDTO;
 import library.dto.CatalogBreakdownCounts;
@@ -11,9 +10,7 @@ import library.repository.LookupRepository;
 import library.service.AppConfigService;
 import library.service.ArtistService;
 import library.service.BillboardHot100Service;
-import library.service.CatalogChartService;
 import library.service.ChartService;
-import library.service.ChartFilterRequestFactory;
 import library.service.ItunesService;
 import library.service.PcService;
 import library.service.ThemeService;
@@ -23,8 +20,8 @@ import library.service.DetailAssociationsService;
 import library.service.DetailChartHistoryService;
 import library.service.DetailPlaysService;
 import library.util.ArtistGeneralSummaries;
+import library.util.CatalogLimit;
 import library.util.DateFormatUtils;
-import library.util.GraphsNavigation;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -54,8 +51,6 @@ public class ArtistController {
     private final BillboardHot100Service billboardHot100Service;
     private final PcService pcService;
     private final TrlService trlService;
-    private final CatalogChartService catalogChartService;
-    private final ChartFilterRequestFactory chartFilterRequestFactory;
     private final TagService tagService;
     private final DetailPlaysService detailPlaysService;
     private final DetailAssociationsService detailAssociationsService;
@@ -64,7 +59,6 @@ public class ArtistController {
     public ArtistController(ArtistService artistService, ChartService chartService, LookupRepository lookupRepository,
                              ItunesService itunesService, ThemeService themeService, AppConfigService appConfigService,
                              BillboardHot100Service billboardHot100Service, PcService pcService, TrlService trlService,
-                             CatalogChartService catalogChartService, ChartFilterRequestFactory chartFilterRequestFactory,
                              TagService tagService, DetailPlaysService detailPlaysService,
                              DetailAssociationsService detailAssociationsService,
                              DetailChartHistoryService detailChartHistoryService) {
@@ -78,8 +72,6 @@ public class ArtistController {
         this.billboardHot100Service = billboardHot100Service;
         this.pcService = pcService;
         this.trlService = trlService;
-        this.catalogChartService = catalogChartService;
-        this.chartFilterRequestFactory = chartFilterRequestFactory;
         this.tagService = tagService;
         this.detailPlaysService = detailPlaysService;
         this.detailAssociationsService = detailAssociationsService;
@@ -148,11 +140,6 @@ public class ArtistController {
         });
     }
     
-    @GetMapping(params = "view=graphs")
-    public String graphs(HttpServletRequest request) {
-        return GraphsNavigation.redirectToPlayground(request, "artists");
-    }
-
     @GetMapping
     public String listArtists(
             @RequestParam(required = false) String q,
@@ -221,8 +208,8 @@ public class ArtistController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer perpage,
             @RequestParam(defaultValue = "false") boolean includeExtendedStats,
+            @RequestParam(required = false) Integer top,
             @RequestParam(defaultValue = "false") boolean lazyCard,
-            @RequestParam(defaultValue = "false") boolean filtersOnly,
             Model model) {
         
         // Convert date formats from dd/mm/yyyy to yyyy-MM-dd for database queries
@@ -241,14 +228,14 @@ public class ArtistController {
         String deathDateFromConverted = DateFormatUtils.convertToIsoFormat(deathDateFrom);
         String deathDateToConverted = DateFormatUtils.convertToIsoFormat(deathDateTo);
         int effectivePerPage = lazyCard ? 1
-                : filtersOnly ? 1
                 : appConfigService.normalizePageSize(perpage, appConfigService.getArtistsListPageSize());
         
         // Pre-compute iTunes artist IDs once for all 3 queries
-        String itunesIdsJson = filtersOnly ? null : artistService.getItunesArtistIdsJson(inItunes);
+        String itunesIdsJson = artistService.getItunesArtistIdsJson(inItunes);
         
         // Get filtered and sorted artists
-        List<ArtistCardDTO> artists = filtersOnly ? List.of() : artistService.getArtists(
+        Integer limitTop = CatalogLimit.normalize(top);
+        CatalogLimit.PageFetcher<ArtistCardDTO> fetchArtists = (pageIndex, size, extended) -> artistService.getArtists(
                 q, gender, genderMode, ethnicity, ethnicityMode, genre, genreMode, 
                 subgenre, subgenreMode, language, languageMode, country, countryMode,
                 tag, tagMode,
@@ -264,12 +251,13 @@ public class ArtistController {
                 songCountMin, songCountMax,
                 itunesPresenceMin, itunesPresenceMax,
                 includeMain, includeGroups, includeFeatured,
-                sortby, sortdir, sortby2, sortdir2, sortby3, sortdir3, randomSeed, page, effectivePerPage,
-                includeExtendedStats
+                sortby, sortdir, sortby2, sortdir2, sortby3, sortdir3, randomSeed, pageIndex, size,
+                extended
         );
+        List<ArtistCardDTO> artists = CatalogLimit.trimPage(fetchArtists.fetch(page, effectivePerPage, includeExtendedStats), page, effectivePerPage, limitTop);
         
         // Get total count for pagination
-        long totalCount = filtersOnly || lazyCard ? artists.size() : artistService.countArtists(q, gender, genderMode, ethnicity,
+        long totalCount = lazyCard ? artists.size() : artistService.countArtists(q, gender, genderMode, ethnicity,
                 ethnicityMode, genre, genreMode, subgenre, subgenreMode, language, 
                 languageMode, country, countryMode,
                 tag, tagMode,
@@ -285,10 +273,15 @@ public class ArtistController {
                 songCountMin, songCountMax,
                 itunesPresenceMin, itunesPresenceMax,
                 includeMain, includeGroups, includeFeatured);
+        long filteredCount = totalCount;
+        totalCount = CatalogLimit.capTotal(totalCount, limitTop);
         int totalPages = (int) Math.ceil((double) totalCount / effectivePerPage);
         
         // Gender, genre, ethnicity, language and country tiles for the filtered dataset
-        CatalogBreakdownCounts breakdownCounts = filtersOnly || lazyCard ? CatalogBreakdownCounts.empty() : artistService.countArtistBreakdowns(q, gender, genderMode, ethnicity,
+        CatalogBreakdownCounts breakdownCounts = lazyCard ? CatalogBreakdownCounts.empty()
+                : CatalogLimit.cuts(limitTop, filteredCount) ? CatalogLimit.countBreakdowns(fetchArtists.fetch(0, limitTop, false),
+                        ArtistCardDTO::getGenderId, ArtistCardDTO::getGenreId, ArtistCardDTO::getEthnicityId, ArtistCardDTO::getLanguageId, ArtistCardDTO::getCountry)
+                : artistService.countArtistBreakdowns(q, gender, genderMode, ethnicity,
                 ethnicityMode, genre, genreMode, subgenre, subgenreMode, language, 
                 languageMode, country, countryMode,
                 tag, tagMode,
@@ -315,6 +308,7 @@ public class ArtistController {
         model.addAttribute("artistRankings", lazyCard && !artists.isEmpty()
                 ? java.util.Map.of(artists.getFirst().getId(), artistService.getAllArtistRankings(artists.getFirst().getId()))
                 : java.util.Collections.emptyMap());
+        model.addAttribute("listTop", limitTop);
         model.addAttribute("breakdowns", BreakdownDTO.forCatalog(breakdownCounts, lookupRepository.getAllGenders(),
                 lookupRepository.getAllGenres(), lookupRepository.getAllEthnicities(), lookupRepository.getAllLanguages()));
         model.addAttribute("currentPage", page);
@@ -432,7 +426,7 @@ public class ArtistController {
         model.addAttribute("themes", themeService.getAllThemes());
         model.addAttribute("activeTheme", themeService.getActiveTheme().orElse(null));
         
-        return filtersOnly ? "artists/list :: #filterForm" : "artists/list";
+        return "artists/list";
     }
 
     @GetMapping("/api")
@@ -503,7 +497,8 @@ public class ArtistController {
             @RequestParam(required = false) Integer randomSeed,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer perpage,
-            @RequestParam(defaultValue = "false") boolean includeExtendedStats) {
+            @RequestParam(defaultValue = "false") boolean includeExtendedStats,
+            @RequestParam(required = false) Integer top) {
 
         String firstListenedDateConverted = DateFormatUtils.convertToIsoFormat(firstListenedDate);
         String firstListenedDateFromConverted = DateFormatUtils.convertToIsoFormat(firstListenedDateFrom);
@@ -542,6 +537,8 @@ public class ArtistController {
                 sortby, sortdir, sortby2, sortdir2, sortby3, sortdir3, randomSeed, page, effectivePerPage,
                 includeExtendedStats
         );
+        Integer limitTop = CatalogLimit.normalize(top);
+        artists = CatalogLimit.trimPage(artists, page, effectivePerPage, limitTop);
 
         long totalCount = artistService.countArtists(q, gender, genderMode, ethnicity,
                 ethnicityMode, genre, genreMode, subgenre, subgenreMode, language,
@@ -562,37 +559,12 @@ public class ArtistController {
 
         Map<String, Object> result = new HashMap<>();
         result.put("items", artists);
-        result.put("totalCount", totalCount);
+        result.put("totalCount", CatalogLimit.capTotal(totalCount, limitTop));
         result.put("page", page);
         result.put("perPage", effectivePerPage);
         return result;
     }
 
-    @GetMapping("/api/charts/{tab}")
-    @ResponseBody
-    public Map<String, Object> artistChartsData(
-            @PathVariable String tab,
-            HttpServletRequest request,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit,
-            @RequestParam(required = false) String limitEntity) {
-
-        ChartFilterDTO filter = chartFilterRequestFactory.build(request, includeGroups, includeFeatured, limit, limitEntity, "artist");
-
-        return switch (tab) {
-            case "general" -> catalogChartService.getGeneralChartData(filter);
-            case "genre" -> catalogChartService.getGenreChartData(filter);
-            case "subgenre" -> catalogChartService.getSubgenreChartData(filter);
-            case "ethnicity" -> catalogChartService.getEthnicityChartData(filter);
-            case "language" -> catalogChartService.getLanguageChartData(filter);
-            case "country" -> catalogChartService.getCountryChartData(filter);
-            case "releaseYear" -> catalogChartService.getReleaseYearChartData(filter);
-            case "listenYear" -> catalogChartService.getListenYearChartData(filter);
-            default -> throw new IllegalArgumentException("Unknown charts tab: " + tab);
-        };
-    }
-    
     /** Plays tab: the latest overall rank moves, loaded when the tab is opened (it replays the whole play history). */
     @GetMapping("/{id}/rank-moves")
     @ResponseBody

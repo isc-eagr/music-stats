@@ -22,8 +22,8 @@ public class GenderController {
     @GetMapping
     public String listGenders(
             @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "name") String sortby,
-            @RequestParam(defaultValue = "asc") String sortdir,
+            @RequestParam(defaultValue = "plays") String sortby,
+            @RequestParam(defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
             Model model) {
         
@@ -43,7 +43,6 @@ public class GenderController {
         model.addAttribute("searchQuery", q);
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "name");
         
         return "genders/list";
     }

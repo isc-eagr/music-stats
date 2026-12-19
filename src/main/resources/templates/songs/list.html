@@ -18,7 +18,7 @@
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script th:src="@{/js/list-utils.js(v=2)}"></script>
+    <script th:src="@{/js/list-utils.js(v=3)}"></script>
     <script th:src="@{/js/song-creation.js}"></script>
     <script th:src="@{/js/graphs.js}"></script>
 </head>
@@ -32,8 +32,6 @@
                     <h1 class="catalog-toolbar-title">Songs</h1>
                 </div>
                 <div class="catalog-toolbar-actions">
-                    <a th:href="@{/playground(view='graphs',source='songs')}" class="toolbar-btn"
-                       data-graphs-source="songs" onclick="return openPlaygroundGraphs(event)">Explore graphs</a>
                     <button type="button" class="btn-playlist toolbar-btn desktop-only" onclick="openSongsPlaylistGenerator()">Generate Playlist</button>
                     <button id="loadAllResultsButton" type="button" class="toolbar-btn" hidden onclick="window.loadAllVisibleResults && window.loadAllVisibleResults()">Load all</button>
                     <button type="button" class="toolbar-btn toolbar-btn-primary" onclick="openCreateModal()">New Song</button>
@@ -149,6 +147,7 @@
                         </div>
                 </div>
                 
+                <label th:replace="~{fragments/list-limit :: list-limit(${listTop})}"></label>
                 <div class="catalog-toolbar-control-actions">
                     <div class="filters" id="filterPanel">
                         <div class="filter-header">
@@ -1856,7 +1855,7 @@
                     <div class="gc-fade"></div>
 
                     <a th:if="${song.country != null and @countryCodeMapper.getCode(song.country) != null}"
-                       th:href="@{/songs(country=${song.country},countryMode='includes')}"
+                       th:href="@{/songs(country=${song.country},countryMode='includes',view='table')}"
                        class="flag-overlay"
                        th:title="${song.country}">
                         <img th:src="@{https://flagcdn.com/w40/{code}.png(code=${@countryCodeMapper.getCode(song.country)})}"
@@ -1992,12 +1991,12 @@
                     <div class="card-modal-text-stats">
                         <div class="mm-ranks" th:with="rankMap=${songRankings.get(song.id)}">
                             <p class="mm-cap">Ranks</p>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Gender', ${song.genderName}, ${rankMap != null ? rankMap.get('gender') : null}, @{/songs(gender=${song.genderId},genderMode='includes')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Genre', ${song.genreName}, ${rankMap != null ? rankMap.get('genre') : null}, @{/songs(genre=${song.genreId},genreMode='includes')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Subgenre', ${song.subgenreName}, ${rankMap != null ? rankMap.get('subgenre') : null}, @{/songs(subgenre=${song.subgenreId},subgenreMode='includes')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Ethnicity', ${song.ethnicityName}, ${rankMap != null ? rankMap.get('ethnicity') : null}, @{/songs(ethnicity=${song.ethnicityId},ethnicityMode='includes')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Country', ${song.country}, ${rankMap != null ? rankMap.get('country') : null}, @{/songs(country=${song.country},countryMode='includes')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Language', ${song.languageName}, ${rankMap != null ? rankMap.get('language') : null}, @{/songs(language=${song.languageId},languageMode='includes')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Gender', ${song.genderName}, ${rankMap != null ? rankMap.get('gender') : null}, @{/songs(gender=${song.genderId},genderMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Genre', ${song.genreName}, ${rankMap != null ? rankMap.get('genre') : null}, @{/songs(genre=${song.genreId},genreMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Subgenre', ${song.subgenreName}, ${rankMap != null ? rankMap.get('subgenre') : null}, @{/songs(subgenre=${song.subgenreId},subgenreMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Ethnicity', ${song.ethnicityName}, ${rankMap != null ? rankMap.get('ethnicity') : null}, @{/songs(ethnicity=${song.ethnicityId},ethnicityMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Country', ${song.country}, ${rankMap != null ? rankMap.get('country') : null}, @{/songs(country=${song.country},countryMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Language', ${song.languageName}, ${rankMap != null ? rankMap.get('language') : null}, @{/songs(language=${song.languageId},languageMode='includes',view='table')})}"></a>
                         </div>
 
                         <div class="mm-main">

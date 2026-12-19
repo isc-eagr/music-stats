@@ -104,11 +104,6 @@ public class YearCardDTO {
         this.robertloverPlayCount = robertloverPlayCount;
     }
 
-    /** False for listen or release years after the legacy account stopped, when the year has no legacy plays. */
-    public boolean isShowLegacy() {
-        return library.util.LegacyPlays.worthShowing(robertloverPlayCount, year);
-    }
-
     public Long getTimeListened() {
         return timeListened;
     }
@@ -247,6 +242,11 @@ public class YearCardDTO {
 
     public Long getMaleTimeListened() {
         return maleTimeListened;
+    }
+
+    /** Male time listened as "2d 5h", for the card sort value. */
+    public String getMaleTimeListenedFormatted() {
+        return library.util.TimeFormatUtils.formatTime(maleTimeListened == null ? 0L : maleTimeListened);
     }
 
     public void setMaleTimeListened(Long maleTimeListened) {

@@ -19,12 +19,31 @@ public class CountryService {
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
+
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
+    }
+
     
     public List<CountryCardDTO> getCountries(String name, String sortBy, String sortDir) {
         return getCountries(name, sortBy, sortDir, null);
     }
 
     public List<CountryCardDTO> getCountries(String name, String sortBy, String sortDir, Integer randomSeed) {
+        return getCountries(name, sortBy, sortDir, randomSeed, CatalogFilters.NONE);
+    }
+
+    /** With filters, the list narrows to that slice and every card stat is recomputed inside it ({@link CatalogSliceService}). */
+    public List<CountryCardDTO> getCountries(String name, String sortBy, String sortDir, Integer randomSeed, CatalogFilters filters) {
 
         // Determine sort direction
         String sortColumn = "country";
@@ -76,6 +95,26 @@ public class CountryService {
                 case "maletimepct":
                     sortColumn = "male_time_pct";
                     break;
+                case "maleartists":
+                    sortColumn = "male_artist_count";
+                    nullsHandling = "";
+                    break;
+                case "malealbums":
+                    sortColumn = "male_album_count";
+                    nullsHandling = "";
+                    break;
+                case "malesongs":
+                    sortColumn = "male_song_count";
+                    nullsHandling = "";
+                    break;
+                case "maleplays":
+                    sortColumn = "male_play_count";
+                    nullsHandling = "";
+                    break;
+                case "maletime":
+                    sortColumn = "male_time_listened";
+                    nullsHandling = "";
+                    break;
                 case "random":
                     sortColumn = RandomSortUtils.sqliteTextExpression("country", randomSeed);
                     sortDirection = "";
@@ -96,25 +135,17 @@ public class CountryService {
                        SUM(CASE WHEN account = 'robertlover' THEN 1 ELSE 0 END) as robertlover_play_count
                 FROM Play
                 GROUP BY song_id
-            ), country_stats AS (
+            ), song_country_stats AS (
             SELECT 
                 ar.country,
                 SUM(COALESCE(p.play_count, 0)) as play_count,
                 SUM(COALESCE(p.vatito_play_count, 0)) as vatito_play_count,
                 SUM(COALESCE(p.robertlover_play_count, 0)) as robertlover_play_count,
                 COALESCE(SUM(s.length_seconds * COALESCE(p.play_count, 1)), 0) as time_listened,
-                COUNT(DISTINCT ar.id) as artist_count,
-                COUNT(DISTINCT al.id) as album_count,
-                COUNT(DISTINCT s.id) as song_count,
-                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN s.id END) as male_song_count,
-                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN s.id END) as female_song_count,
-                COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN s.id END) as other_song_count,
-                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN ar.id END) as male_artist_count,
-                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN ar.id END) as female_artist_count,
-                COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN ar.id END) as other_artist_count,
-                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN al.id END) as male_album_count,
-                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN al.id END) as female_album_count,
-                COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN al.id END) as other_album_count,
+                COUNT(DISTINCT {SONG_KEY}) as song_count,
+                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN {SONG_KEY} END) as male_song_count,
+                COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN {SONG_KEY} END) as female_song_count,
+                COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN {SONG_KEY} END) as other_song_count,
                 SUM(CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN COALESCE(p.play_count, 0) ELSE 0 END) as male_play_count,
                 SUM(CASE WHEN gn.name LIKE '%Female%' THEN COALESCE(p.play_count, 0) ELSE 0 END) as female_play_count,
                 SUM(CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN COALESCE(p.play_count, 0) ELSE 0 END) as other_play_count,
@@ -123,12 +154,43 @@ public class CountryService {
                 SUM(CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN s.length_seconds * COALESCE(p.play_count, 1) ELSE 0 END) as other_time_listened
             FROM Artist ar
             JOIN Song s ON ar.id = s.artist_id
+            {SONG_LINK_JOIN}
             LEFT JOIN Album al ON s.album_id = al.id
             LEFT JOIN Gender gn ON COALESCE(s.override_gender_id, ar.gender_id) = gn.id
             LEFT JOIN song_play_counts p ON s.id = p.song_id
             WHERE ar.country IS NOT NULL AND ar.country != ''
                 AND (? IS NULL OR ar.country LIKE '%' || ? || '%')
             GROUP BY ar.country
+            ), country_stats AS (
+            -- Artists and albums count every artist of the country (albums have no country override), by the
+            -- artist's gender, as the Artists and Albums lists filter them; songs, plays and time go by the song's gender
+            SELECT scs.*,
+                COALESCE(artist_stats.artist_count, 0) as artist_count, COALESCE(artist_stats.male_artist_count, 0) as male_artist_count,
+                COALESCE(artist_stats.female_artist_count, 0) as female_artist_count, COALESCE(artist_stats.other_artist_count, 0) as other_artist_count,
+                COALESCE(album_stats.album_count, 0) as album_count, COALESCE(album_stats.male_album_count, 0) as male_album_count,
+                COALESCE(album_stats.female_album_count, 0) as female_album_count, COALESCE(album_stats.other_album_count, 0) as other_album_count
+            FROM song_country_stats scs
+            LEFT JOIN (
+                SELECT ar.country,
+                    COUNT(DISTINCT ar.id) as artist_count,
+                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN ar.id END) as male_artist_count,
+                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN ar.id END) as female_artist_count,
+                    COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN ar.id END) as other_artist_count
+                FROM Artist ar
+                LEFT JOIN Gender gn ON ar.gender_id = gn.id
+                GROUP BY ar.country
+            ) artist_stats ON artist_stats.country = scs.country
+            LEFT JOIN (
+                SELECT ar.country,
+                    COUNT(DISTINCT al.id) as album_count,
+                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN al.id END) as male_album_count,
+                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN al.id END) as female_album_count,
+                    COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN al.id END) as other_album_count
+                FROM Album al
+                JOIN Artist ar ON al.artist_id = ar.id
+                LEFT JOIN Gender gn ON ar.gender_id = gn.id
+                GROUP BY ar.country
+            ) album_stats ON album_stats.country = scs.country
             )
             SELECT country_stats.*,
                 CASE WHEN male_artist_count + female_artist_count + other_artist_count > 0
@@ -152,7 +214,7 @@ public class CountryService {
                 // statistics now that percentages are computed in an outer query.
                 + ", country " + ("DESC".equals(sortDirection) ? "DESC" : "ASC");
 
-        List<Object[]> results = jdbcTemplate.query(sql, (rs, rowNum) -> {
+        List<Object[]> results = jdbcTemplate.query(library.util.LinkedSongSql.apply(sql, combineLinkedSongs()), (rs, rowNum) -> {
             Object[] row = new Object[23];
             row[0] = rs.getString("country");
             row[1] = rs.getInt("play_count");
@@ -210,6 +272,10 @@ public class CountryService {
             countries.add(dto);
         }
 
+        if (!filters.isEmpty()) {
+            return new CatalogSliceService(jdbcTemplate, winningPeriodService)
+                    .apply(CatalogDetailService.Dimension.COUNTRY, filters, countries, sortBy, sortDir, randomSeed);
+        }
         winningPeriodService.populateWinningCounts(
             countries,
             CountryCardDTO::getName,
@@ -293,14 +359,14 @@ public class CountryService {
             "        s.id as song_id, " +
             "        s.name as song_name, " +
             "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
+            "        COALESCE(s.override_gender_id, ar.gender_id) as gender_id, " +
             "        SUM(p.play_count) as play_count, " +
             "        ROW_NUMBER() OVER (PARTITION BY ar.country ORDER BY SUM(p.play_count) DESC) as rn " +
             "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
             "    JOIN Song s ON p.song_id = s.id " +
             "    JOIN Artist ar ON s.artist_id = ar.id " +
             "    WHERE ar.country IN (" + placeholders + ") " +
-            "    GROUP BY ar.country, s.id, s.name, ar.name, ar.gender_id " +
+            "    GROUP BY ar.country, s.id, s.name, ar.name, COALESCE(s.override_gender_id, ar.gender_id) " +
             ") " +
             "SELECT country, song_id, song_name, artist_name, gender_id FROM song_plays WHERE rn = 1";
 

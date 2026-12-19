@@ -11,68 +11,63 @@
     <span th:if="${note != null}" class="cd-stand-n" th:text="${note}">85% male plays</span>
 </div>
 
-<!-- Gender breakdown: one stacked column per measure, counts open the filtered lists -->
-<section th:fragment="gender(rows)" class="dt-card cd-card cd-gender">
-    <p class="dt-cap">Gender breakdown</p>
-    <div class="cd-gcols" th:style="|grid-template-columns: repeat(${#lists.size(rows)}, minmax(0, 1fr))|">
-        <div th:each="g : ${rows}" class="cd-gcol">
-            <span class="cd-glabel" th:text="${g.label}">Plays</span>
-            <a th:if="${g.femaleHref != null}" class="cd-gv is-f dt-num" th:href="@{${g.femaleHref}}" th:text="${g.female}"
-               th:title="'Female ' + ${#strings.toLowerCase(g.label)}">0</a>
-            <span th:if="${g.femaleHref == null}" class="cd-gv is-f dt-num" th:text="${g.female}">0</span>
-            <div class="cd-gbar" th:title="${g.title}">
-                <span class="is-f" th:style="|height: ${g.femalePct}%|"></span>
-                <span class="is-o" th:style="|height: ${g.otherPct}%|"></span>
-                <span class="is-m"><b class="dt-num" th:text="${g.maleShare} + '%'">0%</b></span>
-            </div>
-            <a th:if="${g.maleHref != null}" class="cd-gv is-m dt-num" th:href="@{${g.maleHref}}" th:text="${g.male}"
-               th:title="'Male ' + ${#strings.toLowerCase(g.label)}">0</a>
-            <span th:if="${g.maleHref == null}" class="cd-gv is-m dt-num" th:text="${g.male}">0</span>
-            <span class="cd-gtotal" th:title="'All ' + ${#strings.toLowerCase(g.label)}"><b class="dt-num" th:text="${g.total}">0</b> <small>total</small></span>
+<!-- Hero bars, as on the list cards: label and total on top (the label opens the filtered list), a slim bar split
+     male / female / other, the male and female shares under it (they open the gender-filtered lists) and an optional note -->
+<div th:fragment="bars(bars)" class="cd-bars">
+    <div th:each="b : ${bars}" class="cd-bar" th:with="g=${b.split}">
+        <a th:if="${b.href != null}" class="cd-bar-hd is-link" th:href="@{${b.href}}" th:title="'Open these ' + ${#strings.toLowerCase(b.label)}">
+            <span class="cd-bar-l"><span th:text="${b.label}">Artists</span>
+                <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></span>
+            <b class="cd-bar-v dt-num" th:text="${b.value}">0</b>
+        </a>
+        <div th:if="${b.href == null}" class="cd-bar-hd">
+            <span class="cd-bar-l" th:text="${b.label}">Plays</span>
+            <b class="cd-bar-v dt-num" th:text="${b.value}">0</b>
         </div>
+        <th:block th:if="${g != null}">
+            <div class="cd-bar-track" th:title="${g.title}">
+                <i th:if="${g.malePct > 0}" class="is-m" th:style="|flex: ${g.malePct} 1 0|"></i>
+                <i th:if="${g.femalePct > 0}" class="is-f" th:style="|flex: ${g.femalePct} 1 0|"></i>
+                <i th:if="${g.otherPct > 0}" class="is-o" th:style="|flex: ${g.otherPct} 1 0|"></i>
+                <i th:if="${g.malePct + g.femalePct + g.otherPct == 0}" class="is-empty"></i>
+            </div>
+            <div class="cd-bar-pc">
+                <a th:if="${g.maleHref != null}" class="is-m dt-num" th:href="@{${g.maleHref}}" th:title="${g.male} + ' male'" th:text="${g.maleShare} + '%'">0%</a>
+                <span th:if="${g.maleHref == null}" class="is-m dt-num" th:title="${g.male} + ' male'" th:text="${g.maleShare} + '%'">0%</span>
+                <a th:if="${g.femaleHref != null}" class="is-f dt-num" th:href="@{${g.femaleHref}}" th:title="${g.female} + ' female'" th:text="${g.femaleShare} + '%'">0%</a>
+                <span th:if="${g.femaleHref == null}" class="is-f dt-num" th:title="${g.female} + ' female'" th:text="${g.femaleShare} + '%'">0%</span>
+            </div>
+        </th:block>
+        <span th:if="${b.note != null}" class="cd-bar-n" th:title="${b.note}" th:classappend="${b.tone == 'up'} ? 'is-up' : (${b.tone == 'down'} ? 'is-down' : '')" th:text="${b.note}"></span>
     </div>
-</section>
+</div>
 
-<!-- Breakdown by another catalog; rows open the Songs table, the male count sits under its share -->
-<section th:fragment="breakdown(title, rows)" class="dt-card cd-card cd-break">
-    <div class="cd-brow cd-bhead">
-        <span class="cd-bname-h" th:text="${title}">Genres</span>
-        <span>Plays</span><span>Time</span><span>Male</span>
+<!-- The breakdown and the mix of the other catalogs: one row of equal-width cards with one layout. Each value
+     shows its plays, time, male plays and male time, the share under each; rows open the Songs table. -->
+<div th:fragment="mixes(breakdownTitle, breakdownRows, cards)" class="cd-mixes">
+    <section th:replace="~{fragments/detail-sections :: mix-card(${breakdownTitle}, ${breakdownRows}, 'cd-break')}"></section>
+    <th:block th:each="x : ${cards}"><section th:replace="~{fragments/detail-sections :: mix-card(${x.title}, ${x.rows}, '')}"></section></th:block>
+</div>
+
+<section th:fragment="mix-card(title, rows, cls)" class="dt-card cd-card cd-mix" th:classappend="${cls}">
+    <div class="cd-mrow cd-mhead">
+        <span class="cd-mname-h" th:text="${title}">Genres</span>
+        <span>Plays</span><span>Time</span><span>Male</span><span>Male time</span>
     </div>
     <div class="cd-scroll">
-        <a th:each="r : ${rows}" class="cd-brow" th:classappend="${r.unset} ? 'is-unset'" th:href="@{${r.href}}">
-            <span class="cd-bname">
+        <a th:each="r : ${rows}" class="cd-mrow" th:classappend="${r.unset} ? 'is-unset'" th:href="@{${r.href}}">
+            <span class="cd-mname">
                 <span th:text="${r.name}">Name</span>
                 <span class="cd-bbar" th:style="|width: ${r.barPct}%|"><i class="is-m" th:style="|width: ${r.malePct}%|"></i><i class="is-o" th:style="|width: ${r.otherPct}%|"></i><i class="is-f"></i></span>
             </span>
-            <b class="dt-num" th:text="${r.plays}">0</b>
-            <span class="cd-dim" th:text="${r.time}">0m</span>
-            <span class="cd-male dt-num cd-pc"><span th:text="${r.male} + '%'">0%</span><small th:text="${r.maleCount} + ' male'"></small></span>
+            <span class="cd-pc"><b class="dt-num" th:text="${r.plays}">0</b><small th:text="${r.share} + '%'">0%</small></span>
+            <span class="cd-pc"><span class="dt-num" th:text="${r.time}">0m</span><small th:text="${r.timeShare} + '%'">0%</small></span>
+            <span class="cd-pc cd-male"><span class="dt-num" th:text="${r.maleCount}">0</span><small th:text="${r.male} + '%'">0%</small></span>
+            <span class="cd-pc cd-male"><span class="dt-num" th:text="${r.maleTime}">0m</span><small th:text="${r.maleTimeShare} + '%'">0%</small></span>
         </a>
         <p th:if="${#lists.isEmpty(rows)}" class="cd-empty">Nothing here yet</p>
     </div>
 </section>
-
-<!-- Mix of the other catalogs, every value shown with its play count under the share -->
-<div th:fragment="mixes(cards)" class="cd-mixes" th:if="${!#lists.isEmpty(cards)}">
-    <section th:each="x : ${cards}" class="dt-card cd-card cd-mix" th:style="|--mix: ${x.color}|">
-        <div class="cd-head">
-            <p class="dt-cap" th:text="${x.title}">Languages</p>
-            <span class="cd-head-note">plays · male</span>
-        </div>
-        <div class="cd-scroll">
-            <a th:each="r : ${x.rows}" class="cd-mrow" th:classappend="${r.unset} ? 'is-unset'" th:href="@{${r.href}}">
-                <span class="cd-mname">
-                    <span th:text="${r.name}">Name</span>
-                    <span class="cd-mbar"><i th:style="|width: ${r.barPct}%|"></i></span>
-                </span>
-                <span class="cd-pc"><b class="dt-num" th:text="${r.share} + '%'">0%</b><small th:text="${r.plays} + ' plays'"></small></span>
-                <span class="cd-male dt-num cd-pc"><span th:text="${r.male} + '%'">0%</span><small th:text="${r.maleCount} + ' male'"></small></span>
-            </a>
-            <p th:if="${#lists.isEmpty(x.rows)}" class="cd-empty">Nothing here yet</p>
-        </div>
-    </section>
-</div>
 
 <!-- Where the page sits among its peers: by plays and by male share -->
 <section th:fragment="peers(caption, note, byPlays, byMale)" class="dt-card cd-card cd-peers">

@@ -1,6 +1,6 @@
 package library.dto;
 
-public class LanguageCardDTO extends CatalogWinningPeriodStatsDTO {
+public class LanguageCardDTO extends CatalogWinningPeriodStatsDTO implements CatalogCardStats {
     private Integer id;
     private String name;
     private boolean hasImage;
@@ -377,5 +377,10 @@ public class LanguageCardDTO extends CatalogWinningPeriodStatsDTO {
                      (femaleTimeListened != null ? femaleTimeListened : 0L) +
                      (otherTimeListened != null ? otherTimeListened : 0L);
         return total > 0 ? (maleTimeListened != null ? maleTimeListened : 0L) * 100.0 / total : null;
+    }
+
+    @Override
+    public String getCatalogKey() {
+        return String.valueOf(id);
     }
 }

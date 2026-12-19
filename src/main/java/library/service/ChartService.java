@@ -423,7 +423,7 @@ public class ChartService {
             INNER JOIN Song s ON p.song_id = s.id
             INNER JOIN Artist ar ON s.artist_id = ar.id
             LEFT JOIN Album al ON s.album_id = al.id
-            LEFT JOIN Gender g ON ar.gender_id = g.id
+            LEFT JOIN Gender g ON COALESCE(s.override_gender_id, ar.gender_id) = g.id
             WHERE DATE(p.play_date) >= ? AND DATE(p.play_date) <= ?
               AND p.song_id IS NOT NULL
             GROUP BY s.id
@@ -468,7 +468,7 @@ public class ChartService {
                     ar.id as artist_id,
                     ar.name as artist_name,
                     al.name as album_name,
-                    ar.gender_id as gender_id,
+                    COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
                     p.play_date,
                     CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END as has_image,
                     CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as album_has_image,
@@ -2534,7 +2534,7 @@ public class ChartService {
      */
     public Integer getNumberOneSongGenderId(String periodType, String periodKey) {
         String sql = """
-            SELECT ar.gender_id
+            SELECT COALESCE(s.override_gender_id, ar.gender_id)
             FROM ChartEntry ce
             INNER JOIN Chart c ON ce.chart_id = c.id
             INNER JOIN Song s ON ce.song_id = s.id
@@ -2609,7 +2609,7 @@ public class ChartService {
         
         // Get #1 songs for all periods in one query
         String songSql = """
-            SELECT c.period_key, s.id as item_id, ar.name || ' - ' || s.name as display_name, ar.gender_id
+            SELECT c.period_key, s.id as item_id, ar.name || ' - ' || s.name as display_name, COALESCE(s.override_gender_id, ar.gender_id) as gender_id
             FROM ChartEntry ce
             INNER JOIN Chart c ON ce.chart_id = c.id
             INNER JOIN Song s ON ce.song_id = s.id
@@ -2669,7 +2669,7 @@ public class ChartService {
         
         // Get #1 songs for all finalized periods in one query
         String songSql = """
-            SELECT c.period_key, s.id as item_id, ar.name || ' - ' || s.name as display_name, ar.gender_id
+            SELECT c.period_key, s.id as item_id, ar.name || ' - ' || s.name as display_name, COALESCE(s.override_gender_id, ar.gender_id) as gender_id
             FROM ChartEntry ce
             INNER JOIN Chart c ON ce.chart_id = c.id
             INNER JOIN Song s ON ce.song_id = s.id
@@ -3304,7 +3304,7 @@ public class ChartService {
                    al.name as album_name,
                    ar.id as artist_id,
                    ar.name as artist_name,
-                   ar.gender_id,
+                   COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
                    CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END as has_image,
                    CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as album_has_image,
                    CASE WHEN ar.image IS NOT NULL THEN 1 ELSE 0 END as artist_has_image,

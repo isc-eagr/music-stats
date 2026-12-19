@@ -1,10 +1,9 @@
-/* Catalog detail page: switches the Over the years chart and its year pills between plays and time listened. */
+/* Catalog detail page: switches the Over the years chart and its year pills between plays and time listened
+   (the filter strip is js/catalog-slice.js). */
 (function () {
     'use strict';
 
-    document.addEventListener('DOMContentLoaded', () => {
-        const card = document.querySelector('[data-cd-years]');
-        if (!card) return;
+    function initYears(card) {
         const buttons = card.querySelectorAll('[data-cd-measure]');
         buttons.forEach((btn) => btn.addEventListener('click', () => {
             const measure = btn.dataset.cdMeasure;
@@ -17,5 +16,10 @@
             card.querySelectorAll('[data-cd-note]').forEach((note) => { note.hidden = note.dataset.cdNote !== measure; });
             card.querySelectorAll('[data-cd-pill]').forEach((pill) => { pill.hidden = pill.dataset.cdPill !== measure; });
         }));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const card = document.querySelector('[data-cd-years]');
+        if (card) initYears(card);
     });
 })();

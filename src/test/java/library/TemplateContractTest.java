@@ -251,8 +251,7 @@ class TemplateContractTest {
             assertThat(html).doesNotContain("switchView('graphs')", "fragments/graphs-view", "chartjs-plugin-datalabels");
             assertThat(doc.select(".page-nav #viewToggle .page-nav-tab").eachText()).containsExactly("Cards", "Table");
             assertThat(doc.select(".catalog-toolbar-heading .view-toggle, .catalog-toolbar-heading #viewToggle")).isEmpty();
-            assertThat(doc.select(".catalog-toolbar-actions [data-graphs-source='" + page.entityType() + "']"))
-                    .hasSize(1).extracting(Element::text).containsExactly("Explore graphs");
+            assertThat(html).describedAs("Explore graphs was retired").doesNotContain("Explore graphs", "data-graphs-source");
         }
     }
 
@@ -294,7 +293,16 @@ class TemplateContractTest {
     @Test
     void catalogToolbarUsesPillControls() throws IOException {
         Document saved = parse("fragments/saved-filters.html");
-        assertThat(saved.select(".saved-filters > .saved-filter-group")).hasSize(2);
+        Element savedToggle = saved.selectFirst(".saved-filters > button.saved-filters-toggle");
+        assertThat(savedToggle).describedAs("saved filters collapse behind one button").isNotNull();
+        assertThat(savedToggle.attr("aria-expanded")).isEqualTo("false");
+        assertThat(savedToggle.attr("onclick"))
+                .describedAs("inline handler so the button opens while the page is still loading")
+                .isEqualTo("toggleSavedFilters(this)");
+        Element savedPanel = saved.selectFirst(".saved-filters > .saved-filters-panel");
+        assertThat(savedPanel).describedAs("saved filters popover").isNotNull();
+        assertThat(savedPanel.hasAttr("hidden")).describedAs("popover starts closed").isTrue();
+        assertThat(saved.select(".saved-filters-panel > .saved-filter-group")).hasSize(2);
         for (String action : List.of("saved-filter-apply", "saved-filter-delete", "saved-filter-save")) {
             Element button = saved.selectFirst("button." + action);
             assertThat(button).describedAs(action).isNotNull();
@@ -752,19 +760,33 @@ class TemplateContractTest {
     }
 
     @Test
-    void playgroundGraphsKeepOneAccessibleExplorerWithProgressiveControls() throws IOException {
-        Document doc = parse("fragments/graphs-view.html");
-        assertThat(doc.select("#graphs-explorer")).hasSize(1);
-        assertThat(doc.select("nav#graphs-summary")).hasSize(1);
-        assertThat(doc.select(".graphs-breakdowns [data-breakdown]").eachAttr("data-breakdown"))
-                .containsExactly("general", "country", "ethnicity", "genre", "language", "listenYear", "releaseYear", "subgenre");
-        assertThat(doc.select("#graphs-filter-source option").eachAttr("value")).containsExactly("artists", "albums", "songs");
-        assertThat(doc.select("#graphs-filter-editor[hidden]")).hasSize(1);
-        assertThat(doc.select("#graphs-item-limit, #graphs-limit-entity, #graphs-include-groups, #graphs-include-featured")).hasSize(4);
-        assertThat(doc.select("#graphs-status[role=status][aria-live=polite]")).hasSize(1);
-        assertThat(doc.select("section.graphs-data-panel #graphs-data-table")).hasSize(1);
-        assertThat(doc.select("#graphs-bars, #graphs-metric, #graphs-scale, #graphs-order, #graphs-direction, #graphs-search, #graphs-previous, #graphs-next, #graphs-page-size")).isEmpty();
-        assertThat(read("playground.html")).contains("fragments/graphs-view :: graphs-view");
+    void libraryGraphsAreRetiredAndCardRanksOpenTheirOwnFilteredTables() throws IOException {
+        assertThat(read("playground.html")).doesNotContain("graphs", "Library graphs");
+        for (String entity : List.of("artists", "albums", "songs")) {
+            String html = read(entity + "/list.html");
+            assertThat(html).describedAs(entity + " cards should not link to the retired Library Graphs")
+                    .doesNotContain("/playground", "view='graphs'");
+            for (String filter : List.of("gender", "genre", "subgenre", "ethnicity", "country", "language")) {
+                assertThat(html).describedAs(entity + " card " + filter + " links open the filtered Table view")
+                        .containsPattern("@\\{/" + entity + "\\(" + filter + "=\\$\\{[a-z]+\\.[A-Za-z]+\\}," + filter + "Mode='includes',view='table'\\)\\}");
+            }
+        }
+        assertThat(TEMPLATES.resolve("fragments/graphs-view.html")).doesNotExist();
+        assertThat(Path.of("src/main/resources/static/js/playground-graphs.js")).doesNotExist();
+        assertThat(Path.of("src/main/resources/static/css/playground-graphs.css")).doesNotExist();
+    }
+
+    @Test
+    void everyRankChipOpensAFilteredListInTableView() throws IOException {
+        for (String path : List.of("artists/detail.html", "albums/detail.html", "songs/detail.html",
+                "artists/list.html", "albums/list.html", "songs/list.html")) {
+            List<String> chips = read(path).lines()
+                    .filter(line -> line.contains(":: rank-row(") || line.contains(":: standing("))
+                    .toList();
+            assertThat(chips).describedAs(path + " has rank chips").isNotEmpty();
+            assertThat(chips).describedAs(path + " rank chips must open a list page in Table view")
+                    .allSatisfy(line -> assertThat(line).containsPattern("@\\{/(artists|albums|songs)\\(").contains("view='table'"));
+        }
     }
 
     @Test
@@ -785,28 +807,6 @@ class TemplateContractTest {
         String combinedCatalogHtml = read("artists/list.html") + read("albums/list.html") + read("songs/list.html");
         assertThat(combinedCatalogHtml).contains("flatpickr");
         assertThat(combinedCatalogHtml).contains("d/m/Y");
-    }
-
-    @Test
-    void catalogCardsShowWinningPeriodsCapsuleInTheFooter() throws IOException {
-        String fragment = read("fragments/catalog-row.html");
-        assertThat(fragment)
-                .contains("th:fragment=\"wins(it, sortBy)\"")
-                .contains("it.winningDaysCount", "it.winningWeeksCount", "it.winningMonthsCount",
-                        "it.winningSeasonsCount", "it.winningYearsCount", "it.winningDecadesCount");
-
-        for (String path : List.of("genres/list.html", "subgenres/list.html", "languages/list.html",
-                "ethnicities/list.html", "countries/list.html", "genders/list.html")) {
-            Document doc = parse(path);
-            Element foot = doc.selectFirst(".lb-foot");
-            assertThat(foot).describedAs(path).isNotNull();
-            assertThat(foot.select("[th:replace*=catalog-row :: wins(]")).describedAs(path).hasSize(1);
-            assertThat(read(path))
-                    .describedAs(path + " no longer repeats the winning count in the sort pill")
-                    .doesNotContain("th:case=\"'winningdays'\"");
-        }
-        assertThat(Files.readString(Path.of("src/main/resources/static/css/catalog-rows.css"), StandardCharsets.UTF_8))
-                .contains(".lb-wins", ".lb-wins-c.on");
     }
 
     @Test
@@ -843,6 +843,16 @@ class TemplateContractTest {
         assertThat(catalogTable.select("tr.cl-band-row")).hasSize(2);
         assertThat(catalogTable.select("tfoot")).hasSize(2);
         assertThat(read("fragments/catalog-list-table.html")).doesNotContain("Click a sortable column header");
+    }
+
+    @Test
+    void artistAlbumAndSongListsOfferTheFirstNLimit() throws IOException {
+        for (String path : List.of("artists/list.html", "albums/list.html", "songs/list.html")) {
+            assertThat(read(path)).describedAs(path).contains("fragments/list-limit :: list-limit(${listTop})");
+        }
+        Document limit = parse("fragments/list-limit.html");
+        assertThat(limit.select("input#listLimitInput[type=number][min=1]")).hasSize(1);
+        assertThat(read("fragments/list-limit.html")).contains("applyListLimit(this.value)");
     }
 
     private static void assertColumns(String relativePath, Set<String> expectedColumns) throws IOException {

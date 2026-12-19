@@ -1,5 +1,5 @@
 /* Share over time panel above the Catalogs list pages (fragments/share-history.html, js/catalog-share-history.js).
-   Surface, labels and pills reuse the list cards (catalog-cards.css, catalog-rows.css) and toolbar (catalog-list.css) look. */
+   Surface, labels and pills follow the list toolbar (catalog-list.css) look. */
 
 .share-history {
     --sh-line: #232327;

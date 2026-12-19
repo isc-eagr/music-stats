@@ -55,7 +55,7 @@ public class RankNeighborsService {
             "gender", "COALESCE(s.override_gender_id, ar.gender_id)",
             "genre", "COALESCE(s.override_genre_id, alb.override_genre_id, ar.genre_id)",
             "subgenre", "COALESCE(s.override_subgenre_id, alb.override_subgenre_id, ar.subgenre_id)",
-            "ethnicity", "ar.ethnicity_id",
+            "ethnicity", "COALESCE(s.override_ethnicity_id, ar.ethnicity_id)",
             "language", "COALESCE(s.override_language_id, alb.override_language_id, ar.language_id)",
             "country", "ar.country",
             "spanishRap", spanishRapKey("COALESCE(s.override_genre_id, alb.override_genre_id, ar.genre_id)",

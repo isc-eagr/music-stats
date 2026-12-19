@@ -1,6 +1,7 @@
 package library.service;
 
 import library.dto.YearCardDTO;
+import library.util.LinkedSongSql;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +16,19 @@ public class YearService {
 
     public YearService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
     }
 
     // Reduce the play history before joining metadata or computing distinct gender totals.
@@ -40,37 +54,67 @@ public class YearService {
                 .append(year).append(" AS year, SUM(p.plays) AS play_count, ")
                 .append("SUM(p.primary_plays) AS vatito_play_count, SUM(p.legacy_plays) AS robertlover_play_count, ")
                 .append("SUM(s.length_seconds * p.plays) AS time_listened, ")
-                .append("COUNT(DISTINCT ar.id) AS artist_count, COUNT(DISTINCT al.id) AS album_count, COUNT(DISTINCT s.id) AS song_count");
+                .append("COUNT(DISTINCT ar.id) AS artist_count, ").append(listen ? "COUNT(DISTINCT al.id) AS album_count, " : "")
+                .append("COUNT(DISTINCT " + LinkedSongSql.KEY + ") AS song_count");
         String[] genders = {"male", "female", "other"};
         String[] conditions = {"gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%'", "gn.name LIKE '%Female%'",
                 "gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%'"};
         for (int i = 0; i < genders.length; i++) {
             String condition = conditions[i];
+            // Artists and albums go by the artist's own gender, songs, plays and time by the song's (override first)
+            String artistCondition = condition.replace("gn.name", "gna.name");
             String gender = genders[i];
-            sql.append(", COUNT(DISTINCT CASE WHEN ").append(condition).append(" THEN s.id END) AS ").append(gender).append("_song_count")
-                    .append(", COUNT(DISTINCT CASE WHEN ").append(condition).append(" THEN ar.id END) AS ").append(gender).append("_artist_count")
-                    .append(", COUNT(DISTINCT CASE WHEN ").append(condition).append(" THEN al.id END) AS ").append(gender).append("_album_count")
+            sql.append(", COUNT(DISTINCT CASE WHEN ").append(condition).append(" THEN " + LinkedSongSql.KEY + " END) AS ").append(gender).append("_song_count")
+                    .append(", COUNT(DISTINCT CASE WHEN ").append(artistCondition).append(" THEN ar.id END) AS ").append(gender).append("_artist_count")
+                    .append(listen ? ", COUNT(DISTINCT CASE WHEN " + artistCondition + " THEN al.id END) AS " + gender + "_album_count" : "")
                     .append(", SUM(CASE WHEN ").append(condition).append(" THEN p.plays ELSE 0 END) AS ").append(gender).append("_play_count")
                     .append(", SUM(CASE WHEN ").append(condition).append(" THEN s.length_seconds * p.plays ELSE 0 END) AS ").append(gender).append("_time_listened");
         }
-        sql.append(" FROM play_counts p JOIN Song s ON s.id=p.song_id JOIN Artist ar ON ar.id=s.artist_id ")
-                .append("LEFT JOIN Album al ON al.id=s.album_id LEFT JOIN Gender gn ON gn.id=COALESCE(s.override_gender_id, ar.gender_id) ");
+        sql.append(" FROM play_counts p JOIN Song s ON s.id=p.song_id JOIN Artist ar ON ar.id=s.artist_id ").append(LinkedSongSql.JOIN)
+                .append("LEFT JOIN Album al ON al.id=s.album_id LEFT JOIN Gender gn ON gn.id=COALESCE(s.override_gender_id, ar.gender_id) ")
+                .append("LEFT JOIN Gender gna ON gna.id=ar.gender_id ");
         if (!listen) sql.append("WHERE COALESCE(s.release_date, al.release_date) IS NOT NULL ");
-        sql.append("GROUP BY year) SELECT year_stats.*");
+        sql.append("GROUP BY year)");
+        if (!listen) {
+            // A release year's albums are the albums released in it (their own date, as the Albums list filters them),
+            // not the albums of the songs released in it
+            sql.append(", album_years AS (SELECT CAST(strftime('%Y', al.release_date) AS INTEGER) AS album_year, COUNT(*) AS album_count");
+            for (int i = 0; i < genders.length; i++) {
+                sql.append(", COUNT(CASE WHEN ").append(conditions[i].replace("gn.name", "gna.name")).append(" THEN 1 END) AS ")
+                        .append(genders[i]).append("_album_count");
+            }
+            sql.append(" FROM Album al JOIN Artist ar ON ar.id=al.artist_id LEFT JOIN Gender gna ON gna.id=ar.gender_id")
+                    .append(" WHERE al.release_date IS NOT NULL GROUP BY 1)");
+        }
+        sql.append(" SELECT year_stats.*");
+        if (!listen) {
+            for (String column : List.of("album_count", "male_album_count", "female_album_count", "other_album_count")) {
+                sql.append(", COALESCE(ay.").append(column).append(", 0) AS ").append(column);
+            }
+        }
         for (String metric : List.of("artist", "album", "song", "play", "time")) {
             String suffix = metric.equals("time") ? "time_listened" : metric + "_count";
             sql.append(", CASE WHEN male_").append(suffix).append(" + female_").append(suffix)
                     .append(" > 0 THEN CAST(male_").append(suffix).append(" AS REAL) / (male_").append(suffix)
                     .append(" + female_").append(suffix).append(") END AS male_").append(metric).append("_pct");
         }
-        return sql.append(" FROM year_stats").toString();
+        sql.append(" FROM year_stats");
+        if (!listen) sql.append(" LEFT JOIN album_years ay ON ay.album_year = year_stats.year");
+        return LinkedSongSql.apply(sql.toString(), combineLinkedSongs());
+    }
+
+    /** Listen-year sort on a male count or total: missing values count as 0. */
+    private static java.util.Comparator<YearCardDTO> numberComparator(java.util.function.Function<YearCardDTO, ? extends Number> value,
+                                                                    boolean descending) {
+        java.util.Comparator<YearCardDTO> c = java.util.Comparator.comparingLong(y -> value.apply(y) == null ? 0L : value.apply(y).longValue());
+        return descending ? c.reversed() : c;
     }
 
     private void populateTopItems(List<YearCardDTO> years, boolean listen) {
         String year = listen ? "CAST(p.year AS INTEGER)" : "CAST(strftime('%Y', COALESCE(s.release_date, al.release_date)) AS INTEGER)";
         String sql = "WITH play_counts AS MATERIALIZED (" + yearSongCounts(listen) + "), items AS MATERIALIZED ("
                 + "SELECT " + year + " AS year, s.id AS song_id, s.name AS song_name, ar.id AS artist_id, ar.name AS artist_name, "
-                + "ar.gender_id, al.id AS album_id, al.name AS album_name, p.plays FROM play_counts p "
+                + "ar.gender_id, COALESCE(s.override_gender_id, ar.gender_id) AS song_gender_id, al.id AS album_id, al.name AS album_name, p.plays FROM play_counts p "
                 + "JOIN Song s ON s.id=p.song_id JOIN Artist ar ON ar.id=s.artist_id LEFT JOIN Album al ON al.id=s.album_id), "
                 + "artist_plays AS (SELECT year, artist_id AS id, artist_name AS name, artist_name, gender_id, "
                 + "ROW_NUMBER() OVER (PARTITION BY year ORDER BY SUM(plays) DESC, artist_id, artist_name, gender_id) rn "
@@ -78,9 +122,9 @@ public class YearService {
                 + "album_plays AS (SELECT year, album_id AS id, album_name AS name, artist_name, gender_id, "
                 + "ROW_NUMBER() OVER (PARTITION BY year ORDER BY SUM(plays) DESC, album_id, album_name, artist_name, gender_id) rn "
                 + "FROM items WHERE album_id IS NOT NULL GROUP BY year, album_id, album_name, artist_name, gender_id), "
-                + "song_plays AS (SELECT year, song_id AS id, song_name AS name, artist_name, gender_id, "
-                + "ROW_NUMBER() OVER (PARTITION BY year ORDER BY SUM(plays) DESC, song_id, song_name, artist_name, gender_id) rn "
-                + "FROM items GROUP BY year, song_id, song_name, artist_name, gender_id) "
+                + "song_plays AS (SELECT year, song_id AS id, song_name AS name, artist_name, song_gender_id AS gender_id, "
+                + "ROW_NUMBER() OVER (PARTITION BY year ORDER BY SUM(plays) DESC, song_id, song_name, artist_name, song_gender_id) rn "
+                + "FROM items GROUP BY year, song_id, song_name, artist_name, song_gender_id) "
                 + "SELECT 'artist' AS kind, * FROM artist_plays WHERE rn=1 UNION ALL "
                 + "SELECT 'album', * FROM album_plays WHERE rn=1 UNION ALL SELECT 'song', * FROM song_plays WHERE rn=1";
         var byYear = new java.util.HashMap<Integer, YearCardDTO>();
@@ -224,6 +268,11 @@ public class YearService {
                 case "malesongpct": sortColumn = "malesongpct"; break;
                 case "maleplaypct": sortColumn = "maleplaypct"; break;
                 case "maletimepct": sortColumn = "maletimepct"; break;
+                case "maleartists": sortColumn = "maleartists"; break;
+                case "malealbums": sortColumn = "malealbums"; break;
+                case "malesongs": sortColumn = "malesongs"; break;
+                case "maleplays": sortColumn = "maleplays"; break;
+                case "maletime": sortColumn = "maletime"; break;
                 case "random": sortColumn = "random"; break;
                 default: sortColumn = "year";
             }
@@ -238,6 +287,11 @@ public class YearService {
                     java.util.Comparator<YearCardDTO> c = java.util.Comparator.comparing(YearCardDTO::getPlayCount);
                     yield descending ? c.reversed() : c;
                 }
+                case "maleartists" -> numberComparator(YearCardDTO::getMaleArtistCount, descending);
+                case "malealbums" -> numberComparator(YearCardDTO::getMaleAlbumCount, descending);
+                case "malesongs" -> numberComparator(YearCardDTO::getMaleCount, descending);
+                case "maleplays" -> numberComparator(YearCardDTO::getMalePlayCount, descending);
+                case "maletime" -> numberComparator(YearCardDTO::getMaleTimeListened, descending);
                 case "primary_plays" -> {
                     java.util.Comparator<YearCardDTO> c = java.util.Comparator.comparing(YearCardDTO::getVatitoPlayCount);
                     yield descending ? c.reversed() : c;
@@ -332,6 +386,11 @@ public class YearService {
                 case "malesongpct": sortColumn = "male_song_pct"; break;
                 case "maleplaypct": sortColumn = "male_play_pct"; break;
                 case "maletimepct": sortColumn = "male_time_pct"; break;
+                case "maleartists": sortColumn = "male_artist_count"; nullsHandling = ""; break;
+                case "malealbums": sortColumn = "male_album_count"; nullsHandling = ""; break;
+                case "malesongs": sortColumn = "male_song_count"; nullsHandling = ""; break;
+                case "maleplays": sortColumn = "male_play_count"; nullsHandling = ""; break;
+                case "maletime": sortColumn = "male_time_listened"; nullsHandling = ""; break;
                 case "random":
                     sortColumn = RandomSortUtils.sqliteNumericExpression("year", randomSeed);
                     sortDirection = "";

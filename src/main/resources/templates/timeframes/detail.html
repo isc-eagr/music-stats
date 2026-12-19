@@ -8,9 +8,11 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=14)}">
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=8)}">
-    <link rel="stylesheet" th:href="@{/css/timeframe-detail.css(v=7)}">
-    <script defer th:src="@{/js/timeframe-detail.js(v=1)}"></script>
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=15)}">
+    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=2)}">
+    <link rel="stylesheet" th:href="@{/css/timeframe-detail.css(v=9)}">
+    <script defer th:src="@{/js/timeframe-detail.js(v=2)}"></script>
+    <script defer th:src="@{/js/top-lists.js(v=2)}"></script>
 </head>
 <body>
 <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -39,7 +41,7 @@
         </th:block>
     </div>
 
-    <!-- Hero: name, where it stands among its peers, and the eight tiles -->
+    <!-- Hero: name, where it stands among its peers, and the gender-split bars -->
     <section class="dt-card cd-hero">
         <div class="cd-hero-top">
             <div class="cd-hero-name">
@@ -53,21 +55,7 @@
                 </th:block>
             </div>
         </div>
-        <div class="cd-tiles tf-tiles">
-            <th:block th:each="t : ${d.tiles}">
-                <a th:if="${t.href != null}" class="cd-tile is-link" th:href="@{${t.href}}">
-                    <span class="cd-tile-l"><span th:text="${t.label}">Artists</span>
-                        <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></span>
-                    <span class="cd-tile-v dt-num" th:text="${t.value}">0</span>
-                    <span th:if="${t.note != null}" class="tf-tile-n" th:classappend="${t.tone == 'up'} ? 'is-up' : (${t.tone == 'down'} ? 'is-down' : '')" th:text="${t.note}"></span>
-                </a>
-                <div th:if="${t.href == null}" class="cd-tile">
-                    <span class="cd-tile-l" th:text="${t.label}">Plays</span>
-                    <span class="cd-tile-v dt-num" th:text="${t.value}">0</span>
-                    <span th:if="${t.note != null}" class="tf-tile-n" th:classappend="${t.tone == 'up'} ? 'is-up' : (${t.tone == 'down'} ? 'is-down' : '')" th:text="${t.note}"></span>
-                </div>
-            </th:block>
-        </div>
+        <div th:replace="~{fragments/detail-sections :: bars(${d.bars})}"></div>
     </section>
 
     <th:block th:if="${d.plays == 0}">
@@ -75,12 +63,8 @@
     </th:block>
 
     <th:block th:if="${d.plays > 0}">
-    <!-- Gender breakdown and genres, then the mixes -->
-    <div class="cd-row">
-        <section th:replace="~{fragments/detail-sections :: gender(${d.gender})}"></section>
-        <section th:replace="~{fragments/detail-sections :: breakdown('Genres', ${d.genres})}"></section>
-    </div>
-    <div th:replace="~{fragments/detail-sections :: mixes(${d.mixes})}"></div>
+    <!-- Genres, then the mixes -->
+    <div th:replace="~{fragments/detail-sections :: mixes('Genres', ${d.genres}, ${d.mixes})}"></div>
 
     <!-- Who won each slice of the period -->
     <section class="dt-card cd-card tf-won">
@@ -211,7 +195,7 @@
                 </th:block>
             </div>
             <a th:each="r : ${d.sessions.runs}" class="tf-run" th:href="@{${r.href}}">
-                <span class="tf-nm"><span th:replace="~{:: thumb(${r.img}, ${r.title}, null)}"></span>
+                <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${r.img}, ${r.title}, null)}"></span>
                     <span><b th:text="${r.title}">Rauw Alejandro</b><small th:text="${r.sub}">205 in a row</small></span></span>
                 <span class="tf-run-bar" aria-hidden="true"><i th:each="i : ${#numbers.sequence(1, (r.plays > 40 ? 40 : r.plays))}"></i></span>
             </a>
@@ -220,30 +204,7 @@
     </div>
 
     <!-- Top of the period: mixed lists, bar color = gender -->
-    <section class="dt-card cd-card tf-top" data-tf-top>
-        <div class="cd-head">
-            <p class="dt-cap" th:text="'Top of ' + ${d.name}">Top of 2024</p>
-            <div class="cd-head-r">
-                <a th:if="${d.chart != null}" class="tf-chart" th:href="@{${d.chart.href}}">
-                    <span th:text="${d.chart.text}">Yearly chart #1 · Columbia</span>
-                    <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
-                <span th:if="${d.topNote != null}" class="cd-head-note" th:text="${d.topNote}">44 of your top 50 artists are male</span>
-                <div class="cd-toggle" role="group" aria-label="Gender filter">
-                    <button type="button" class="is-on" aria-pressed="true" data-tf-filter="all">All</button>
-                    <button type="button" aria-pressed="false" data-tf-filter="male">Male</button>
-                    <button type="button" aria-pressed="false" data-tf-filter="female">Female</button>
-                </div>
-            </div>
-        </div>
-        <div class="tf-three">
-            <div th:each="c : ${d.tops}">
-                <p class="tf-th"><b th:text="${c.title}">Artists</b><span th:text="${c.note}">bar color = gender</span></p>
-                <div class="cd-scroll tf-list" data-tf-list="all" th:insert="~{:: toplist(${c.all})}"></div>
-                <div class="cd-scroll tf-list" data-tf-list="male" hidden th:insert="~{:: toplist(${c.male})}"></div>
-                <div class="cd-scroll tf-list" data-tf-list="female" hidden th:insert="~{:: toplist(${c.female})}"></div>
-            </div>
-        </div>
-    </section>
+    <section th:replace="~{fragments/top-lists :: tops('Top of ' + ${d.name}, ${d.topNote}, ${d.chart}, ${d.tops})}"></section>
 
     <!-- Discoveries: first-ever plays inside the period -->
     <section th:if="${!#lists.isEmpty(d.discoveries.artists) or !#lists.isEmpty(d.discoveries.songs)}" id="tf-discoveries" class="dt-card cd-card tf-disc">
@@ -258,7 +219,7 @@
             </div>
             <div class="cd-scroll">
                 <a th:each="x : ${d.discoveries.artists}" class="tf-dr" th:classappend="${!d.discoveries.showSince} ? 'no-since'" th:href="@{${x.href}}">
-                    <span class="tf-nm"><span th:replace="~{:: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span th:text="${x.name}">Sinaka</span></span>
+                    <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span th:text="${x.name}">Sinaka</span></span>
                     <span class="cd-dim dt-num" th:text="${x.first}">16/09/2024</span>
                     <b class="dt-num tf-r" th:text="${x.plays}">386</b>
                     <th:block th:if="${d.discoveries.showSince}">
@@ -271,7 +232,7 @@
         <th:block th:if="${!#lists.isEmpty(d.discoveries.songs)}">
             <p class="cd-sub tf-gap">First-ever songs</p>
             <a th:each="x : ${d.discoveries.songs}" class="tf-cb" th:href="@{${x.href}}">
-                <span class="tf-nm"><span th:replace="~{:: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span th:text="${x.name}">Maltrato · Sinaka</span></span>
+                <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span th:text="${x.name}">Maltrato · Sinaka</span></span>
                 <span class="cd-dim dt-num" th:text="${x.first}">11:29</span>
                 <b class="dt-num tf-r" th:text="${x.plays}">1</b>
             </a>
@@ -287,7 +248,7 @@
             </div>
             <div class="cd-scroll">
                 <a th:each="x : ${d.comebacks}" class="tf-cb" th:href="@{${x.href}}">
-                    <span class="tf-nm"><span th:replace="~{:: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span><span th:text="${x.name}">Sky</span><small th:text="${x.sub}">last 07/02/2020</small></span></span>
+                    <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span><span th:text="${x.name}">Sky</span><small th:text="${x.sub}">last 07/02/2020</small></span></span>
                     <span class="tf-gap-l"><i th:style="|width: ${x.gapPx}px|"></i><span th:text="${x.gap}">4.0 yrs</span></span>
                     <b class="dt-num tf-r" th:text="${x.plays}" th:title="'Plays in ' + ${d.name}">67</b>
                 </a>
@@ -300,7 +261,7 @@
             </div>
             <div class="cd-scroll">
                 <a th:each="x : ${d.farewells}" class="tf-cb" th:href="@{${x.href}}">
-                    <span class="tf-nm"><span th:replace="~{:: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span><span th:text="${x.name}">Flyleaf</span><small th:text="${x.sub}">last play 07/06/2024</small></span></span>
+                    <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span><span th:text="${x.name}">Flyleaf</span><small th:text="${x.sub}">last play 07/06/2024</small></span></span>
                     <span class="cd-dim">lifetime</span>
                     <b class="dt-num tf-r" th:text="${x.lifetime}">533</b>
                 </a>
@@ -354,26 +315,6 @@
         <span class="tf-ss-bar"><i th:style="|width: ${s.barPct}%|"></i></span>
         <b class="dt-num tf-r" th:text="${s.plays}">29</b>
         <span class="cd-dim dt-num tf-r" th:text="${s.length}">2h 27m</span>
-    </th:block>
-    <!-- Artist (round) / album / song thumbnail with a gender ring; without an image artists show their initial,
-         albums the generic disc and songs the generic note -->
-    <span th:fragment="thumb(src, name, gender)" class="tf-im"
-          th:with="artist=${#strings.startsWith(src, '/artists/')}"
-          th:classappend="${(artist ? 'is-artist' : #strings.startsWith(src, '/albums/') ? 'cover-ph-album' : 'cover-ph-song') + (gender != null ? ' g-' + gender : '')}">
-        <em th:if="${artist}" th:text="${#strings.isEmpty(name) ? '?' : #strings.substring(name, 0, 1)}">A</em>
-        <img loading="lazy" decoding="async" th:src="@{${src}}" alt="" onerror="this.remove()">
-    </span>
-    <th:block th:fragment="toplist(rows)">
-        <a th:each="r : ${rows}" class="tf-tr" th:href="@{${r.href}}">
-            <span class="cd-ix dt-num" th:text="${r.rank}">1</span>
-            <span th:replace="~{:: thumb(${r.img}, ${r.name}, ${r.gender})}"></span>
-            <span class="tf-tn">
-                <span class="tf-tname"><span th:text="${r.name}">Rauw Alejandro</span><small th:if="${r.sub != null}" th:text="${r.sub}"></small></span>
-                <span th:class="'tf-tb is-' + ${r.gender}" th:style="|width: ${r.barPct}%|"></span>
-            </span>
-            <b class="dt-num tf-r" th:text="${r.plays}">1,301</b>
-        </a>
-        <p th:if="${#lists.isEmpty(rows)}" class="cd-empty">Nothing here</p>
     </th:block>
 </th:block>
 </body>

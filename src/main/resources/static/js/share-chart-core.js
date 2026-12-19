@@ -95,7 +95,7 @@ window.ShareChartCore = (() => {
         target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
     }
 
-    /** Calls onKey with the hovered card's or row's key (the value of attr), and null when the pointer leaves. */
+    /** Calls onKey with the hovered row's key (the value of attr), and null when the pointer leaves. */
     function bindListHover(scopeId, attr, onKey) {
         const scope = document.getElementById(scopeId);
         if (!scope) return;
@@ -113,11 +113,5 @@ window.ShareChartCore = (() => {
         });
     }
 
-    /** True while the list shows its Table view instead of the cards. */
-    function tableVisible() {
-        const table = document.getElementById('tableView');
-        return Boolean(table) && table.style.display !== 'none';
-    }
-
-    return { registerSectionMode, niceCeiling, store, collapsible, glow, bindListHover, tableVisible };
+    return { registerSectionMode, niceCeiling, store, collapsible, glow, bindListHover };
 })();

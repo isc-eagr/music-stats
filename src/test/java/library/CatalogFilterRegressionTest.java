@@ -172,6 +172,9 @@ class CatalogFilterRegressionTest {
                     "No Me Queda Mas", "Old Hit", "Quiet Track");
             assertSongNames(db, mapOf("genderIds", List.of(2), "genderMode", "includes"),
                     "Bidi Bidi Bom Bom", "No Me Queda Mas", "Ojitos Lindos", "Standalone Jam");
+            // Excluding goes by the song's gender too: Ojitos Lindos is a female-override song by a male artist
+            assertSongNames(db, mapOf("genderIds", List.of(1), "genderMode", "excludes"),
+                    "Bidi Bidi Bom Bom", "No Me Queda Mas", "Ojitos Lindos", "Standalone Jam", "Unknown Silence");
             assertSongNames(db, mapOf("ethnicityIds", List.of(2), "ethnicityMode", "includes"), "Old Hit", "Quiet Track");
             assertSongNames(db, mapOf("countries", List.of("Mexico"), "countryMode", "includes"),
                     "Bidi Bidi Bom Bom", "No Me Queda Mas", "Old Hit", "Standalone Jam");

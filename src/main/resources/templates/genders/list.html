@@ -8,8 +8,7 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
     <th:block th:replace="~{fragments/share-history :: styles}"></th:block>
-    <th:block th:replace="~{fragments/catalog-row :: row-styles}"></th:block>
-    <script th:src="@{/js/list-utils.js(v=2)}"></script>
+    <script th:src="@{/js/list-utils.js(v=3)}"></script>
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -21,15 +20,6 @@
                 </div>
             </div>
 
-            <nav class="page-nav" aria-label="Gender list menu">
-                <div class="page-nav-row">
-                    <span class="page-nav-label">View</span>
-                    <div class="page-nav-group" id="catalogViewToggle" role="tablist" aria-label="Gender views">
-                        <button type="button" class="page-nav-tab active" id="viewBtn-card" onclick="switchCatalogView('card')">Cards</button>
-                        <button type="button" class="page-nav-tab" id="viewBtn-table" onclick="switchCatalogView('table')">Table</button>
-                    </div>
-                </div>
-            </nav>
             <div class="controls catalog-toolbar-controls">
                 <div class="catalog-toolbar-search-row">
                     <div class="search-bar">
@@ -87,50 +77,14 @@
         </div>
         
         <!-- Pagination info -->
-        <section th:replace="~{fragments/share-history :: panel('genders', 'plays,time,artists,albums,songs', 'data-id', 'data-filter-value')}"></section>
+        <section th:replace="~{fragments/share-history :: panel('genders', 'plays,time,artists,albums,songs', 'data-filter-value')}"></section>
 
         <div class="pagination-info">
             <span th:text="${startIndex} + ' - ' + ${endIndex} + ' of ' + ${totalCount}"></span>
         </div>
         
-        <div id="cardView">
-        <!-- Gender cards grid -->
-        <div class="lb-list"
-             th:with="allArtists=${#aggregates.sum(genders.![artistCount])}, allAlbums=${#aggregates.sum(genders.![albumCount])},
-                      allSongs=${#aggregates.sum(genders.![songCount])}, allPlays=${#aggregates.sum(genders.![playCount])},
-                      allTime=${#aggregates.sum(genders.![timeListened])}">
-            <div th:each="gender, iterStat : ${genders}" class="lb-row gc lb-static" th:attr="data-id=${gender.id}"
-                 th:classappend="${gender.name != null and gender.name.toLowerCase().contains('male') and !gender.name.toLowerCase().contains('female')} ? 'gender-male' : (${gender.name != null and gender.name.toLowerCase().contains('female')} ? 'gender-female' : '')">
-                <span class="lb-rank" th:text="${iterStat.count}">1</span>
-                <div class="lb-name">
-                    <div class="lb-title">
-                        <h3 class="lb-h" th:text="${gender.name}" th:title="${gender.name}">Gender</h3>
-                    </div>
-                </div>
-                <div class="lb-mix">
-                    <a class="lb-m-link" th:href="@{/artists(gender=${gender.id}, genderMode='includes', view='table')}" title="View these artists in table layout">
-                        <div th:replace="~{fragments/catalog-row :: share-metric('Artists', ${#numbers.formatInteger(gender.artistCount, 1, 'COMMA')}, ${gender.artistCount}, ${allArtists}, ${sortBy == 'artists'})}"></div>
-                    </a>
-                    <a class="lb-m-link" th:href="@{/albums(gender=${gender.id}, genderMode='includes', view='table')}" title="View these albums in table layout">
-                        <div th:replace="~{fragments/catalog-row :: share-metric('Albums', ${#numbers.formatInteger(gender.albumCount, 1, 'COMMA')}, ${gender.albumCount}, ${allAlbums}, ${sortBy == 'albums'})}"></div>
-                    </a>
-                    <a class="lb-m-link" th:href="@{/songs(gender=${gender.id}, genderMode='includes', view='table')}" title="View these songs in table layout">
-                        <div th:replace="~{fragments/catalog-row :: share-metric('Songs', ${#numbers.formatInteger(gender.songCount, 1, 'COMMA')}, ${gender.songCount}, ${allSongs}, ${sortBy == 'songs'})}"></div>
-                    </a>
-                    <div th:replace="~{fragments/catalog-row :: share-metric('Plays', ${#numbers.formatInteger(gender.playCount, 1, 'COMMA')}, ${gender.playCount}, ${allPlays}, ${sortBy == 'plays' or sortBy == 'primary_plays' or sortBy == 'legacy_plays'})}"></div>
-                    <div th:replace="~{fragments/catalog-row :: share-metric('Time', ${gender.timeListenedFormatted}, ${gender.timeListened}, ${allTime}, ${sortBy == 'time'})}"></div>
-                </div>
-                <div class="lb-foot">
-                    <span th:replace="~{fragments/catalog-row :: wins(${gender}, ${sortBy})}"></span>
-                    <div th:replace="~{fragments/catalog-row :: tops(${gender})}"></div>
-                    <span th:replace="~{fragments/catalog-row :: accounts(${gender})}"></span>
-                </div>
-            </div>
-        </div>
-        </div>
-
-        <div id="tableView" style="display:none;">
-            <th:block th:replace="~{fragments/catalog-list-table :: metric-table(${genders}, 'genders', false, false, true, 'gender', 'id', 'name', 'Gender')}"></th:block>
+        <div id="tableView" data-catalog-list>
+            <th:block th:replace="~{fragments/catalog-list-table :: metric-table(${genders}, 'genders', false, false, 'gender', 'id', 'name', 'Gender')}"></th:block>
         </div>
         
     </div>

@@ -475,6 +475,50 @@
     white-space: nowrap;
 }
 
+/* "First N items" limit of the Artists / Albums / Songs lists, beside the Sort levels */
+.list-limit {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #8b8b94;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.list-limit-input {
+    width: 68px;
+    height: 30px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    border: 1px solid #2e2e33;
+    border-radius: 8px;
+    background: #111113;
+    color: #f4f4f5;
+    font: 600 13px Inter, system-ui, sans-serif;
+    text-align: right;
+    -moz-appearance: textfield;
+}
+
+.list-limit-input::-webkit-outer-spin-button,
+.list-limit-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.list-limit-input::placeholder {
+    color: #71717a;
+}
+
+.list-limit-input:focus {
+    outline: none;
+    border-color: #bef264;
+}
+
+.list-limit-input:not(:placeholder-shown) {
+    border-color: color-mix(in srgb, #bef264 55%, #2e2e33);
+    color: #bef264;
+}
+
 @media (max-width: 768px) {
     .page-nav-row {
         flex-wrap: wrap;
@@ -614,6 +658,17 @@
         background: #2a2a30;
     }
 
+    /* First N limit: right after the Sort levels, styled as the same kind of joined box */
+    .catalog-toolbar-controls > .list-limit {
+        order: 3;
+        height: 42px;
+        padding: 0 10px 0 12px;
+        box-sizing: border-box;
+        border: 1px solid var(--tb-line);
+        border-radius: 12px;
+        background: var(--tb-fill);
+    }
+
     .catalog-toolbar-search-row > .saved-filters {
         order: 4;
         margin-left: auto;
@@ -624,8 +679,7 @@
         flex: 1 0 100%;
     }
 
-    .toolbar-sort-heading,
-    .saved-filters-title {
+    .toolbar-sort-heading {
         font-size: 11px;
         font-weight: 600;
         letter-spacing: 0.08em;
@@ -756,6 +810,57 @@
 .cl-columns-wrap {
     position: relative;
     margin-left: auto;
+}
+
+/* Split bar controls: measure and bar length, beside the Columns button */
+.cl-split-controls {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.cl-split-controls + .cl-columns-wrap {
+    margin-left: 0;
+}
+
+.cl-split-heading {
+    color: #8b8b94;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.cl-seg {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid #232327;
+    border-radius: 999px;
+    background: #141417;
+}
+
+.cl-seg-btn {
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #a1a1aa;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cl-seg-btn:hover {
+    color: #fff;
+}
+
+.cl-seg-btn[aria-pressed="true"] {
+    background: color-mix(in srgb, #60a5fa 22%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, #60a5fa 45%, transparent);
+    color: #fff;
 }
 
 .cl-columns-btn {
@@ -935,10 +1040,8 @@
 }
 
 .catalog-list-table th.band-catalog { border-top-color: #c4b5fd; color: #c4b5fd; }
-.catalog-list-table th.band-plays { border-top-color: #fbbf24; color: #fbbf24; }
 .catalog-list-table th.band-winning { border-top-color: #6ee7b7; color: #6ee7b7; }
 .catalog-list-table th.band-male { border-top-color: #60a5fa; color: #93c5fd; }
-.catalog-list-table th.band-top { border-top-color: #fde68a; color: #fde68a; }
 
 /* Sortable headers */
 .cl-th-inner {
@@ -1114,9 +1217,16 @@
     text-decoration: none;
 }
 
-.catalog-list-table .cl-name-link:hover {
+.catalog-list-table .cl-name-link:hover,
+.catalog-list-table .cl-count-link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
+}
+
+/* Timeframe counts open the Artists / Albums / Songs list for that date range */
+.catalog-list-table .cl-count-link {
+    color: inherit;
+    text-decoration: none;
 }
 
 .catalog-list-table td.is-sorted {
@@ -1139,43 +1249,43 @@
     font-weight: 600;
 }
 
+/* Gender split bar: male, female and other segments in one slim track */
+.catalog-list-table .split-cell {
+    min-width: 150px;
+}
+
+.catalog-list-table .cl-split {
+    display: flex;
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #232327;
+}
+
+.catalog-list-table .cl-split i {
+    display: block;
+    flex: none;
+    width: 0;
+    height: 100%;
+    transition: width 0.2s ease;
+}
+
+.catalog-list-table .cl-split-male { background: #60a5fa; }
+.catalog-list-table .cl-split-female { background: #f472b6; }
+.catalog-list-table .cl-split-other { background: #71717a; }
+
+/* Male count columns: raw male numbers in the male blue */
+.catalog-list-table td.male-count-cell {
+    color: #93c5fd;
+}
+
 .catalog-list-table td.pct-cell:not(.male-lean):not(.female-lean) {
     color: #52525b;
 }
 
 .catalog-list-table tfoot td.pct-cell:not(.male-lean):not(.female-lean) {
     color: #f4f4f5;
-}
-
-.catalog-list-table .top-col {
-    min-width: 200px;
-}
-
-.catalog-list-table .cl-top-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    max-width: 320px;
-    overflow: hidden;
-    color: #e4e4e7;
-    text-decoration: none;
-    text-overflow: ellipsis;
-}
-
-.catalog-list-table .cl-top-link::before {
-    content: "";
-    flex: 0 0 6px;
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: #71717a;
-}
-
-.catalog-list-table .cl-top-link.g-male::before { background: #60a5fa; }
-.catalog-list-table .cl-top-link.g-female::before { background: #f472b6; }
-
-.catalog-list-table .cl-top-link:hover {
-    color: #bef264;
 }
 
 .catalog-list-chip {
@@ -1210,6 +1320,21 @@
     color: #f9a8d4;
 }
 
+.catalog-list-chip.ethnicity {
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.14);
+}
+
+.catalog-list-chip.language {
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+}
+
+.catalog-list-chip.country {
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    background: rgba(59, 130, 246, 0.14);
+}
+
 .catalog-list-empty {
     color: #52525b;
 }
@@ -1232,6 +1357,21 @@
 .catalog-list-table tfoot .name-cell {
     color: #a1a1aa;
     font-weight: 600;
+}
+
+/* Column group shading: every other pair (count + %) or single column gets a faint tint of its band colour.
+   Painted as a background-image layer so it sits on top of the opaque header / hover / sorted / totals colours
+   (!important because those rules use the background shorthand, which would reset the layer). */
+.catalog-list-table [data-shade="catalog"] {
+    background-image: linear-gradient(rgba(196, 181, 253, 0.055), rgba(196, 181, 253, 0.055)) !important;
+}
+
+.catalog-list-table [data-shade="male"] {
+    background-image: linear-gradient(rgba(96, 165, 250, 0.07), rgba(96, 165, 250, 0.07)) !important;
+}
+
+.catalog-list-table [data-shade="winning"] {
+    background-image: linear-gradient(rgba(110, 231, 183, 0.05), rgba(110, 231, 183, 0.05)) !important;
 }
 
 /* Hidden columns (Column menu > Hide column) */
@@ -1307,20 +1447,79 @@
     }
 }
 
-/* Saved filters: a pick pill (select + apply + delete) and a save pill (name + save) */
+/* Saved filters: one small button; its popover holds a pick pill (select + apply + delete)
+   and a save pill (name + save) */
 .saved-filters {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
+    position: relative;
+    display: inline-flex;
     max-width: 100%;
 }
 
+.saved-filters-toggle {
+    padding: 0 14px;
+    color: #a1a1aa;
+}
+
+.catalog-toolbar-search-row .saved-filters-toggle {
+    min-height: 44px;
+}
+
+.saved-filters-toggle svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+}
+
+.saved-filters-toggle-label {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.saved-filters-toggle.is-active {
+    border-color: rgba(190, 242, 100, 0.45);
+    color: #f4f4f5;
+}
+
+.saved-filters-toggle.is-active svg {
+    fill: #bef264;
+    stroke: #bef264;
+}
+
+.saved-filters.is-open .saved-filters-toggle {
+    border-color: #3f3f46;
+    color: #f4f4f5;
+}
+
+.saved-filters-panel {
+    position: absolute;
+    z-index: 60;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 12px;
+    box-sizing: border-box;
+    border: 1px solid #2a2a30;
+    border-radius: 14px;
+    background: #101013;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.saved-filters-panel[hidden] {
+    display: none;
+}
+
 .saved-filters-title {
-    margin-right: 2px;
     color: #8b8b94;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     white-space: nowrap;
 }
 
@@ -1413,8 +1612,12 @@
     cursor: not-allowed;
 }
 
+.saved-filters-panel .saved-filter-select,
+.saved-filters-panel .saved-filter-name {
+    flex: 1 1 auto;
+}
+
 .saved-filter-status {
-    max-width: 140px;
     color: #bef264;
     font-size: 12px;
     overflow: hidden;
@@ -1427,13 +1630,17 @@
         width: 100%;
     }
 
-    .saved-filter-group {
+    .saved-filters-toggle {
         flex: 1 1 auto;
+    }
+
+    .saved-filters-panel {
+        left: 0;
+        width: auto;
     }
 
     .saved-filter-select,
     .saved-filter-name {
-        flex: 1 1 auto;
         width: auto;
     }
 }

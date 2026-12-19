@@ -1,6 +1,5 @@
 /* ==========================================================================
-   Leaderboard rows (Timeframe pages and Catalog pages: Genres, Subgenres,
-   Languages, Ethnicities, Countries, Genders, Years, Tags).
+   Leaderboard rows of the Tags list.
    One wide ranked row per item: name block, then a column per metric with
    its total above a slim bar split male / female / other and the shares
    under it. Theme colors come from the .gc variables in catalog-cards.css.
@@ -43,7 +42,7 @@
     text-decoration: none;
 }
 
-/* Rows without a row-wide click target (Years, Tags) */
+/* Rows without a row-wide click target (Tags) */
 .lb-row.lb-static {
     cursor: default;
 }
@@ -220,15 +219,9 @@
     background: #71717a;
 }
 
-.lb-m-empty,
-.lb-m-rest {
+.lb-m-empty {
     flex: 1 1 0;
     background: var(--gc-hair);
-}
-
-.lb-m-fill {
-    background: var(--gc-c);
-    box-shadow: 0 0 10px var(--gc-glow);
 }
 
 .lb-m-pc {
@@ -242,7 +235,6 @@
 
 .lb-m-pm { color: #93c5fd; }
 .lb-m-pf { color: #f9a8d4; }
-.lb-m-ps { color: var(--gc-muted); }
 
 /* Sorted metric: green panel, label and total (bars keep their gender colors) */
 .lb-m.hl {
@@ -366,71 +358,6 @@
     font-weight: 600;
 }
 
-/* Winning periods capsule: one pill split into Won | days | wks | mos | seas | yrs | dec.
-   The sorted period gets the same green as the sorted metric. */
-.lb-wins {
-    display: inline-flex;
-    align-items: stretch;
-    height: 22px;
-    border-radius: 999px;
-    border: 1px solid var(--gc-hair);
-    overflow: hidden;
-    white-space: nowrap;
-}
-
-.lb-wins-k {
-    display: inline-flex;
-    align-items: center;
-    padding: 0 8px 0 9px;
-    background: var(--gc-tint);
-    font-size: 8.5px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--gc-lbl);
-}
-
-.lb-wins-c {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0 8px;
-    border-left: 1px solid var(--gc-hair);
-    font-size: 10.5px;
-    color: var(--gc-muted);
-}
-
-.lb-wins-c b {
-    font-family: var(--gc-num);
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #f2f2f4;
-}
-
-.lb-wins-c.zero b {
-    color: rgba(255, 255, 255, 0.28);
-}
-
-.lb-wins-c.on {
-    background: rgba(34, 197, 94, 0.14);
-    color: #86efac;
-}
-
-.lb-wins-c.on b {
-    color: #4ade80;
-}
-
-.lb-acc {
-    margin-left: auto;
-    white-space: nowrap;
-}
-
-.lb-acc b {
-    color: #f2f2f4;
-    font-family: var(--gc-num);
-    font-weight: 600;
-}
-
 /* ── Phones: name on top, metrics wrap three per row ── */
 @media (max-width: 768px) {
     .lb-row {
@@ -461,9 +388,5 @@
 
     .lb-row .lb-h {
         font-size: 19px;
-    }
-
-    .lb-acc {
-        margin-left: 0;
     }
 }

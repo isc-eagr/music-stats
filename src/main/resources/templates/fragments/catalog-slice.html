@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Filter strip of the secondary catalog pages (detail page and Genres / Subgenres / Languages / Ethnicities / Countries
+     lists): active filters as removable chips, then a picker (filter, then value) that reloads the page with it added.
+     Needs css/catalog-slice.css and js/catalog-slice.js. -->
+<div th:fragment="strip(chips, groups, filtered, clearHref)" class="cd-filters" data-cd-filters>
+    <a th:each="c : ${chips}" class="cd-chip" th:classappend="${c.tone != null} ? 'is-' + ${c.tone}"
+       th:href="@{${c.removeHref}}" th:title="'Remove ' + ${c.group} + ': ' + ${c.label}">
+        <small th:text="${c.group}">Genre</small><span th:text="${c.label}">Rap</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    <select class="cd-fsel" data-cd-fgroup aria-label="Add a filter">
+        <option value="" th:text="${filtered} ? '+ Add another filter' : '+ Filter by catalog, gender or year'">+ Add filter</option>
+        <option th:each="g : ${groups}" th:if="${!#lists.isEmpty(g.options)}" th:value="${g.param}" th:text="${g.label}">Genre</option>
+    </select>
+    <th:block th:each="g : ${groups}">
+        <select th:if="${!#lists.isEmpty(g.options)}" class="cd-fsel" hidden
+                th:attr="data-cd-fvals=${g.param},aria-label='Pick a ' + ${#strings.toLowerCase(g.label)}">
+            <option value="" th:text="'Pick a ' + ${#strings.toLowerCase(g.label)} + '...'">Pick a genre...</option>
+            <option th:each="o : ${g.options}" th:value="${o.value}" th:text="${o.label}">Rap</option>
+        </select>
+    </th:block>
+    <a th:if="${filtered}" class="cd-fclear" th:href="@{${clearHref}}">Clear filters</a>
+</div>
+</body>
+</html>

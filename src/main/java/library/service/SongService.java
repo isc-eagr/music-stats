@@ -1,6 +1,5 @@
 package library.service;
 
-import library.dto.ChartFilterDTO;
 import library.dto.FeaturedArtistDTO;
 import library.dto.CatalogBreakdownCounts;
 import library.dto.PlayDTO;
@@ -1822,184 +1821,6 @@ public class SongService {
         }
     }
 
-    /**
-     * Apply iTunes filter to the ChartFilterDTO by setting songIds to only include songs
-     * that match the inItunes criteria. This must be called before passing the filter
-     * to repository methods.
-     * 
-     * @param filter the chart filter DTO with inItunes set
-     */
-    private void applyItunesFilter(ChartFilterDTO filter) {
-        String inItunes = filter.getInItunes();
-        String catalogType = normalizeCatalogType(filter.getCatalogType());
-        
-        // Populate itunesSongIdsJson if needed for presence ratio filtering
-        if (filter.getItunesSongIdsJson() == null && 
-                (filter.getItunesPresenceMin() != null || filter.getItunesPresenceMax() != null)) {
-            filter.setItunesSongIdsJson(itunesService.getAllItunesSongIdsJson());
-        }
-        
-        if (inItunes == null || inItunes.isEmpty()) {
-            return; // No iTunes filter, nothing to do
-        }
-        
-        boolean wantInItunes = "true".equalsIgnoreCase(inItunes);
-
-                if ("artist".equals(catalogType)) {
-                    applyArtistItunesFilter(filter, wantInItunes);
-                    return;
-                }
-
-                if ("album".equals(catalogType)) {
-                    applyAlbumItunesFilter(filter, wantInItunes);
-                    return;
-                }
-
-                applySongItunesFilter(filter, wantInItunes);
-    }
-
-            private void applyArtistItunesFilter(ChartFilterDTO filter, boolean wantInItunes) {
-                String sql = "SELECT id, name FROM Artist";
-                List<Integer> matchingIds = new ArrayList<>();
-
-                for (Map<String, Object> row : jdbcTemplate.queryForList(sql)) {
-                    Integer artistId = (Integer) row.get("id");
-                    String artistName = (String) row.get("name");
-                    boolean existsInItunes = itunesService.artistExistsInItunes(artistName);
-                    if (existsInItunes == wantInItunes) {
-                        matchingIds.add(artistId);
-                    }
-                }
-
-                filter.setArtistIds(intersectIds(matchingIds, filter.getArtistIds()));
-            }
-
-            private void applyAlbumItunesFilter(ChartFilterDTO filter, boolean wantInItunes) {
-                String sql = """
-                    SELECT alb.id, alb.name AS album_name, ar.name AS artist_name
-                    FROM Album alb
-                    INNER JOIN Artist ar ON alb.artist_id = ar.id
-                    """;
-                List<Integer> matchingIds = new ArrayList<>();
-
-                for (Map<String, Object> row : jdbcTemplate.queryForList(sql)) {
-                    Integer albumId = (Integer) row.get("id");
-                    String artistName = (String) row.get("artist_name");
-                    String albumName = (String) row.get("album_name");
-                    boolean existsInItunes = itunesService.albumExistsInItunes(artistName, albumName);
-                    if (existsInItunes == wantInItunes) {
-                        matchingIds.add(albumId);
-                    }
-                }
-
-                filter.setAlbumIds(intersectIds(matchingIds, filter.getAlbumIds()));
-            }
-
-            private void applySongItunesFilter(ChartFilterDTO filter, boolean wantInItunes) {
-                String sql = """
-                    SELECT s.id, ar.name as artist_name, COALESCE(alb.name, '') as album_name, s.name as song_name
-                    FROM Song s
-                    INNER JOIN Artist ar ON s.artist_id = ar.id
-                    LEFT JOIN Album alb ON s.album_id = alb.id
-                    """;
-
-                List<Integer> matchingIds = new ArrayList<>();
-
-                for (Map<String, Object> row : jdbcTemplate.queryForList(sql)) {
-                    Integer songId = (Integer) row.get("id");
-                    String artistName = (String) row.get("artist_name");
-                    String albumName = (String) row.get("album_name");
-                    String songName = (String) row.get("song_name");
-
-                    boolean existsInItunes = itunesService.songExistsInItunes(artistName, albumName, songName);
-                    if (existsInItunes == wantInItunes) {
-                        matchingIds.add(songId);
-                    }
-                }
-
-                filter.setSongIds(intersectIds(matchingIds, filter.getSongIds()));
-            }
-
-            private List<Integer> intersectIds(List<Integer> matchingIds, List<Integer> existingIds) {
-                if (matchingIds.isEmpty()) {
-                    return new ArrayList<>(List.of(-1));
-                }
-
-                if (existingIds != null && !existingIds.isEmpty()) {
-                    matchingIds.retainAll(existingIds);
-                    if (matchingIds.isEmpty()) {
-                        return new ArrayList<>(List.of(-1));
-                    }
-                }
-
-                return matchingIds;
-            }
-
-            private String normalizeCatalogType(String catalogType) {
-                if (catalogType == null || catalogType.isBlank()) {
-                    return "song";
-                }
-                return switch (catalogType.trim().toLowerCase()) {
-                    case "artists", "artist" -> "artist";
-                    case "albums", "album" -> "album";
-                    default -> "song";
-                };
-            }
-    
-    // Get filtered chart data for gender breakdown (using ChartFilterDTO)
-    public Map<String, Object> getFilteredChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getFilteredChartData(filter);
-    }
-    
-    // Get General tab chart data (5 pie charts: Artists, Albums, Songs, Plays, Listening Time)
-    public Map<String, Object> getGeneralChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getGeneralChartData(filter);
-    }
-    
-    // Get Genre tab chart data (5 bar charts grouped by genre)
-    public Map<String, Object> getGenreChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getGenreChartData(filter);
-    }
-    
-    // Get Subgenre tab chart data (5 bar charts grouped by subgenre)
-    public Map<String, Object> getSubgenreChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getSubgenreChartData(filter);
-    }
-    
-    // Get Ethnicity tab chart data (5 bar charts grouped by ethnicity)
-    public Map<String, Object> getEthnicityChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getEthnicityChartData(filter);
-    }
-    
-    // Get Language tab chart data (5 bar charts grouped by language)
-    public Map<String, Object> getLanguageChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getLanguageChartData(filter);
-    }
-    
-    // Get Country tab chart data (5 bar charts grouped by country)
-    public Map<String, Object> getCountryChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getCountryChartData(filter);
-    }
-    
-    // Get Release Year tab chart data (4 bar charts grouped by release year - no artists)
-    public Map<String, Object> getReleaseYearChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getReleaseYearChartData(filter);
-    }
-    
-    // Get Listen Year tab chart data (5 bar charts grouped by year listened)
-    public Map<String, Object> getListenYearChartData(ChartFilterDTO filter) {
-        applyItunesFilter(filter);
-        return songRepository.getListenYearChartData(filter);
-    }
-    
     // Get plays for a song with pagination
     public List<PlayDTO> getPlaysForSong(int songId, int page, int pageSize) {
         int offset = page * pageSize;
@@ -2189,7 +2010,7 @@ public class SongService {
                        COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
                        COALESCE(s.override_genre_id, COALESCE(alb.override_genre_id, ar.genre_id)) as effective_genre_id,
                        COALESCE(s.override_subgenre_id, COALESCE(alb.override_subgenre_id, ar.subgenre_id)) as effective_subgenre_id,
-                       ar.ethnicity_id,
+                       COALESCE(s.override_ethnicity_id, ar.ethnicity_id) as ethnicity_id,
                        COALESCE(s.override_language_id, COALESCE(alb.override_language_id, ar.language_id)) as effective_language_id,
                        ar.country,
                        COALESCE(p.play_count, 0) as play_count,
@@ -2199,7 +2020,7 @@ public class SongService {
                 LEFT JOIN Album alb ON s.album_id = alb.id
                 LEFT JOIN play_totals p ON p.song_id = s.id
                 GROUP BY s.id, gender_id, effective_genre_id, effective_subgenre_id, 
-                         ar.ethnicity_id, effective_language_id, ar.country
+                         ethnicity_id, effective_language_id, ar.country
             ),
             ranked_songs AS (
                 SELECT id,

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- "First N" limit of the Artists / Albums / Songs lists (the top param): after filters and sort, only the first N
+     items are listed and counted in the Gender / Genre / Ethnicity / Language / Country tiles. Empty means all items. -->
+<label th:fragment="list-limit(top)" class="list-limit" title="Only the first N items of the current sort, also used by the breakdown tiles">
+    <span class="list-limit-label">First</span>
+    <input type="number" id="listLimitInput" class="list-limit-input" min="1" max="10000" step="1" inputmode="numeric"
+           placeholder="All" autocomplete="off" th:value="${top}" aria-label="Limit the list to the first N items"
+           onkeydown="if(event.key==='Enter'){event.preventDefault();applyListLimit(this.value);}"
+           onchange="applyListLimit(this.value)">
+    <span class="list-limit-label">items</span>
+</label>
+</body>
+</html>

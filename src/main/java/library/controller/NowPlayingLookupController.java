@@ -397,7 +397,7 @@ public class NowPlayingLookupController {
 
             if (songId != null) {
                 String namesSql = "SELECT s.name as song_true_name, ar.name as artist_true_name, alb.name as album_true_name, " +
-                        "(SELECT name FROM Gender WHERE id = ar.gender_id) as gender_name, " +
+                        "(SELECT name FROM Gender WHERE id = COALESCE(s.override_gender_id, ar.gender_id)) as gender_name, " +
                         "(SELECT name FROM Genre WHERE id = COALESCE(s.override_genre_id, alb.override_genre_id, ar.genre_id)) as genre_name, " +
                         "(SELECT name FROM SubGenre WHERE id = COALESCE(s.override_subgenre_id, alb.override_subgenre_id, ar.subgenre_id)) as subgenre_name, " +
                         "(SELECT name FROM Language WHERE id = COALESCE(s.override_language_id, alb.override_language_id, ar.language_id)) as language_name, " +

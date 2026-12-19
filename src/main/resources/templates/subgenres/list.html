@@ -8,9 +8,10 @@
     <link rel="stylesheet" th:href="@{/css/catalog-modal.css(v=1)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
+    <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=2)}">
     <th:block th:replace="~{fragments/share-history :: styles}"></th:block>
-    <th:block th:replace="~{fragments/catalog-row :: row-styles}"></th:block>
-    <script th:src="@{/js/list-utils.js(v=2)}"></script>
+    <script th:src="@{/js/list-utils.js(v=3)}"></script>
+    <script th:src="@{/js/catalog-slice.js(v=1)}" defer></script>
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -25,20 +26,12 @@
                 </div>
             </div>
 
-            <nav class="page-nav" aria-label="Subgenre list menu">
-                <div class="page-nav-row">
-                    <span class="page-nav-label">View</span>
-                    <div class="page-nav-group" id="catalogViewToggle" role="tablist" aria-label="Subgenre views">
-                        <button type="button" class="page-nav-tab active" id="viewBtn-card" onclick="switchCatalogView('card')">Cards</button>
-                        <button type="button" class="page-nav-tab" id="viewBtn-table" onclick="switchCatalogView('table')">Table</button>
-                    </div>
-                </div>
-            </nav>
             <div class="controls catalog-toolbar-controls">
                 <div class="catalog-toolbar-search-row">
                     <div class="search-bar">
                         <form method="get" action="/subgenres" id="searchForm" class="catalog-toolbar-search-form">
                             <input type="text" autocomplete="off" name="q" th:value="${searchQuery}" placeholder="Search subgenres..." oninput="this.form.submit()" id="searchInput">
+                            <input type="hidden" th:each="fp : ${slice.filters.pageParams()}" th:name="${fp.name}" th:value="${fp.value}">
                             <input type="hidden" name="parentGenre" th:value="${selectedParentGenre}">
                         </form>
                     </div>
@@ -69,6 +62,11 @@
                                 <option value="maleplaypct" th:selected="${sortBy == 'maleplaypct'}">Male Play %</option>
                                 <option value="malesongpct" th:selected="${sortBy == 'malesongpct'}">Male Song %</option>
                                 <option value="maletimepct" th:selected="${sortBy == 'maletimepct'}">Male Time %</option>
+                                <option value="maleartists" th:selected="${sortBy == 'maleartists'}">Male Artist Count</option>
+                                <option value="malealbums" th:selected="${sortBy == 'malealbums'}">Male Album Count</option>
+                                <option value="malesongs" th:selected="${sortBy == 'malesongs'}">Male Song Count</option>
+                                <option value="maleplays" th:selected="${sortBy == 'maleplays'}">Male Play Count</option>
+                                <option value="maletime" th:selected="${sortBy == 'maletime'}">Male Time Listened</option>
                                 <option value="winningdays" th:selected="${sortBy == 'winningdays'}">Winning Days</option>
                                 <option value="winningweeks" th:selected="${sortBy == 'winningweeks'}">Winning Weeks</option>
                                 <option value="winningmonths" th:selected="${sortBy == 'winningmonths'}">Winning Months</option>
@@ -94,6 +92,9 @@
             </div>
         </div>
         
+        <!-- Other catalogs, gender, release and listen years: the list shows that slice only -->
+        <div th:replace="~{fragments/catalog-slice :: strip(${slice.chips}, ${slice.groups}, ${slice.filtered}, ${slice.clearHref})}"></div>
+
         <!-- Active Filters Chips -->
         <div class="active-filters" id="activeFilters">
             <div class="filter-chip" th:if="${searchQuery != null and !searchQuery.isEmpty()}">
@@ -115,55 +116,16 @@
         </div>
         
         <!-- Pagination info -->
-        <section th:replace="~{fragments/share-history :: panel('subgenres', 'plays,time,artists,albums,songs', 'data-id', 'data-filter-value')}"></section>
+        <th:block th:unless="${slice.filtered}">
+            <section th:replace="~{fragments/share-history :: panel('subgenres', 'plays,time,artists,albums,songs', 'data-filter-value')}"></section>
+        </th:block>
 
         <div class="pagination-info">
             <span th:text="${startIndex} + ' - ' + ${endIndex} + ' of ' + ${totalCount}"></span>
         </div>
         
-        <div id="cardView">
-        <!-- Subgenre cards grid -->
-        <div class="lb-list">
-            <div th:each="subgenre, iterStat : ${subgenres}" class="lb-row gc lb-static" th:attr="data-id=${subgenre.id}"
-                 th:classappend="${subgenre.malePlayCount > subgenre.femalePlayCount} ? 'gender-male' : (${subgenre.femalePlayCount > subgenre.malePlayCount} ? 'gender-female' : '')">
-                <span class="lb-rank" th:text="${iterStat.count}">1</span>
-                <div class="lb-name">
-                    <div class="lb-thumb" th:if="${subgenre.hasImage}">
-                        <img th:src="@{'/subgenres/' + ${subgenre.id} + '/image'}" th:alt="${subgenre.name}">
-                    </div>
-                    <div class="lb-title">
-                        <h3 class="lb-h" th:title="${subgenre.name}"><a th:href="@{/subgenres/{id}(id=${subgenre.id})}" th:text="${subgenre.name}">Name</a></h3>
-                        <span class="lb-sub" th:if="${subgenre.parentGenreName != null}" th:text="${subgenre.parentGenreName}">Parent Genre</span>
-                    </div>
-                </div>
-                <div th:replace="~{fragments/catalog-row :: mix(${subgenre}, ${sortBy}, @{/artists(subgenre=${subgenre.id}, subgenreMode='includes', view='table')}, @{/albums(subgenre=${subgenre.id}, subgenreMode='includes', view='table')}, @{/songs(subgenre=${subgenre.id}, subgenreMode='includes', view='table')})}"></div>
-                <div class="lb-foot">
-                    <div class="sort-metric" th:if="${sortBy != defaultSortBy and sortBy != 'random' and sortBy != 'plays' and sortBy != 'primary_plays' and sortBy != 'legacy_plays' and sortBy != 'time' and sortBy != 'artists' and sortBy != 'albums' and sortBy != 'songs' and sortBy != 'genre' and !#strings.startsWith(sortBy, 'winning')}">
-                        <span class="sort-metric-label" th:switch="${sortBy}">
-                            <th:block th:case="'maleartistpct'">Male Artist %</th:block>
-                            <th:block th:case="'malealbumpct'">Male Album %</th:block>
-                            <th:block th:case="'malesongpct'">Male Song %</th:block>
-                            <th:block th:case="'maleplaypct'">Male Play %</th:block>
-                            <th:block th:case="'maletimepct'">Male Time %</th:block>
-                        </span>
-                        <span class="sort-metric-value" th:switch="${sortBy}">
-                            <th:block th:case="'maleartistpct'" th:text="${subgenre.artistCount > 0 ? #numbers.formatDecimal(subgenre.maleArtistCount * 100.0 / subgenre.artistCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'malealbumpct'" th:text="${subgenre.albumCount > 0 ? #numbers.formatDecimal(subgenre.maleAlbumCount * 100.0 / subgenre.albumCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'malesongpct'" th:text="${subgenre.songCount > 0 ? #numbers.formatDecimal(subgenre.maleSongCount * 100.0 / subgenre.songCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maleplaypct'" th:text="${subgenre.playCount > 0 ? #numbers.formatDecimal(subgenre.malePlayCount * 100.0 / subgenre.playCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maletimepct'" th:text="${subgenre.timeListened > 0 ? #numbers.formatDecimal(subgenre.maleTimeListened * 100.0 / subgenre.timeListened, 1, 2) + '%' : 'N/A'}"></th:block>
-                        </span>
-                    </div>
-                    <span th:replace="~{fragments/catalog-row :: wins(${subgenre}, ${sortBy})}"></span>
-                    <div th:replace="~{fragments/catalog-row :: tops(${subgenre})}"></div>
-                    <span th:replace="~{fragments/catalog-row :: accounts(${subgenre})}"></span>
-                </div>
-            </div>
-        </div>
-        </div>
-
-        <div id="tableView" style="display:none;">
-            <th:block th:replace="~{fragments/catalog-list-table :: metric-table(${subgenres}, 'subgenres', true, true, true, 'subgenre', 'id', 'name', 'Subgenre')}"></th:block>
+        <div id="tableView" data-catalog-list>
+            <th:block th:replace="~{fragments/catalog-list-table :: metric-table(${subgenres}, 'subgenres', true, true, 'subgenre', 'id', 'name', 'Subgenre')}"></th:block>
         </div>
         
     </div>

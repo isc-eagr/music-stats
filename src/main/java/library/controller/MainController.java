@@ -27,13 +27,16 @@ public class MainController {
 	@Autowired
 	private CatalogDetailService catalogDetailService;
 
+	@Autowired
+	private library.service.AppConfigService appConfigService;
+
 	
 	@RequestMapping("/")
 	public String index(Model model) {
 		// Add overall statistics
 		model.addAttribute("totalArtists", songRepositoryImpl.getTotalArtistsCount());
 		model.addAttribute("totalAlbums", songRepositoryImpl.getTotalAlbumsCount());
-		model.addAttribute("totalSongs", songRepositoryImpl.getTotalSongsCount());
+		model.addAttribute("totalSongs", songRepositoryImpl.getTotalSongsCount(appConfigService.isCombineLinkedSongsEnabled()));
 		
 		// Add play counts breakdown
 		java.util.Map<String, Long> playCounts = songRepositoryImpl.getPlayCountsByAccount();
@@ -46,7 +49,7 @@ public class MainController {
 		// Add gender breakdown stats
 		model.addAttribute("playsByGender", songRepositoryImpl.getPlayCountsByGender());
 		model.addAttribute("artistsByGender", songRepositoryImpl.getArtistCountsByGender());
-		model.addAttribute("songsByGender", songRepositoryImpl.getSongCountsByGender());
+		model.addAttribute("songsByGender", songRepositoryImpl.getSongCountsByGender(appConfigService.isCombineLinkedSongsEnabled()));
 		model.addAttribute("albumsByGender", songRepositoryImpl.getAlbumCountsByGender());
 		model.addAttribute("listeningTimeByGender", songRepositoryImpl.getListeningTimeByGender());
 

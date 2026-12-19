@@ -12,26 +12,6 @@ function setMobileSortReadyState() {
     document.documentElement.classList.add('mobile-sort-init-ready');
 }
 
-function openPlaygroundGraphs(event) {
-    const link = event.currentTarget;
-    const source = link.dataset.graphsSource;
-    const url = new URL('/playground', window.location.origin);
-    url.search = window.location.search;
-    ['page', 'perpage', 'sortby', 'sortdir', 'sortby2', 'sortdir2', 'sortby3', 'sortdir3',
-        'randomSeed', 'lazyCard', 'includeExtendedStats'].forEach(name => url.searchParams.delete(name));
-    url.searchParams.set('view', 'graphs');
-    url.searchParams.set('source', source);
-    url.searchParams.set('tab', 'general');
-    link.href = url.toString();
-    return true;
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[data-graphs-source]').forEach(link => {
-        openPlaygroundGraphs({ currentTarget: link });
-    });
-});
-
 /**
  * Navigate to a specific page number.
  * Updates the 'page' URL parameter and reloads.
@@ -153,7 +133,7 @@ function getSavedFiltersFromWidget(widget) {
 }
 
 function setSavedFilterBusy(widget, isBusy) {
-    widget.querySelectorAll('select, input, button').forEach(element => {
+    widget.querySelectorAll('.saved-filters-panel select, .saved-filters-panel input, .saved-filters-panel button').forEach(element => {
         element.disabled = isBusy || (element.classList.contains('saved-filter-apply') || element.classList.contains('saved-filter-delete'))
             && widget.querySelector('.saved-filter-select').value === '';
     });
@@ -186,18 +166,71 @@ function renderSavedFilterOptions(widget) {
     placeholder.textContent = filters.length ? 'Choose' : 'None';
     select.appendChild(placeholder);
 
+    let activeName = '';
     filters.forEach((filter, index) => {
         const option = document.createElement('option');
         option.value = String(index);
         option.textContent = filter.name;
         if (filter.query === currentQuery) {
             option.selected = true;
+            activeName = filter.name;
         }
         select.appendChild(option);
     });
 
+    // The collapsed button names the saved filter the page is showing, if any
+    const toggle = widget.querySelector('.saved-filters-toggle');
+    const toggleLabel = widget.querySelector('.saved-filters-toggle-label');
+    if (toggle && toggleLabel) {
+        toggleLabel.textContent = activeName || 'Saved';
+        toggle.classList.toggle('is-active', !!activeName);
+        toggle.title = activeName ? 'Saved filter: ' + activeName : 'Saved filters';
+    }
+
     updateSavedFilterSelection(widget);
 }
+
+function setSavedFiltersOpen(widget, open) {
+    const toggle = widget.querySelector('.saved-filters-toggle');
+    const panel = widget.querySelector('.saved-filters-panel');
+    if (!toggle || !panel) {
+        return;
+    }
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    widget.classList.toggle('is-open', open);
+}
+
+// Inline onclick on the Saved button, so it opens while the page is still loading
+// (the rest of the widget is wired on DOMContentLoaded and fills in once it runs)
+function toggleSavedFilters(toggle) {
+    const widget = toggle.closest('[data-saved-filter-widget]');
+    if (widget) {
+        setSavedFiltersOpen(widget, !widget.classList.contains('is-open'));
+    }
+}
+
+// Outside click and Esc close any open Saved popover; registered at script load, not on DOMContentLoaded
+document.addEventListener('click', event => {
+    document.querySelectorAll('[data-saved-filter-widget].is-open').forEach(widget => {
+        if (!widget.contains(event.target)) {
+            setSavedFiltersOpen(widget, false);
+        }
+    });
+});
+
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') {
+        return;
+    }
+    document.querySelectorAll('[data-saved-filter-widget].is-open').forEach(widget => {
+        setSavedFiltersOpen(widget, false);
+        const toggle = widget.querySelector('.saved-filters-toggle');
+        if (toggle && widget.contains(document.activeElement)) {
+            toggle.focus();
+        }
+    });
+});
 
 function updateSavedFilterSelection(widget) {
     const select = widget.querySelector('.saved-filter-select');
@@ -485,8 +518,7 @@ function initializeAdditionalSortSelects() {
     });
 
     [1, 2, 3].forEach(function(level) {
-        const dirParam = new URL(window.location.href).searchParams.get(getSortDirParamName(level)) || 'asc';
-        updateSortButton(level, dirParam);
+        updateSortButton(level, currentListSortDirection(level));
     });
 }
 
@@ -764,6 +796,15 @@ function changeListSort(level, sortValue) {
     window.location.href = url.toString();
 }
 
+// The URL's sortdir, else the direction the page was rendered with (a list whose default sort is descending
+// renders its button as Descending without any sortdir in the URL).
+function currentListSortDirection(level) {
+    const fromUrl = new URL(window.location.href).searchParams.get(getSortDirParamName(level));
+    if (fromUrl === 'asc' || fromUrl === 'desc') return fromUrl;
+    const button = document.getElementById(getSortButtonId(level));
+    return button && /^Descending/.test(button.title || '') ? 'desc' : 'asc';
+}
+
 function toggleListSortDirection(level) {
     const url = new URL(window.location.href);
     const sortParam = getSortParamName(level);
@@ -777,7 +818,7 @@ function toggleListSortDirection(level) {
         url.searchParams.set(sortParam, select.value);
     }
 
-    const currentDir = url.searchParams.get(dirParam) || 'asc';
+    const currentDir = currentListSortDirection(level);
     url.searchParams.set(dirParam, currentDir === 'asc' ? 'desc' : 'asc');
     syncRandomSeedParam(url);
     url.searchParams.set('page', '0');
@@ -861,6 +902,26 @@ function buildCleanFilterParams(form) {
     return params;
 }
 
+/** "First N" limit of the Artists / Albums / Songs lists: a positive whole number sets top, anything else clears it. */
+function buildListLimitUrl(href, rawValue) {
+    const url = new URL(href);
+    const value = parseInt(String(rawValue || '').trim(), 10);
+    if (value > 0) {
+        url.searchParams.set('top', String(Math.min(value, 10000)));
+    } else {
+        url.searchParams.delete('top');
+    }
+    url.searchParams.delete('page');
+    return url;
+}
+
+window.applyListLimit = function(rawValue) {
+    const url = buildListLimitUrl(window.location.href, rawValue);
+    if (url.href !== window.location.href) {
+        window.location.href = url.toString();
+    }
+};
+
 function preserveListStateOnFilterSubmit(form) {
     if (!form || form.dataset.listStateBound === 'true') {
         return;
@@ -886,7 +947,7 @@ function preserveListStateOnFilterSubmit(form) {
         perPageInput.value = pageSizeInput ? pageSizeInput.value : (url.searchParams.get('perpage') || perPageInput.value || '');
         pageInput.value = '0';
 
-        ['view', 'tab', 'periodLabel'].forEach(function(paramName) {
+        ['view', 'tab', 'periodLabel', 'top'].forEach(function(paramName) {
             const currentValue = url.searchParams.get(paramName);
             if (currentValue) {
                 ensureHiddenInput(form, paramName).value = currentValue;
@@ -1028,28 +1089,6 @@ function debounce(func, wait) {
     };
 }
 
-function switchCatalogView(viewName) {
-    const normalizedView = viewName === 'table' ? 'table' : 'card';
-    const cardView = document.getElementById('cardView');
-    const tableView = document.getElementById('tableView');
-
-    if (cardView) cardView.style.display = normalizedView === 'card' ? '' : 'none';
-    if (tableView) tableView.style.display = normalizedView === 'table' ? '' : 'none';
-
-    ['card', 'table'].forEach(function(view) {
-        const button = document.getElementById('viewBtn-' + view);
-        if (button) button.classList.toggle('active', view === normalizedView);
-    });
-
-    const url = new URL(window.location.href);
-    if (normalizedView === 'table') {
-        url.searchParams.set('view', 'table');
-    } else {
-        url.searchParams.delete('view');
-    }
-    window.history.replaceState({}, '', url.toString());
-}
-
 // explicitDir ('asc' / 'desc') comes from the column menu; without it a header click toggles.
 function sortCatalogList(sortKey, defaultDir, explicitDir) {
     if (!sortKey) return;
@@ -1128,6 +1167,50 @@ function setCatalogColumnHidden(table, col, hidden) {
     applyCatalogHiddenColumns(table);
 }
 
+// Second column of a pair -> the first one, so both get the same shade (count + %, primary + legacy).
+const CATALOG_COLUMN_PAIRS = {
+    shareartists: 'artists', sharealbums: 'albums', sharesongs: 'songs', shareplays: 'plays', sharetime: 'time',
+    legacy: 'primary',
+    maleartist: 'mcartists', malealbum: 'mcalbums', malesong: 'mcsongs', maleplay: 'mcplays', maletime: 'mctime'
+};
+const CATALOG_SHADE_TONES = { 'band-catalog': 'catalog', 'band-male': 'male', 'band-winning': 'winning' };
+
+// Shades every other visible column group (a pair or a single column) inside the Totals / Male / Winners bands,
+// tinted with its band colour. Recomputed whenever columns are hidden or shown so the stripes never double up.
+function shadeCatalogColumnGroups(table, hidden) {
+    const toneByCol = {};
+    table.querySelectorAll('thead th.band').forEach(function(band) {
+        const toneClass = Object.keys(CATALOG_SHADE_TONES).find(function(cls) { return band.classList.contains(cls); });
+        if (!toneClass) return;
+        (band.dataset.bandCols || '').split(/\s+/).forEach(function(col) {
+            if (col) toneByCol[col] = CATALOG_SHADE_TONES[toneClass];
+        });
+    });
+
+    const shadeByCol = {};
+    let lastGroup = null;
+    let shaded = true;
+    getCatalogHeaderCells(table).forEach(function(th) {
+        const col = th.dataset.col;
+        if (!toneByCol[col] || hidden.indexOf(col) !== -1) return;
+        const group = CATALOG_COLUMN_PAIRS[col] || col;
+        if (group !== lastGroup) {
+            shaded = !shaded;
+            lastGroup = group;
+        }
+        if (shaded) shadeByCol[col] = toneByCol[col];
+    });
+
+    table.querySelectorAll('[data-col]').forEach(function(cell) {
+        const tone = shadeByCol[cell.dataset.col];
+        if (tone) {
+            cell.setAttribute('data-shade', tone);
+        } else {
+            cell.removeAttribute('data-shade');
+        }
+    });
+}
+
 function applyCatalogHiddenColumns(table) {
     const headerCols = getCatalogHeaderCells(table).map(function(th) { return th.dataset.col; });
     const hidden = readCatalogHiddenColumns().filter(function(col) { return headerCols.indexOf(col) !== -1; });
@@ -1143,6 +1226,8 @@ function applyCatalogHiddenColumns(table) {
         band.colSpan = Math.max(visible.length, 1);
         band.classList.toggle('cl-col-hidden', visible.length === 0);
     });
+
+    shadeCatalogColumnGroups(table, hidden);
 
     const emptyCell = table.querySelector('tbody tr.no-data td');
     if (emptyCell) emptyCell.colSpan = Math.max(headerCols.length - hidden.length, 1);
@@ -1334,6 +1419,120 @@ function computeCatalogTableTotals(table) {
     });
 }
 
+function readCatalogTableCellValue(cell) {
+    if (cell.dataset.col === 'time') return parseFloat(cell.dataset.seconds) || 0;
+    return parseInt(cell.textContent.replace(/[^\d-]/g, ''), 10) || 0;
+}
+
+function formatCatalogShare(value, total) {
+    if (!(total > 0)) return '-';
+    const pct = value * 100 / total;
+    if (pct > 0 && pct < 0.05) return '<0.1%';
+    return pct.toFixed(1) + '%';
+}
+
+// "Share of total" columns: each row's artists / albums / songs / plays / time as a % of the column total.
+function computeCatalogTableShares(table) {
+    const totals = {};
+    table.querySelectorAll('td[data-share-of]').forEach(function(shareCell) {
+        const source = shareCell.dataset.shareOf;
+        if (!(source in totals)) {
+            totals[source] = Array.from(table.querySelectorAll('tbody td[data-col="' + source + '"]'))
+                .reduce(function(sum, cell) { return sum + readCatalogTableCellValue(cell); }, 0);
+        }
+        const total = totals[source];
+        if (shareCell.closest('tfoot')) {
+            shareCell.textContent = total > 0 ? '100.0%' : '-';
+            return;
+        }
+        const sourceCell = shareCell.parentElement.querySelector('td[data-col="' + source + '"]');
+        shareCell.textContent = formatCatalogShare(sourceCell ? readCatalogTableCellValue(sourceCell) : 0, total);
+    });
+}
+
+// Gender split bars: one measure (artists / albums / songs / plays / time) at a time, as the gender share of the row
+// or, in volume mode, scaled against the largest row. Every page starts on Plays / Share; the buttons switch it
+// for the current page only.
+const CATALOG_SPLIT_MEASURES = { artists: 'Artists', albums: 'Albums', songs: 'Songs', plays: 'Plays', time: 'Time' };
+const CATALOG_SPLIT_GENDERS = ['male', 'female', 'other'];
+const catalogSplitState = { measure: 'plays', scale: 'share' };
+
+function readCatalogSplitState() {
+    return catalogSplitState;
+}
+
+function parseCatalogSplitValues(raw) {
+    const parts = String(raw || '').split(',').map(function(part) { return Math.max(0, parseFloat(part) || 0); });
+    return { male: parts[0] || 0, female: parts[1] || 0, other: parts[2] || 0, total: (parts[0] || 0) + (parts[1] || 0) + (parts[2] || 0) };
+}
+
+/** Segment widths in % of the cell: share of the row's own total, or of the largest row total in volume mode. */
+function catalogSplitWidths(values, scale, maxTotal) {
+    const base = scale === 'volume' ? maxTotal : values.total;
+    const widths = {};
+    CATALOG_SPLIT_GENDERS.forEach(function(gender) {
+        widths[gender] = base > 0 ? values[gender] * 100 / base : 0;
+    });
+    return widths;
+}
+
+function describeCatalogSplit(values, measure) {
+    const format = measure === 'time' ? formatCatalogTableTime : function(value) { return Math.round(value).toLocaleString(); };
+    const labels = { male: 'Male', female: 'Female', other: 'Other / unknown' };
+    return CATALOG_SPLIT_MEASURES[measure] + ': ' + CATALOG_SPLIT_GENDERS.map(function(gender) {
+        const pct = values.total > 0 ? (values[gender] * 100 / values.total).toFixed(1) + '%' : '-';
+        return labels[gender] + ' ' + format(values[gender]) + ' (' + pct + ')';
+    }).join(', ');
+}
+
+function paintCatalogSplitCell(cell, values, widths, measure) {
+    CATALOG_SPLIT_GENDERS.forEach(function(gender) {
+        const segment = cell.querySelector('.cl-split-' + gender);
+        if (segment) segment.style.width = widths[gender] + '%';
+    });
+    cell.title = describeCatalogSplit(values, measure);
+}
+
+function renderCatalogSplitBars(table) {
+    const state = readCatalogSplitState();
+    const rowCells = Array.from(table.querySelectorAll('tbody td[data-col="split"]'));
+    if (!rowCells.length) return;
+    const attribute = 'split' + state.measure.charAt(0).toUpperCase() + state.measure.slice(1);
+    const rows = rowCells.map(function(cell) { return { cell: cell, values: parseCatalogSplitValues(cell.dataset[attribute]) }; });
+    const maxTotal = rows.reduce(function(max, row) { return Math.max(max, row.values.total); }, 0);
+    const sum = { male: 0, female: 0, other: 0, total: 0 };
+
+    rows.forEach(function(row) {
+        paintCatalogSplitCell(row.cell, row.values, catalogSplitWidths(row.values, state.scale, maxTotal), state.measure);
+        Object.keys(sum).forEach(function(key) { sum[key] += row.values[key]; });
+    });
+    // A footer that carries its own split values (timeframe totals cover every period, not just loaded rows) wins.
+    table.querySelectorAll('tfoot td[data-col="split"]').forEach(function(cell) {
+        const values = cell.dataset[attribute] ? parseCatalogSplitValues(cell.dataset[attribute]) : sum;
+        paintCatalogSplitCell(cell, values, catalogSplitWidths(values, 'share', values.total), state.measure);
+    });
+
+    document.querySelectorAll('[data-split-measure]').forEach(function(button) {
+        button.setAttribute('aria-pressed', String(button.dataset.splitMeasure === state.measure));
+    });
+    document.querySelectorAll('[data-split-scale]').forEach(function(button) {
+        button.setAttribute('aria-pressed', String(button.dataset.splitScale === state.scale));
+    });
+}
+
+function initializeCatalogSplitBars(table) {
+    if (!table.querySelector('td[data-col="split"]')) return;
+    document.querySelectorAll('[data-split-measure], [data-split-scale]').forEach(function(button) {
+        button.addEventListener('click', function() {
+            const state = readCatalogSplitState();
+            if (CATALOG_SPLIT_MEASURES[button.dataset.splitMeasure]) state.measure = button.dataset.splitMeasure;
+            if (button.dataset.splitScale) state.scale = button.dataset.splitScale === 'volume' ? 'volume' : 'share';
+            renderCatalogSplitBars(table);
+        });
+    });
+    renderCatalogSplitBars(table);
+}
+
 function markCatalogSortedColumn(table) {
     const sorted = table.querySelector('thead tr.cl-head-row th.sort-asc, thead tr.cl-head-row th.sort-desc');
     if (!sorted || !sorted.dataset.col) return;
@@ -1393,16 +1592,25 @@ function initializeCatalogListTable(table) {
 
     markCatalogSortedColumn(table);
     computeCatalogTableTotals(table);
+    computeCatalogTableShares(table);
+    initializeCatalogSplitBars(table);
     applyCatalogHiddenColumns(table);
 }
 
+// Re-applies the computed cells after rows are appended (infinite scroll).
+function refreshCatalogListTable(table) {
+    markCatalogSortedColumn(table);
+    computeCatalogTableTotals(table);
+    computeCatalogTableShares(table);
+    renderCatalogSplitBars(table);
+    applyCatalogHiddenColumns(table);
+}
+
+// Catalogs lists (genres, countries, years, ...) show only the table; their #tableView carries data-catalog-list.
 function initializeCatalogListView() {
-    if (!document.getElementById('catalogViewToggle')) {
+    if (!document.querySelector('#tableView[data-catalog-list]')) {
         return;
     }
-
-    const requestedView = new URLSearchParams(window.location.search).get('view');
-    switchCatalogView(requestedView === 'table' ? 'table' : 'card');
 
     const table = document.getElementById('catalogListTable');
     if (table) initializeCatalogListTable(table);

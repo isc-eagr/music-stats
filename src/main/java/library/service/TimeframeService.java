@@ -1,5 +1,6 @@
 package library.service;
 
+import library.util.LinkedSongSql;
 import library.dto.TimeframeCardDTO;
 import library.dto.TimeframeResultDTO;
 import library.util.RandomSortUtils;
@@ -37,6 +38,23 @@ public class TimeframeService {
         this.jdbcTemplate = jdbcTemplate;
         DataSource dataSource = jdbcTemplate.getDataSource();
         this.concurrentPageQueries = dataSource != null && !(dataSource instanceof SingleConnectionDataSource);
+    }
+
+    private static final String MALE_SONG = "COALESCE(s.override_gender_id, ar.gender_id) = 2";
+    private static final String FEMALE_SONG = "COALESCE(s.override_gender_id, ar.gender_id) = 1";
+    private static final String OTHER_SONG = "COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL";
+
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
     }
     
     /**
@@ -150,6 +168,7 @@ public class TimeframeService {
         StringBuilder sql = new StringBuilder();
         List<Object> params = new ArrayList<>();
         
+        boolean combine = combineLinkedSongs();
         // Distinct entity/gender counts use one row per song and period, while
         // play totals and listening time retain each song's original frequency.
         sql.append(String.format("""
@@ -172,16 +191,16 @@ public class TimeframeService {
                     COUNT(DISTINCT CASE WHEN s.album_id IS NOT NULL THEN s.album_id END) as album_count,
                     -- song_period_counts holds one row per period and song, so song counts
                     -- are plain sums instead of COUNT(DISTINCT) temp b-trees.
-                    COUNT(*) as song_count,
-                    SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN 1 ELSE 0 END) as male_song_count,
-                    SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN 1 ELSE 0 END) as female_song_count,
-                    SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN 1 ELSE 0 END) as other_song_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN ar.id END) as male_artist_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN ar.id END) as female_artist_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN ar.id END) as other_artist_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 AND s.album_id IS NOT NULL THEN s.album_id END) as male_album_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 AND s.album_id IS NOT NULL THEN s.album_id END) as female_album_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL AND s.album_id IS NOT NULL THEN s.album_id END) as other_album_count,
+                    %5$s as song_count,
+                    %6$s as male_song_count,
+                    %7$s as female_song_count,
+                    %8$s as other_song_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 2 THEN ar.id END) as male_artist_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 1 THEN ar.id END) as female_artist_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id NOT IN (1,2) AND ar.gender_id IS NOT NULL THEN ar.id END) as other_artist_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 2 AND s.album_id IS NOT NULL THEN s.album_id END) as male_album_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 1 AND s.album_id IS NOT NULL THEN s.album_id END) as female_album_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id NOT IN (1,2) AND ar.gender_id IS NOT NULL AND s.album_id IS NOT NULL THEN s.album_id END) as other_album_count,
                     SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN p.play_count ELSE 0 END) as male_play_count,
                     SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN p.play_count ELSE 0 END) as female_play_count,
                     SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN p.play_count ELSE 0 END) as other_play_count,
@@ -191,14 +210,42 @@ public class TimeframeService {
                 FROM song_period_counts p
                 INNER JOIN Song s ON p.song_id = s.id
                 INNER JOIN Artist ar ON s.artist_id = ar.id
+                %9$s
                 GROUP BY period_key
                 HAVING period_key IS NOT NULL
             ),
+            -- Legacy (robertlover) plays per period: every robertlover play, read from the (account, play_date)
+            -- index, minus the unmatched ones. Reading account in song_period_counts would cost the covering
+            -- timeframe indexes. Plays only come from the two accounts, so primary = plays - legacy.
+            legacy_counts AS (
+                SELECT period_key, SUM(n) as legacy_plays
+                FROM (
+                    SELECT %s as period_key, COUNT(*) as n
+                    FROM Play p
+                    WHERE likelihood(p.account = 'robertlover', 0.01) AND p.play_date IS NOT NULL
+                    GROUP BY 1
+                    UNION ALL
+                    SELECT %s as period_key, -COUNT(*) as n
+                    FROM Play p
+                    WHERE p.song_id IS NULL AND p.account = 'robertlover' AND p.play_date IS NOT NULL
+                    GROUP BY 1
+                )
+                GROUP BY period_key
+            ),
+            period_totals AS (
+                SELECT ps.*,
+                       ps.play_count - COALESCE(lc.legacy_plays, 0) as primary_plays,
+                       COALESCE(lc.legacy_plays, 0) as legacy_plays
+                FROM period_summary ps
+                LEFT JOIN legacy_counts lc ON lc.period_key = ps.period_key
+            ),
             filtered_periods AS (
                 SELECT 
-                    COUNT(*) OVER () as total_count,
+                    COUNT(*) OVER () as total_count,%s
                     period_key, bound_min, bound_max,
                     play_count,
+                    primary_plays,
+                    legacy_plays,
                     time_listened,
                     artist_count,
                     album_count,
@@ -243,8 +290,11 @@ public class TimeframeService {
                         THEN CAST(male_time_listened AS REAL) * 100.0 / (male_time_listened + female_time_listened + other_time_listened)
                         ELSE NULL 
                     END as male_time_pct
-                FROM period_summary
-                WHERE 1=1""", periodKeyExpr));
+                FROM period_totals
+                WHERE 1=1""", periodKeyExpr, periodKeyExpr, periodKeyExpr, totalsWindowColumns(),
+                LinkedSongSql.rowCount(null, combine), LinkedSongSql.rowCount(MALE_SONG, combine),
+                LinkedSongSql.rowCount(FEMALE_SONG, combine), LinkedSongSql.rowCount(OTHER_SONG, combine),
+                combine ? LinkedSongSql.COMBINED_JOIN : ""));
         
         // Append filter conditions inline here (before ORDER BY/LIMIT)
         appendInlineSummaryFilters(sql, params,
@@ -278,6 +328,8 @@ public class TimeframeService {
                 total_count,
                 period_key,
                 play_count,
+                primary_plays,
+                legacy_plays,%s
                 time_listened,
                 artist_count,
                 album_count,
@@ -313,7 +365,7 @@ public class TimeframeService {
                 male_time_pct
             FROM filtered_periods
             ORDER BY %s %s
-            """, sortColumn.replace("ps.", ""), sortDirection));
+            """, totalsSelectColumns(""), sortColumn.replace("ps.", ""), sortDirection));
         } else {
             sql.append("\n            ),");
             
@@ -339,7 +391,7 @@ public class TimeframeService {
             ),
             winning_gender AS (
                 SELECT pac.period_key, pac.eff_gender_id as gender_id, gn.name as gender_name,
-                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn
+                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_gender_id) as rn
                 FROM period_attr_counts pac
                 LEFT JOIN Gender gn ON pac.eff_gender_id = gn.id
                 WHERE pac.eff_gender_id IS NOT NULL
@@ -347,7 +399,7 @@ public class TimeframeService {
             ),
             winning_genre AS (
                 SELECT pac.period_key, pac.eff_genre_id as genre_id, gr.name as genre_name,
-                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn
+                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_genre_id) as rn
                 FROM period_attr_counts pac
                 LEFT JOIN Genre gr ON pac.eff_genre_id = gr.id
                 WHERE pac.eff_genre_id IS NOT NULL
@@ -355,7 +407,7 @@ public class TimeframeService {
             ),
             winning_ethnicity AS (
                 SELECT pac.period_key, pac.eff_ethnicity_id as ethnicity_id, eth.name as ethnicity_name,
-                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn
+                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_ethnicity_id) as rn
                 FROM period_attr_counts pac
                 LEFT JOIN Ethnicity eth ON pac.eff_ethnicity_id = eth.id
                 WHERE pac.eff_ethnicity_id IS NOT NULL
@@ -363,7 +415,7 @@ public class TimeframeService {
             ),
             winning_language AS (
                 SELECT pac.period_key, pac.eff_language_id as language_id, lang.name as language_name,
-                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn
+                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_language_id) as rn
                 FROM period_attr_counts pac
                 LEFT JOIN Language lang ON pac.eff_language_id = lang.id
                 WHERE pac.eff_language_id IS NOT NULL
@@ -371,7 +423,7 @@ public class TimeframeService {
             ),
             winning_country AS (
                 SELECT pac.period_key, pac.eff_country as country,
-                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn
+                    ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_country) as rn
                 FROM period_attr_counts pac
                 WHERE pac.eff_country IS NOT NULL
                 GROUP BY pac.period_key, pac.eff_country
@@ -380,6 +432,8 @@ public class TimeframeService {
                 fp.total_count,
                 fp.period_key,
                 fp.play_count,
+                fp.primary_plays,
+                fp.legacy_plays,%s
                 fp.time_listened,
                 fp.artist_count,
                 fp.album_count,
@@ -419,7 +473,7 @@ public class TimeframeService {
             LEFT JOIN winning_ethnicity weth ON fp.period_key = weth.period_key AND weth.rn = 1
             LEFT JOIN winning_language wlang ON fp.period_key = wlang.period_key AND wlang.rn = 1
             LEFT JOIN winning_country wcty ON fp.period_key = wcty.period_key AND wcty.rn = 1
-            """);
+            """.formatted(totalsSelectColumns("fp.")));
         }
         
         // Apply winning attribute filters (if any) - only when winning CTEs are in the SQL
@@ -437,9 +491,13 @@ public class TimeframeService {
         
         // Execute query and map results
         long[] sqlTotalCount = {0};
+        TimeframeCardDTO[] sqlTotals = {null};
         List<TimeframeCardDTO> results;
         results = jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
                 sqlTotalCount[0] = rs.getLong("total_count");
+                if (sqlTotals[0] == null) {
+                    sqlTotals[0] = readTotalsRow(rs, periodType);
+                }
                 TimeframeCardDTO dto = new TimeframeCardDTO();
                 String periodKey = rs.getString("period_key");
                 dto.setPeriodKey(periodKey);
@@ -452,6 +510,8 @@ public class TimeframeService {
                 dto.setListenedDateTo(dateRange[1]);
                 
                 dto.setPlayCount(rs.getInt("play_count"));
+                dto.setVatitoPlayCount(rs.getInt("primary_plays"));
+                dto.setRobertloverPlayCount(rs.getInt("legacy_plays"));
                 dto.setTimeListened(rs.getLong("time_listened"));
                 dto.setTimeListenedFormatted(TimeFormatUtils.formatTime(rs.getLong("time_listened")));
                 dto.setArtistCount(rs.getInt("artist_count"));
@@ -557,8 +617,9 @@ public class TimeframeService {
                 results.sort(getComparator(sortBy, periodType, sortDir));
             }
             
-            // Capture total count BEFORE pagination
+            // Capture total count and the totals row BEFORE pagination
             long totalCount = results.size();
+            TimeframeCardDTO totals = sumTimeframes(results, periodType);
             
             // Step 5: Paginate
             int start = page * perPage;
@@ -576,7 +637,7 @@ public class TimeframeService {
                         !"days".equals(periodType) && !needsMaleDaysPrePagination);
             }
             
-            return new TimeframeResultDTO(results, totalCount);
+            return new TimeframeResultDTO(results, totalCount, totals);
         } else {
             // The window count reuses the summary. Only an empty page beyond
             // page zero needs a separate count (e.g. a saved out-of-range URL).
@@ -595,8 +656,74 @@ public class TimeframeService {
                 populatePageDetails(results, periodType, deferWinningAttributes, !"days".equals(periodType));
             }
 
-            return new TimeframeResultDTO(results, totalCount);
+            return new TimeframeResultDTO(results, totalCount, sqlTotals[0]);
         }
+    }
+
+    // Columns summed over every matching period for the table's totals row (window sums, so SQL paging keeps them).
+    private static final String[] TOTAL_COLUMNS = {
+        "play_count", "primary_plays", "legacy_plays", "time_listened", "artist_count", "album_count", "song_count",
+        "male_song_count", "female_song_count", "other_song_count",
+        "male_artist_count", "female_artist_count", "other_artist_count",
+        "male_album_count", "female_album_count", "other_album_count",
+        "male_play_count", "female_play_count", "other_play_count",
+        "male_time_listened", "female_time_listened", "other_time_listened"
+    };
+
+    private static String totalsWindowColumns() {
+        StringBuilder sb = new StringBuilder();
+        for (String column : TOTAL_COLUMNS) {
+            sb.append("\n                    SUM(").append(column).append(") OVER () as tot_").append(column).append(',');
+        }
+        return sb.toString();
+    }
+
+    private static String totalsSelectColumns(String prefix) {
+        StringBuilder sb = new StringBuilder();
+        for (String column : TOTAL_COLUMNS) {
+            sb.append("\n                ").append(prefix).append("tot_").append(column).append(',');
+        }
+        return sb.toString();
+    }
+
+    private TimeframeCardDTO readTotalsRow(java.sql.ResultSet rs, String periodType) throws java.sql.SQLException {
+        TimeframeCardDTO totals = new TimeframeCardDTO();
+        totals.setPeriodType(periodType);
+        totals.setPlayCount(rs.getInt("tot_play_count"));
+        totals.setVatitoPlayCount(rs.getInt("tot_primary_plays"));
+        totals.setRobertloverPlayCount(rs.getInt("tot_legacy_plays"));
+        totals.setTimeListened(rs.getLong("tot_time_listened"));
+        totals.setTimeListenedFormatted(TimeFormatUtils.formatTime(totals.getTimeListened()));
+        totals.setArtistCount(rs.getInt("tot_artist_count"));
+        totals.setAlbumCount(rs.getInt("tot_album_count"));
+        totals.setSongCount(rs.getInt("tot_song_count"));
+        totals.setMaleCount(rs.getInt("tot_male_song_count"));
+        totals.setFemaleCount(rs.getInt("tot_female_song_count"));
+        totals.setOtherCount(rs.getInt("tot_other_song_count"));
+        totals.setMaleArtistCount(rs.getInt("tot_male_artist_count"));
+        totals.setFemaleArtistCount(rs.getInt("tot_female_artist_count"));
+        totals.setOtherArtistCount(rs.getInt("tot_other_artist_count"));
+        totals.setMaleAlbumCount(rs.getInt("tot_male_album_count"));
+        totals.setFemaleAlbumCount(rs.getInt("tot_female_album_count"));
+        totals.setOtherAlbumCount(rs.getInt("tot_other_album_count"));
+        totals.setMalePlayCount(rs.getInt("tot_male_play_count"));
+        totals.setFemalePlayCount(rs.getInt("tot_female_play_count"));
+        totals.setOtherPlayCount(rs.getInt("tot_other_play_count"));
+        totals.setMaleTimeListened(rs.getLong("tot_male_time_listened"));
+        totals.setFemaleTimeListened(rs.getLong("tot_female_time_listened"));
+        totals.setOtherTimeListened(rs.getLong("tot_other_time_listened"));
+        return totals;
+    }
+
+    private TimeframeCardDTO sumTimeframes(List<TimeframeCardDTO> timeframes, String periodType) {
+        if (timeframes.isEmpty()) {
+            return null;
+        }
+        TimeframeCardDTO totals = createEmptyTimeframeCard(periodType, null);
+        for (TimeframeCardDTO timeframe : timeframes) {
+            mergeTimeframeCounts(totals, timeframe);
+        }
+        return totals;
     }
 
     private void populatePageDetails(List<TimeframeCardDTO> page, String periodType,
@@ -688,6 +815,7 @@ public class TimeframeService {
             "        ar.id as artist_id, " +
             "        ar.name as artist_name, " +
             "        ar.gender_id as gender_id, " +
+            "        COALESCE(s.override_gender_id, ar.gender_id) as song_gender_id, " +
             "        al.id as album_id, " +
             "        al.name as album_name " +
             "    FROM song_period_counts p " +
@@ -712,10 +840,10 @@ public class TimeframeService {
             "), " +
             "top_songs AS ( " +
             "    SELECT period_key, song_id as item_id, song_name as item_name, " +
-            "        artist_name as secondary_name, gender_id, " +
+            "        artist_name as secondary_name, song_gender_id as gender_id, " +
             "        ROW_NUMBER() OVER (PARTITION BY period_key ORDER BY SUM(play_count) DESC) as rn " +
             "    FROM base_plays " +
-            "    GROUP BY period_key, song_id, song_name, artist_name, gender_id " +
+            "    GROUP BY period_key, song_id, song_name, artist_name, song_gender_id " +
             ") " +
             "SELECT 'artist' as item_type, period_key, item_id, item_name, secondary_name, gender_id FROM top_artists WHERE rn = 1 " +
             "UNION ALL " +
@@ -819,7 +947,7 @@ public class TimeframeService {
             "), " +
             "winning_gender AS ( " +
             "    SELECT pac.period_key, pac.eff_gender_id as attr_id, gn.name as attr_name, " +
-            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn " +
+            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_gender_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Gender gn ON pac.eff_gender_id = gn.id " +
             "    WHERE pac.eff_gender_id IS NOT NULL " +
@@ -827,7 +955,7 @@ public class TimeframeService {
             "), " +
             "winning_genre AS ( " +
             "    SELECT pac.period_key, pac.eff_genre_id as attr_id, gr.name as attr_name, " +
-            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn " +
+            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_genre_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Genre gr ON pac.eff_genre_id = gr.id " +
             "    WHERE pac.eff_genre_id IS NOT NULL " +
@@ -835,7 +963,7 @@ public class TimeframeService {
             "), " +
             "winning_ethnicity AS ( " +
             "    SELECT pac.period_key, pac.eff_ethnicity_id as attr_id, eth.name as attr_name, " +
-            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn " +
+            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_ethnicity_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Ethnicity eth ON pac.eff_ethnicity_id = eth.id " +
             "    WHERE pac.eff_ethnicity_id IS NOT NULL " +
@@ -843,7 +971,7 @@ public class TimeframeService {
             "), " +
             "winning_language AS ( " +
             "    SELECT pac.period_key, pac.eff_language_id as attr_id, lang.name as attr_name, " +
-            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn " +
+            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_language_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Language lang ON pac.eff_language_id = lang.id " +
             "    WHERE pac.eff_language_id IS NOT NULL " +
@@ -851,7 +979,7 @@ public class TimeframeService {
             "), " +
             "winning_country AS ( " +
             "    SELECT pac.period_key, pac.eff_country as attr_name, " +
-            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC) as rn " +
+            "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_country) as rn " +
             "    FROM period_attr_counts pac " +
             "    WHERE pac.eff_country IS NOT NULL " +
             "    GROUP BY pac.period_key, pac.eff_country " +
@@ -1000,20 +1128,26 @@ public class TimeframeService {
         }
 
         String sql =
+            // A male day is a day whose winning gender is male, with the same tie rule as the Days list's Winner
+            // column (lowest gender id first), so Male Days opens exactly those days
             "WITH day_gender AS ( " +
             "    SELECT " +
             "        " + periodKeyExpr + " as period_key, " +
             "        DATE(p.play_date) as play_day, " +
-            "        SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN 1 ELSE 0 END) as male_plays, " +
-            "        SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN 1 ELSE 0 END) as female_plays " +
+            "        COALESCE(s.override_gender_id, ar.gender_id) as gender_id, " +
+            "        COUNT(*) as plays " +
             "    FROM Play p " +
             "    JOIN Song s ON p.song_id = s.id " +
             "    JOIN Artist ar ON s.artist_id = ar.id " +
             "    WHERE p.play_date IS NOT NULL AND " + periodKeyExpr + " IN (" + placeholders + ") " + dateBoundsClause +
-            "    GROUP BY " + periodKeyExpr + ", DATE(p.play_date) " +
+            "    GROUP BY " + periodKeyExpr + ", DATE(p.play_date), COALESCE(s.override_gender_id, ar.gender_id) " +
+            "), day_winner AS ( " +
+            "    SELECT period_key, gender_id, " +
+            "        ROW_NUMBER() OVER (PARTITION BY period_key, play_day ORDER BY plays DESC, gender_id) as rn " +
+            "    FROM day_gender WHERE gender_id IS NOT NULL " +
             ") " +
-            "SELECT period_key, SUM(CASE WHEN male_plays > female_plays THEN 1 ELSE 0 END) as male_days " +
-            "FROM day_gender " +
+            "SELECT period_key, SUM(CASE WHEN gender_id = 2 THEN 1 ELSE 0 END) as male_days " +
+            "FROM day_winner WHERE rn = 1 " +
             "GROUP BY period_key";
 
         List<Object> allMaleDaysParams = new ArrayList<>(periodKeys);
@@ -1165,16 +1299,16 @@ public class TimeframeService {
                     COALESCE(SUM(s.length_seconds), 0) as time_listened,
                     COUNT(DISTINCT ar.id) as artist_count,
                     COUNT(DISTINCT CASE WHEN s.album_id IS NOT NULL THEN s.album_id END) as album_count,
-                    COUNT(DISTINCT s.id) as song_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN s.id END) as male_song_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN s.id END) as female_song_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN s.id END) as other_song_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN ar.id END) as male_artist_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN ar.id END) as female_artist_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN ar.id END) as other_artist_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 AND s.album_id IS NOT NULL THEN s.album_id END) as male_album_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 AND s.album_id IS NOT NULL THEN s.album_id END) as female_album_count,
-                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL AND s.album_id IS NOT NULL THEN s.album_id END) as other_album_count,
+                    COUNT(DISTINCT {SONG_KEY}) as song_count,
+                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN {SONG_KEY} END) as male_song_count,
+                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN {SONG_KEY} END) as female_song_count,
+                    COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN {SONG_KEY} END) as other_song_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 2 THEN ar.id END) as male_artist_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 1 THEN ar.id END) as female_artist_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id NOT IN (1,2) AND ar.gender_id IS NOT NULL THEN ar.id END) as other_artist_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 2 AND s.album_id IS NOT NULL THEN s.album_id END) as male_album_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id = 1 AND s.album_id IS NOT NULL THEN s.album_id END) as female_album_count,
+                    COUNT(DISTINCT CASE WHEN ar.gender_id NOT IN (1,2) AND ar.gender_id IS NOT NULL AND s.album_id IS NOT NULL THEN s.album_id END) as other_album_count,
                     SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN 1 ELSE 0 END) as male_play_count,
                     SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN 1 ELSE 0 END) as female_play_count,
                     SUM(CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1,2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN 1 ELSE 0 END) as other_play_count,
@@ -1184,6 +1318,7 @@ public class TimeframeService {
                 FROM Play p
                 INNER JOIN Song s ON p.song_id = s.id
                 INNER JOIN Artist ar ON s.artist_id = ar.id
+                {SONG_LINK_JOIN}
                 WHERE p.play_date IS NOT NULL
                 GROUP BY period_key
                 HAVING period_key IS NOT NULL
@@ -1431,7 +1566,7 @@ public class TimeframeService {
             sql.append(whereClause);
         }
         
-        Long count = jdbcTemplate.queryForObject(sql.toString(), Long.class, params.toArray());
+        Long count = jdbcTemplate.queryForObject(LinkedSongSql.apply(sql.toString(), combineLinkedSongs()), Long.class, params.toArray());
         long baseCount = count != null ? count : 0;
         
         // For days, weeks, months, seasons, and years with no restrictive filters, include 0-play periods in the count
@@ -1715,6 +1850,8 @@ public class TimeframeService {
      */
     private void mergeTimeframeCounts(TimeframeCardDTO target, TimeframeCardDTO source) {
         target.setPlayCount(safeAdd(target.getPlayCount(), source.getPlayCount()));
+        target.setVatitoPlayCount(safeAdd(target.getVatitoPlayCount(), source.getVatitoPlayCount()));
+        target.setRobertloverPlayCount(safeAdd(target.getRobertloverPlayCount(), source.getRobertloverPlayCount()));
         target.setTimeListened(safeAddLong(target.getTimeListened(), source.getTimeListened()));
         target.setTimeListenedFormatted(TimeFormatUtils.formatTime(target.getTimeListened()));
         target.setArtistCount(safeAdd(target.getArtistCount(), source.getArtistCount()));
@@ -1811,6 +1948,8 @@ public class TimeframeService {
         
         // All counts are 0
         dto.setPlayCount(0);
+        dto.setVatitoPlayCount(0);
+        dto.setRobertloverPlayCount(0);
         dto.setTimeListened(0L);
         dto.setTimeListenedFormatted("0m");
         dto.setArtistCount(0);
@@ -1863,37 +2002,18 @@ public class TimeframeService {
         }
 
         return switch (sortBy.toLowerCase()) {
-            case "plays" -> {
-                // Zero plays always last, then sort by play count
-                Comparator<TimeframeCardDTO> c = Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(TimeframeCardDTO::getPlayCount);
-                yield isDesc ? Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(Comparator.comparing(TimeframeCardDTO::getPlayCount).reversed()) : c;
-            }
-            case "time" -> {
-                Comparator<TimeframeCardDTO> c = Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(TimeframeCardDTO::getTimeListened);
-                yield isDesc ? Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(Comparator.comparing(TimeframeCardDTO::getTimeListened).reversed()) : c;
-            }
-            case "artists" -> {
-                Comparator<TimeframeCardDTO> c = Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(TimeframeCardDTO::getArtistCount);
-                yield isDesc ? Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(Comparator.comparing(TimeframeCardDTO::getArtistCount).reversed()) : c;
-            }
-            case "albums" -> {
-                Comparator<TimeframeCardDTO> c = Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(TimeframeCardDTO::getAlbumCount);
-                yield isDesc ? Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(Comparator.comparing(TimeframeCardDTO::getAlbumCount).reversed()) : c;
-            }
-            case "songs" -> {
-                Comparator<TimeframeCardDTO> c = Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(TimeframeCardDTO::getSongCount);
-                yield isDesc ? Comparator.comparing(hasPlays, Comparator.reverseOrder())
-                    .thenComparing(Comparator.comparing(TimeframeCardDTO::getSongCount).reversed()) : c;
-            }
+            case "plays" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getPlayCount);
+            case "time" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getTimeListened);
+            case "artists" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getArtistCount);
+            case "albums" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getAlbumCount);
+            case "songs" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getSongCount);
+            case "primary_plays" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getVatitoPlayCount);
+            case "legacy_plays" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getRobertloverPlayCount);
+            case "maleartists" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getMaleArtistCount);
+            case "malealbums" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getMaleAlbumCount);
+            case "malesongs" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getMaleCount);
+            case "maleplays" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getMalePlayCount);
+            case "maletime" -> countComparator(hasPlays, isDesc, TimeframeCardDTO::getMaleTimeListened);
             case "maleartistpct" -> {
                 // Sort by male artist percentage. Nulls (from zero-play cards) always go last.
                 yield (a, b) -> {
@@ -1969,6 +2089,18 @@ public class TimeframeService {
                 yield isDesc ? defaultComparator.reversed() : defaultComparator;
             }
         };
+    }
+
+    /** Periods with plays first in either direction, then by the given count (missing counts read as 0). */
+    private static Comparator<TimeframeCardDTO> countComparator(java.util.function.Function<TimeframeCardDTO, Boolean> hasPlays,
+                                                                boolean isDesc,
+                                                                java.util.function.Function<TimeframeCardDTO, ? extends Number> count) {
+        Comparator<TimeframeCardDTO> byCount = Comparator.comparingLong(dto -> {
+            Number value = count.apply(dto);
+            return value != null ? value.longValue() : 0L;
+        });
+        return Comparator.comparing(hasPlays, Comparator.reverseOrder())
+            .thenComparing(isDesc ? byCount.reversed() : byCount);
     }
 
     /**
@@ -2048,6 +2180,13 @@ public class TimeframeService {
             case "artists" -> "ps.artist_count";
             case "albums" -> "ps.album_count";
             case "songs" -> "ps.song_count";
+            case "primary_plays" -> "ps.primary_plays";
+            case "legacy_plays" -> "ps.legacy_plays";
+            case "maleartists" -> "ps.male_artist_count";
+            case "malealbums" -> "ps.male_album_count";
+            case "malesongs" -> "ps.male_song_count";
+            case "maleplays" -> "ps.male_play_count";
+            case "maletime" -> "ps.male_time_listened";
             case "maleartistpct" -> "ps.male_artist_pct";
             case "malealbumpct" -> "ps.male_album_pct";
             case "malesongpct" -> "ps.male_song_pct";

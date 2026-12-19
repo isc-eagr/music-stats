@@ -17,8 +17,7 @@ class ChartOverviewPerformanceTest {
             var config = mock(AppConfigService.class);
             when(config.isCombineLinkedSongsEnabled()).thenReturn(true);
             var links = mock(SongLinkService.class);
-            db.jdbcTemplate.execute("CREATE TABLE song_link_group_member (group_id INTEGER, song_id INTEGER)");
-            db.jdbcTemplate.update("INSERT INTO song_link_group_member VALUES (1, 1), (1, 2)");
+            db.jdbcTemplate.update("INSERT INTO song_link_group_member (group_id, song_id, created_at) VALUES (1, 1, 'x'), (1, 2, 'x')");
             String first = switch (period) {
                 case "weekly" -> "2025-W01";
                 case "seasonal" -> "2025-Winter";

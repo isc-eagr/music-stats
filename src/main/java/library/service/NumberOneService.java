@@ -130,7 +130,7 @@ public class NumberOneService {
     private List<TopEntry> weeklySongs(Map<String, Display> displays) {
         List<TopEntry> entries = new ArrayList<>();
         jdbcTemplate.query("""
-                SELECT s.id, s.name, ar.name AS artist_name, ar.id AS artist_id, ar.gender_id, s.album_id,
+                SELECT s.id, s.name, ar.name AS artist_name, ar.id AS artist_id, COALESCE(s.override_gender_id, ar.gender_id) AS gender_id, s.album_id,
                        (%s) AS has_image,
                        (%s) AS album_has_image,
                        c.period_start_date, c.period_end_date

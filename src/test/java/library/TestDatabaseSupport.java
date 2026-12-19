@@ -184,6 +184,8 @@ final class TestDatabaseSupport implements AutoCloseable {
                 "CREATE TABLE chart_regeneration_pending (period_key TEXT NOT NULL, chart_type TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (period_key, chart_type))",
                 "CREATE TABLE period_chart_review_pending (chart_id INTEGER PRIMARY KEY, created_at TEXT NOT NULL)",
                 "CREATE TABLE saved_filter (page_key TEXT NOT NULL, name TEXT NOT NULL, query TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (page_key, name))",
+                "CREATE TABLE song_link_group (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+                "CREATE TABLE song_link_group_member (group_id INTEGER NOT NULL, song_id INTEGER NOT NULL PRIMARY KEY, created_at TEXT NOT NULL)",
                 "CREATE INDEX idx_play_cover_plays ON Play(song_id, account, play_date)",
                 "CREATE INDEX idx_song_artist_album ON Song(artist_id, album_id)",
                 "CREATE INDEX idx_song_album ON Song(album_id)",

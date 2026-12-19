@@ -2,9 +2,12 @@ package library.controller;
 
 import library.dto.GenreCardDTO;
 import library.entity.Genre;
+import library.service.CatalogDetailService;
+import library.service.CatalogSliceService;
 import library.service.GenreService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,27 +18,33 @@ import java.util.Map;
 public class GenreController {
     
     private final GenreService genreService;
+    private final CatalogSliceService catalogSliceService;
     
-    public GenreController(GenreService genreService) {
+    public GenreController(GenreService genreService, CatalogSliceService catalogSliceService) {
         this.genreService = genreService;
+        this.catalogSliceService = catalogSliceService;
     }
     
     @GetMapping
     public String listGenres(
             @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "name") String sortby,
-            @RequestParam(defaultValue = "asc") String sortdir,
+            @RequestParam(defaultValue = "plays") String sortby,
+            @RequestParam(defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
+            @RequestParam MultiValueMap<String, String> params,
             Model model) {
         
         // Get filtered and sorted genres
-        List<GenreCardDTO> genres = genreService.getGenres(q, sortby, sortdir, randomSeed);
+        // Other catalogs, gender, release and listen years narrow the list to a slice
+        CatalogSliceService.SliceView slice = catalogSliceService.view(CatalogDetailService.Dimension.GENRE, "/genres", params);
+        List<GenreCardDTO> genres = genreService.getGenres(q, sortby, sortdir, randomSeed, slice.filters());
 
-        long totalCount = genreService.countGenres(q);
+        long totalCount = slice.filtered() ? genres.size() : genreService.countGenres(q);
         
         // Add data to model
         model.addAttribute("currentSection", "genres");
         model.addAttribute("genres", genres);
+        model.addAttribute("slice", slice);
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("startIndex", totalCount > 0 ? 1 : 0);
         model.addAttribute("endIndex", totalCount);
@@ -44,7 +53,6 @@ public class GenreController {
         model.addAttribute("searchQuery", q);
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "name");
         
         return "genres/list";
     }

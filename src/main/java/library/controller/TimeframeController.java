@@ -150,6 +150,7 @@ public class TimeframeController {
         model.addAttribute("periodType", periodType);
         model.addAttribute("periodTypeDisplay", formatPeriodTypeDisplay(periodType));
         model.addAttribute("timeframes", timeframes);
+        model.addAttribute("timeframeTotals", result.getTotals());
         
         // For weeks, populate hasChart status and weekComplete status
         if ("weeks".equals(periodType)) {
@@ -235,7 +236,6 @@ public class TimeframeController {
         // Sorting
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "period");
         
         // Lookup data for filters
         model.addAttribute("genders", lookupRepository.getAllGenders());

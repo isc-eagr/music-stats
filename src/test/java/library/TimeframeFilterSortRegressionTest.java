@@ -107,6 +107,70 @@ class TimeframeFilterSortRegressionTest {
         }
     }
 
+    @Test
+    void totalsCoverEveryMatchingPeriodNotJustThePage() {
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            Map<String, Object> expected = db.jdbcTemplate.queryForMap("""
+                    SELECT COUNT(*) AS plays,
+                           SUM(p.account = 'vatito') AS primary_plays,
+                           SUM(p.account = 'robertlover') AS legacy_plays,
+                           SUM(COALESCE(s.override_gender_id, ar.gender_id) = 2) AS male_plays
+                    FROM Play p
+                    JOIN Song s ON s.id = p.song_id
+                    JOIN Artist ar ON ar.id = s.artist_id
+                    WHERE p.play_date IS NOT NULL
+                    """);
+            // decades page in SQL, years merge every period in Java: both must total the whole set
+            for (String periodType : List.of("decades", "years", "months")) {
+                TimeframeResultDTO onePage = timeframes(db, mapOf("periodType", periodType, "perPage", 1));
+                TimeframeResultDTO allPages = timeframes(db, mapOf("periodType", periodType, "perPage", 10000));
+                TimeframeCardDTO totals = onePage.getTotals();
+
+                assertThat(onePage.getTimeframes()).as(periodType).hasSize(1);
+                assertThat(totals).as(periodType).isNotNull();
+                assertThat(totals.getPlayCount()).as(periodType).isEqualTo(((Number) expected.get("plays")).intValue());
+                assertThat(totals.getVatitoPlayCount()).as(periodType).isEqualTo(((Number) expected.get("primary_plays")).intValue());
+                assertThat(totals.getRobertloverPlayCount()).as(periodType).isEqualTo(((Number) expected.get("legacy_plays")).intValue());
+                assertThat(totals.getMalePlayCount()).as(periodType).isEqualTo(((Number) expected.get("male_plays")).intValue());
+                assertThat(totals.getArtistCount()).as(periodType).isEqualTo(allPages.getTimeframes().stream()
+                        .mapToInt(TimeframeCardDTO::getArtistCount).sum());
+                assertThat(allPages.getTimeframes()).as(periodType).allSatisfy(card -> assertThat(
+                        card.getVatitoPlayCount() + card.getRobertloverPlayCount()).isLessThanOrEqualTo(card.getPlayCount()));
+            }
+        }
+    }
+
+    @Test
+    void maleCountAndAccountSortsOrderPeriodsInBothDirections() {
+        Map<String, java.util.function.Function<TimeframeCardDTO, Number>> sorts = Map.of(
+                "primary_plays", TimeframeCardDTO::getVatitoPlayCount,
+                "legacy_plays", TimeframeCardDTO::getRobertloverPlayCount,
+                "maleartists", TimeframeCardDTO::getMaleArtistCount,
+                "malealbums", TimeframeCardDTO::getMaleAlbumCount,
+                "malesongs", TimeframeCardDTO::getMaleCount,
+                "maleplays", TimeframeCardDTO::getMalePlayCount,
+                "maletime", TimeframeCardDTO::getMaleTimeListened);
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            // decades sort in SQL, months sort in Java after merging empty months
+            for (String periodType : List.of("decades", "months")) {
+                sorts.forEach((sortKey, getter) -> {
+                    for (String dir : List.of("desc", "asc")) {
+                        List<Long> values = timeframes(db, mapOf("periodType", periodType, "playsMin", 1,
+                                "sortBy", sortKey, "sortDir", dir, "perPage", 10000)).getTimeframes().stream()
+                                .map(card -> getter.apply(card).longValue())
+                                .toList();
+                        assertThat(values).as("%s %s %s", periodType, sortKey, dir).isNotEmpty();
+                        if ("desc".equals(dir)) {
+                            assertThat(values).as("%s %s %s", periodType, sortKey, dir).isSortedAccordingTo(java.util.Comparator.reverseOrder());
+                        } else {
+                            assertThat(values).as("%s %s %s", periodType, sortKey, dir).isSorted();
+                        }
+                    }
+                });
+            }
+        }
+    }
+
     private static void assertTimeframeKeys(TestDatabaseSupport db, Map<String, Object> overrides, String... expectedKeys) {
         List<String> actual = timeframes(db, overrides).getTimeframes().stream()
                 .map(TimeframeCardDTO::getPeriodKey)

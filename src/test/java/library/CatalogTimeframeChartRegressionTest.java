@@ -49,8 +49,10 @@ class CatalogTimeframeChartRegressionTest {
             assertThat(female.getPlayCount()).isEqualTo(6);
             assertThat(female.getVatitoPlayCount()).isEqualTo(4);
             assertThat(female.getRobertloverPlayCount()).isEqualTo(2);
+            // Artists and albums go by the artist's own gender, as the Artists and Albums lists filter them: Selena and
+            // Guest Singer, and only Amor Prohibido (Ojitos Lindos is a female song on Bad Bunny's album)
             assertThat(female.getArtistCount()).isEqualTo(2);
-            assertThat(female.getAlbumCount()).isEqualTo(2);
+            assertThat(female.getAlbumCount()).isEqualTo(1);
             assertThat(female.getSongCount()).isEqualTo(4);
             assertThat(female.getTopArtistName()).isEqualTo("Selena");
             assertThat(female.getTopAlbumName()).isEqualTo("Amor Prohibido");

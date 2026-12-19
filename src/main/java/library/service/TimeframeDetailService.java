@@ -2,12 +2,13 @@ package library.service;
 
 import library.service.CatalogDetailService.BreakdownRow;
 import library.service.CatalogDetailService.Dimension;
-import library.service.CatalogDetailService.GenderRow;
+import library.service.CatalogDetailService.GenderSplit;
+import library.service.CatalogDetailService.HeroBar;
 import library.service.CatalogDetailService.MixCard;
-import library.service.CatalogDetailService.MixRow;
 import library.service.CatalogDetailService.PeerRow;
 import library.service.CatalogDetailService.Rhythm;
 import library.service.CatalogDetailService.Stream;
+import library.service.TopLists.TopColumn;
 import library.util.CoverUrls;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,15 +62,11 @@ public class TimeframeDetailService {
     private static final Map<String, Integer> COMEBACK_DAYS = Map.of(
             "decades", 730, "years", 365, "seasons", 182, "months", 182, "weeks", 90, "days", 90);
     private static final List<Dimension> MIX_DIMS = List.of(Dimension.LANGUAGE, Dimension.ETHNICITY, Dimension.COUNTRY);
-    private static final Map<Dimension, String> MIX_COLORS = Map.of(
-            Dimension.LANGUAGE, "#a78bfa", Dimension.ETHNICITY, "#fbbf24", Dimension.COUNTRY, "#34d399");
 
     public record NavLink(String label, String href) {}
     /** One hero standing: a big rank ({@code top} = podium, drawn gold), what it ranks against and a short note. */
     public record Standing(String value, String label, String note, boolean top) {}
     public record ChartLink(String text, String href) {}
-    /** Hero tile with an optional note under the value ({@code tone} up, down or empty). */
-    public record Tile(String label, String value, String note, String tone, String href) {}
     /** {@code male} is the male share of the slice's plays (two decimals, no % sign), {@code maleCount} those male plays. */
     public record Pill(String label, String plays, String time, String male, String maleCount, boolean best, String href, String title) {}
     /** One step of the Across card (months, weeks, days, hours): plays and time streams with a pill per slice. */
@@ -85,8 +82,6 @@ public class TimeframeDetailService {
     public record Run(String title, String sub, int plays, String href, String img) {}
     public record Sessions(String count, String perDay, String longest, String longestNote, String longestHref,
                            List<SessionRow> rows, List<Run> runs) {}
-    public record TopRow(int rank, String name, String sub, String plays, int barPct, String gender, String href, String img) {}
-    public record TopColumn(String title, String note, List<TopRow> all, List<TopRow> male, List<TopRow> female) {}
     /** {@code split} is the tooltip of the inside vs since bar (counts and the inside share). */
     public record Discovery(String name, String gender, String first, String plays, String since, int insidePct, String split,
                             boolean faded, String href, String img) {}
@@ -97,7 +92,7 @@ public class TimeframeDetailService {
 
     public record Detail(TimeframePeriod period, String name, String eyebrow, String sub, String theme, String listLabel,
                          NavLink prev, NavLink next, List<NavLink> partOf, String containsLabel, List<NavLink> contains,
-                         List<Standing> standing, List<Tile> tiles, List<GenderRow> gender, List<BreakdownRow> genres,
+                         List<Standing> standing, List<HeroBar> bars, List<BreakdownRow> genres,
                          List<MixCard> mixes, List<Tally> tallies, List<Step> steps, List<Segment> sessionStrip,
                          Streaks streaks, Sessions sessions, String topNote, ChartLink chart, List<TopColumn> tops,
                          Discoveries discoveries, List<Comeback> comebacks, String comebackNote, List<Farewell> farewells,
@@ -108,6 +103,19 @@ public class TimeframeDetailService {
 
     public TimeframeDetailService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
     }
 
     /** One play with what every section needs; {@code edge} plays (the hours around the period) only extend sessions. */
@@ -148,36 +156,41 @@ public class TimeframeDetailService {
         List<Set<Integer>> artistsBy = sets(), albumsBy = sets(), songsBy = sets();
         Set<Integer> artists = new HashSet<>(), albums = new HashSet<>(), songs = new HashSet<>();
         Set<LocalDate> daysPlayed = new HashSet<>();
+        // A linked group counts as one song with "Combine linked songs" on, as on the Songs list
+        java.util.function.IntUnaryOperator songKey = library.util.LinkedSongSql.songKeys(jdbcTemplate, combineLinkedSongs());
         for (P p : rows) {
             time += p.len;
             artists.add(p.artist);
-            songs.add(p.song);
+            songs.add(songKey.applyAsInt(p.song));
             if (p.album != null) albums.add(p.album);
             daysPlayed.add(p.day());
+            // Artists and albums go by the artist's own gender (albums have no gender override), as the lists filter them
+            if (p.artistGender >= 0) {
+                artistsBy.get(p.artistGender).add(p.artist);
+                if (p.album != null) albumsBy.get(p.artistGender).add(p.album);
+            }
             if (p.gender < 0) continue;
             playsBy[p.gender]++;
             timeBy[p.gender] += p.len;
-            artistsBy.get(p.gender).add(p.artist);
-            songsBy.get(p.gender).add(p.song);
-            if (p.album != null) albumsBy.get(p.gender).add(p.album);
+            songsBy.get(p.gender).add(songKey.applyAsInt(p.song));
         }
         String theme = playsBy[0] > playsBy[1] ? "gender-male" : playsBy[1] > playsBy[0] ? "gender-female" : "";
         String range = "listenedDateFrom=" + period.from() + "&listenedDateTo=" + period.to() + "&periodLabel=" + enc(period.name());
 
-        // Gender breakdown (same five columns as the catalog pages), genres and the mixes
-        String[][] lists = {{"Artists", "artists"}, {"Albums", "albums"}, {"Songs", "songs"}};
+        // Gender split of the hero's Artists / Albums / Songs / Plays / Time bars, genres and the mixes
+        String[] lists = {"artists", "albums", "songs"};
         long[][] counts = {sizes(artistsBy), sizes(albumsBy), sizes(songsBy)};
-        List<GenderRow> gender = new ArrayList<>();
+        GenderSplit[] splits = new GenderSplit[5];
         for (int i = 0; i < 3; i++) {
-            String base = "/" + lists[i][1] + "?" + range + "&view=table&genderMode=includes&gender=";
-            gender.add(CatalogDetailService.genderRow(lists[i][0], counts[i], TimeframeDetailService::fmt,
-                    genderIds.containsKey(0) ? base + genderIds.get(0) : null, genderIds.containsKey(1) ? base + genderIds.get(1) : null));
+            String base = "/" + lists[i] + "?" + range + "&view=table&genderMode=includes&gender=";
+            splits[i] = CatalogDetailService.split(counts[i], TimeframeDetailService::fmt,
+                    genderIds.containsKey(0) ? base + genderIds.get(0) : null, genderIds.containsKey(1) ? base + genderIds.get(1) : null);
         }
-        gender.add(CatalogDetailService.genderRow("Plays", playsBy, TimeframeDetailService::fmt, null, null));
-        gender.add(CatalogDetailService.genderRow("Time", timeBy, TimeFormatUtils::formatTime, null, null));
-        List<BreakdownRow> genres = breakdown(rows, Dimension.GENRE, names, range);
+        splits[3] = CatalogDetailService.split(playsBy, TimeframeDetailService::fmt, null, null);
+        splits[4] = CatalogDetailService.split(timeBy, TimeFormatUtils::formatTime, null, null);
+        List<BreakdownRow> genres = breakdown(rows, Dimension.GENRE, names, range, plays, time);
         List<MixCard> mixes = new ArrayList<>();
-        for (Dimension d : MIX_DIMS) mixes.add(mix(rows, d, names, range, plays));
+        for (Dimension d : MIX_DIMS) mixes.add(new MixCard(d.plural, breakdown(rows, d, names, range, plays, time)));
 
         // Slices, sessions and the Across card
         List<Session> sessions = sessions(all, period);
@@ -198,9 +211,7 @@ public class TimeframeDetailService {
         for (P p : rows) firstInside.putIfAbsent(p.artist, p.at);
 
         List<TopColumn> tops = tops(rows, artistNames);
-        long topMale = top(rows, P::artist, p -> p.artistGender, TOP_SIZE).stream().filter(e -> e.getValue()[1] == 0).count();
-        int topCount = Math.min(TOP_SIZE, artists.size());
-        String topNote = topCount == 0 ? null : topMale + " of your top " + topCount + " artists are male";
+        String topNote = TopLists.maleNote(tops.get(0));
 
         Discoveries discoveries = discoveries(period, rows, life, inside, artistNames, inProgress);
         List<Comeback> comebacks = comebacks(period, life, inside, firstInside, artistNames);
@@ -231,8 +242,8 @@ public class TimeframeDetailService {
         long[] compTotals = sum(daily, comparison.from(), compEnd);
         long[] compDistinct = distinctCounts(comparison.from(), compEnd);
         String compName = comparison.name() + (inProgress ? " to date" : "");
-        List<Tile> tiles = tiles(period, plays, time, artists.size(), albums.size(), songs.size(),
-                discoveries.artists().size(), compTotals, compDistinct, compName, range);
+        List<HeroBar> bars = bars(period, plays, time, artists.size(), albums.size(), songs.size(), splits,
+                discoveries.artists(), compTotals, compDistinct, compName, range);
         List<Standing> standing = standing(period, ranks, peerTotals.size(), playsBy, inProgress);
 
         String sub;
@@ -259,7 +270,7 @@ public class TimeframeDetailService {
         boolean showMonth = "decades".equals(type);
         return Optional.of(new Detail(period, period.name(), eyebrow, sub, theme, capitalize(type), prevLink, nextLink,
                 partOf(period), "days".equals(type) ? "Same date" : "Contains", contains(period, daily, today),
-                standing, tiles, gender, genres, mixes, tallies, steps, strip, streaks, sessionCard, topNote, chartLink(period), tops,
+                standing, bars, genres, mixes, tallies, steps, strip, streaks, sessionCard, topNote, chartLink(period), tops,
                 discoveries, comebacks, comebackNote(type), farewells, peersCaption, peersNote, trim(byPlays), trim(byMale),
                 sameDate, rhythm, showWeek, showMonth, plays, inProgress));
     }
@@ -329,8 +340,9 @@ public class TimeframeDetailService {
     }
 
     private long[] distinctCounts(LocalDate from, LocalDate to) {
-        return jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT s.artist_id) AS a, COUNT(DISTINCT s.album_id) AS al,"
-                + " COUNT(DISTINCT s.id) AS so FROM Play p JOIN Song s ON s.id = p.song_id WHERE p.play_date >= ? AND p.play_date < ?",
+        return jdbcTemplate.queryForObject(library.util.LinkedSongSql.apply("SELECT COUNT(DISTINCT s.artist_id) AS a, COUNT(DISTINCT s.album_id) AS al,"
+                + " COUNT(DISTINCT {SONG_KEY}) AS so FROM Play p JOIN Song s ON s.id = p.song_id {SONG_LINK_JOIN}"
+                + " WHERE p.play_date >= ? AND p.play_date < ?", combineLinkedSongs()),
                 (rs, i) -> new long[]{rs.getLong("a"), rs.getLong("al"), rs.getLong("so")}, from.toString(), to.plusDays(1).toString());
     }
 
@@ -372,7 +384,7 @@ public class TimeframeDetailService {
     private static final class Agg {
         final String key;
         long plays, time;
-        final long[] by = new long[3];
+        final long[] by = new long[3], timeBy = new long[3];
 
         Agg(String key) {
             this.key = key;
@@ -386,32 +398,25 @@ public class TimeframeDetailService {
             Agg a = map.computeIfAbsent(k == null ? "\u0000" : k, x -> new Agg(k));
             a.plays++;
             a.time += p.len;
-            if (p.gender >= 0) a.by[p.gender]++;
+            if (p.gender >= 0) {
+                a.by[p.gender]++;
+                a.timeBy[p.gender] += p.len;
+            }
         }
         return map.values().stream().sorted(Comparator.comparing((Agg a) -> a.key == null).thenComparingLong(a -> -a.plays)).toList();
     }
 
-    private static List<BreakdownRow> breakdown(List<P> rows, Dimension dim, Map<Dimension, Map<String, String>> names, String range) {
+    /** The genre breakdown and each mix card: one row per value, most played first. */
+    private static List<BreakdownRow> breakdown(List<P> rows, Dimension dim, Map<Dimension, Map<String, String>> names, String range,
+                                                long plays, long time) {
         List<Agg> aggs = aggregate(rows, dim);
         long max = aggs.stream().mapToLong(a -> a.plays).max().orElse(0);
         List<BreakdownRow> out = new ArrayList<>();
         for (Agg a : aggs) {
-            int[] s = CatalogDetailService.shares(a.by);
-            out.add(new BreakdownRow(label(dim, a.key, names), songsHref(range, dim, a.key), a.key == null, fmt(a.plays),
-                    TimeFormatUtils.formatTime(a.time), s[0], s[2], pct(a.plays, max), CatalogDetailService.malePct2(a.by), fmt(a.by[0])));
+            out.add(CatalogDetailService.breakdownRow(label(dim, a.key, names), songsHref(range, dim, a.key), a.key == null,
+                    a.plays, a.time, a.by, a.timeBy, plays, time, max));
         }
         return out;
-    }
-
-    private static MixCard mix(List<P> rows, Dimension dim, Map<Dimension, Map<String, String>> names, String range, long plays) {
-        List<Agg> aggs = aggregate(rows, dim);
-        long max = aggs.stream().mapToLong(a -> a.plays).max().orElse(0);
-        List<MixRow> out = new ArrayList<>();
-        for (Agg a : aggs) {
-            out.add(new MixRow(label(dim, a.key, names), songsHref(range, dim, a.key), a.key == null,
-                    CatalogDetailService.pct2(a.plays, plays), fmt(a.plays), CatalogDetailService.malePct2(a.by), fmt(a.by[0]), pct(a.plays, max)));
-        }
-        return new MixCard(dim.plural, MIX_COLORS.get(dim), out);
     }
 
     // ── Across the period and who won each slice ──
@@ -740,18 +745,6 @@ public class TimeframeDetailService {
 
     // ── Top lists ──
 
-    /** Ids by plays (ties by first play), each with {plays, gender bucket}. */
-    private static List<Map.Entry<Integer, long[]>> top(List<P> rows, Function<P, Integer> id, Function<P, Integer> gender, int limit) {
-        Map<Integer, long[]> map = new LinkedHashMap<>();
-        for (P p : rows) {
-            Integer k = id.apply(p);
-            if (k == null) continue;
-            long[] v = map.computeIfAbsent(k, x -> new long[]{0, gender.apply(p)});
-            v[0]++;
-        }
-        return map.entrySet().stream().sorted(Comparator.comparingLong(e -> -e.getValue()[0])).limit(limit).toList();
-    }
-
     private List<TopColumn> tops(List<P> rows, Map<Integer, Object[]> artistNames) {
         Map<Integer, String[]> albumNames = new HashMap<>(), songNames = new HashMap<>();
         Set<Integer> albumIds = rows.stream().map(P::album).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
@@ -766,36 +759,23 @@ public class TimeframeDetailService {
                 if (songIds.contains(rs.getInt("id"))) songNames.put(rs.getInt("id"), new String[]{rs.getString("name"), rs.getString("artist")});
             });
         }
-        List<TopColumn> out = new ArrayList<>();
-        out.add(column("Artists", rows, P::artist, p -> p.artistGender,
-                id -> new String[]{String.valueOf(artistNames.getOrDefault(id, new Object[]{"Unknown"})[0]), null}, "/artists/"));
-        out.add(column("Albums", rows, P::album, p -> p.artistGender,
-                id -> albumNames.getOrDefault(id, new String[]{"Unknown", null}), "/albums/"));
-        out.add(column("Songs", rows, P::song, p -> p.gender,
-                id -> songNames.getOrDefault(id, new String[]{"Unknown", null}), "/songs/"));
-        return out;
-    }
-
-    private static TopColumn column(String title, List<P> rows, Function<P, Integer> id, Function<P, Integer> gender,
-                                    Function<Integer, String[]> name, String hrefBase) {
-        List<List<TopRow>> lists = new ArrayList<>();
-        for (int filter = -1; filter <= 1; filter++) {
-            final int g = filter;
-            List<P> subset = g < 0 ? rows : rows.stream().filter(p -> gender.apply(p) == g).toList();
-            List<Map.Entry<Integer, long[]>> top = top(subset, id, gender, TOP_SIZE);
-            long max = top.isEmpty() ? 0 : top.get(0).getValue()[0];
-            List<TopRow> list = new ArrayList<>();
-            for (int i = 0; i < top.size(); i++) {
-                var e = top.get(i);
-                String[] n = name.apply(e.getKey());
-                list.add(new TopRow(i + 1, n[0], n[1], fmt(e.getValue()[0]), pct(e.getValue()[0], max), genderCode((int) e.getValue()[1]),
-                        hrefBase + e.getKey(), "/songs/".equals(hrefBase) ? CoverUrls.songCover(e.getKey()) : image(hrefBase + e.getKey())));
-            }
-            lists.add(list);
+        // Linked versions share one row (under their most played version) with "Combine linked songs" on
+        java.util.function.IntUnaryOperator songKey = library.util.LinkedSongSql.songKeys(jdbcTemplate, combineLinkedSongs());
+        Map<Integer, Long> songPlays = rows.stream().collect(Collectors.groupingBy(P::song, Collectors.counting()));
+        Map<Integer, Integer> versionByKey = new HashMap<>();
+        songPlays.forEach((song, n) -> versionByKey.merge(songKey.applyAsInt(song), song,
+                (a, b) -> songPlays.get(b) > songPlays.get(a) || (songPlays.get(b).equals(songPlays.get(a)) && b < a) ? b : a));
+        // Rows come in play order, so ties keep the first played on top
+        Map<Integer, long[]> byArtist = TopLists.totals(), byAlbum = TopLists.totals(), bySong = TopLists.totals();
+        for (P p : rows) {
+            TopLists.add(byArtist, p.artist, 1, p.artistGender);
+            TopLists.add(byAlbum, p.album, 1, p.artistGender);
+            TopLists.add(bySong, versionByKey.get(songKey.applyAsInt(p.song)), 1, p.gender);
         }
-        long maleTop10 = lists.get(0).stream().limit(10).filter(r -> "m".equals(r.gender())).count();
-        String note = maleTop10 == 0 ? "no men in the top 10" : maleTop10 + " male in the top 10";
-        return new TopColumn(title, note, lists.get(0), lists.get(1), lists.get(2));
+        return List.of(
+                TopLists.column("Artists", byArtist, id -> new String[]{String.valueOf(artistNames.getOrDefault(id, new Object[]{"Unknown"})[0]), null}, "/artists/"),
+                TopLists.column("Albums", byAlbum, id -> albumNames.getOrDefault(id, new String[]{"Unknown", null}), "/albums/"),
+                TopLists.column("Songs", bySong, id -> songNames.getOrDefault(id, new String[]{"Unknown", null}), "/songs/"));
     }
 
     // ── Discoveries, comebacks, farewells ──
@@ -957,52 +937,56 @@ public class TimeframeDetailService {
 
     // ── Hero ──
 
-    private List<Tile> tiles(TimeframePeriod period, long plays, long time, int artists, int albums, int songs, int discovered,
-                             long[] comp, long[] compDistinct, String compName, String range) {
-        List<Tile> out = new ArrayList<>();
-        out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", "/artists?" + range + "&view=table", TimeframeDetailService::fmt));
-        out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", "/albums?" + range + "&view=table", TimeframeDetailService::fmt));
-        out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", "/songs?" + range + "&view=table", TimeframeDetailService::fmt));
-        out.add(delta("Plays", fmt(plays), plays, comp[0], comp[0] > 0 ? " vs " + compName : "", null, TimeframeDetailService::fmt));
-        out.add(delta("Time listened", hours(time), time, comp[3], "", null, TimeframeDetailService::hours));
-        out.add(new Tile("New artists", fmt(discovered), "first play ever", "", discovered == 0 ? null : "#tf-discoveries"));
+    /** Hero bars: the card's five gender-split totals (with the change against the comparison period), then new artists and releases. */
+    private List<HeroBar> bars(TimeframePeriod period, long plays, long time, int artists, int albums, int songs, GenderSplit[] splits,
+                               List<Discovery> discovered, long[] comp, long[] compDistinct, String compName, String range) {
+        List<HeroBar> out = new ArrayList<>();
+        out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", "/artists?" + range + "&view=table", TimeframeDetailService::fmt, splits[0]));
+        out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", "/albums?" + range + "&view=table", TimeframeDetailService::fmt, splits[1]));
+        out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", "/songs?" + range + "&view=table", TimeframeDetailService::fmt, splits[2]));
+        out.add(delta("Plays", fmt(plays), plays, comp[0], comp[0] > 0 ? " vs " + compName : "", null, TimeframeDetailService::fmt, splits[3]));
+        out.add(delta("Time listened", hours(time), time, comp[3], "", null, TimeframeDetailService::hours, splits[4]));
+        long[] newBy = new long[3];
+        for (Discovery d : discovered) newBy["m".equals(d.gender()) ? 0 : "f".equals(d.gender()) ? 1 : 2]++;
+        out.add(new HeroBar("New artists", fmt(discovered.size()), "first play ever", "", discovered.isEmpty() ? null : "#tf-discoveries",
+                CatalogDetailService.split(newBy, TimeframeDetailService::fmt, null, null)));
         String released = "releaseDateMode=between&releaseDateFrom=" + period.from().format(DMY) + "&releaseDateTo="
                 + period.to().format(DMY) + "&sortby=release_date&sortdir=asc&view=table";
-        out.add(releaseTile("Album releases", releases(period, "SELECT g.name FROM Album a JOIN Artist ar ON ar.id = a.artist_id"
+        out.add(releaseBar("Album releases", releases(period, "SELECT g.name FROM Album a JOIN Artist ar ON ar.id = a.artist_id"
                 + " LEFT JOIN Gender g ON g.id = ar.gender_id WHERE DATE(a.release_date) BETWEEN ? AND ?"), "/albums?" + released));
-        out.add(releaseTile("Song releases", releases(period, "SELECT g.name FROM Song s JOIN Artist ar ON ar.id = s.artist_id"
+        out.add(releaseBar("Song releases", releases(period, "SELECT g.name FROM Song s JOIN Artist ar ON ar.id = s.artist_id"
                 + " LEFT JOIN Album alb ON alb.id = s.album_id LEFT JOIN Gender g ON g.id = COALESCE(s.override_gender_id, ar.gender_id)"
                 + " WHERE DATE(COALESCE(s.release_date, alb.release_date)) BETWEEN ? AND ?"), "/songs?" + released));
         return out;
     }
 
-    /** Total, male and female counts of the catalog items whose release date falls inside the period. */
+    /** Male, female and other counts of the catalog items whose release date falls inside the period. */
     private long[] releases(TimeframePeriod period, String sql) {
         long[] out = new long[3];
         jdbcTemplate.query(sql, rs -> {
-            out[0]++;
             int g = CatalogDetailService.bucket(rs.getString(1));
-            if (g == 0 || g == 1) out[g + 1]++;
+            out[g < 0 ? 2 : g]++;
         }, period.from().toString(), period.to().toString());
         return out;
     }
 
-    private static Tile releaseTile(String label, long[] counts, String href) {
-        String note = counts[0] == 0 ? null : fmt(counts[1]) + " male · " + fmt(counts[2]) + " female";
-        return new Tile(label, fmt(counts[0]), note, "", counts[0] == 0 ? null : href);
+    private static HeroBar releaseBar(String label, long[] by, String href) {
+        long total = by[0] + by[1] + by[2];
+        return new HeroBar(label, fmt(total), null, "", total == 0 ? null : href, CatalogDetailService.split(by, TimeframeDetailService::fmt, null, null));
     }
 
     /** Change against the comparison period: the difference ({@code f} formats it like the value) and its share. */
-    private static Tile delta(String label, String value, long now, long before, String suffix, String href, Function<Long, String> f) {
-        if (before <= 0) return new Tile(label, value, null, "", href);
+    private static HeroBar delta(String label, String value, long now, long before, String suffix, String href, Function<Long, String> f,
+                                 GenderSplit split) {
+        if (before <= 0) return new HeroBar(label, value, null, "", href, split);
         long diff = now - before;
         String text = (diff >= 0 ? "▲ " : "▼ ") + f.apply(Math.abs(diff)) + " · " + CatalogDetailService.pct2(Math.abs(diff), before) + "%" + suffix;
-        return new Tile(label, value, text, diff >= 0 ? "up" : "down", href);
+        return new HeroBar(label, value, text, diff >= 0 ? "up" : "down", href, split);
     }
 
     /**
      * The two standings in the hero: rank among its peers by plays and by male share. Everything else the old hero
-     * chips said (in progress, who won, days played, the day's streak) already lives in the eyebrow, tiles or cards.
+     * chips said (in progress, who won, days played, the day's streak) already lives in the eyebrow, hero bars or cards.
      */
     private static List<Standing> standing(TimeframePeriod period, int[] ranks, int peerCount, long[] playsBy, boolean inProgress) {
         List<Standing> out = new ArrayList<>();
@@ -1146,7 +1130,7 @@ public class TimeframeDetailService {
     }
 
     private static String genderCode(int bucket) {
-        return bucket == 0 ? "m" : bucket == 1 ? "f" : "o";
+        return TopLists.genderCode(bucket);
     }
 
 

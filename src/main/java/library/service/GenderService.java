@@ -24,6 +24,20 @@ public class GenderService {
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
+
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
+    }
+
     
     public List<GenderCardDTO> getGenders(String name, String sortBy, String sortDir) {
         return getGenders(name, sortBy, sortDir, null);
@@ -84,8 +98,8 @@ public class GenderService {
                 COALESCE(stats.vatito_play_count, 0) as vatito_play_count,
                 COALESCE(stats.robertlover_play_count, 0) as robertlover_play_count,
                 COALESCE(stats.time_listened, 0) as time_listened,
-                COALESCE(stats.artist_count, 0) as artist_count,
-                COALESCE(stats.album_count, 0) as album_count,
+                COALESCE(owners.artist_count, 0) as artist_count,
+                COALESCE(owners.album_count, 0) as album_count,
                 COALESCE(stats.song_count, 0) as song_count
             FROM Gender g
             LEFT JOIN (
@@ -95,20 +109,28 @@ public class GenderService {
                     SUM(COALESCE(p.vatito_play_count, 0)) as vatito_play_count,
                     SUM(COALESCE(p.robertlover_play_count, 0)) as robertlover_play_count,
                     SUM(s.length_seconds * COALESCE(p.play_count, 1)) as time_listened,
-                    COUNT(DISTINCT ar.id) as artist_count,
-                    COUNT(DISTINCT al.id) as album_count,
-                    COUNT(DISTINCT s.id) as song_count
+                    COUNT(DISTINCT {SONG_KEY}) as song_count
                 FROM Song s
                 JOIN Artist ar ON s.artist_id = ar.id
-                LEFT JOIN Album al ON s.album_id = al.id
+                {SONG_LINK_JOIN}
                 LEFT JOIN song_play_counts p ON s.id = p.song_id
                 WHERE COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL
                 GROUP BY effective_gender_id
             ) stats ON g.id = stats.effective_gender_id
+            -- Artists and albums go by the artist's own gender (albums have no gender override), as the Artists and
+            -- Albums lists filter them; songs and plays above go by the song's, override first
+            LEFT JOIN (
+                SELECT ar.gender_id,
+                    COUNT(*) as artist_count,
+                    (SELECT COUNT(*) FROM Album al JOIN Artist a2 ON a2.id = al.artist_id WHERE a2.gender_id = ar.gender_id) as album_count
+                FROM Artist ar
+                WHERE ar.gender_id IS NOT NULL
+                GROUP BY ar.gender_id
+            ) owners ON g.id = owners.gender_id
             WHERE (? IS NULL OR g.name LIKE '%' || ? || '%')
             ORDER BY """ + " " + sortColumn + " " + sortDirection;
         
-        List<Object[]> results = jdbcTemplate.query(sql, (rs, rowNum) -> {
+        List<Object[]> results = jdbcTemplate.query(library.util.LinkedSongSql.apply(sql, combineLinkedSongs()), (rs, rowNum) -> {
             Object[] row = new Object[9];
             row[0] = rs.getInt("id");
             row[1] = rs.getString("name");

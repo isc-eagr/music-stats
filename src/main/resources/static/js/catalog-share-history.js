@@ -1,8 +1,8 @@
 /*
  * Share over time panel above the Catalogs list pages (Genres, Languages, Countries...; fragments/share-history.html).
  * Cumulative monthly share of the listed items' top 10 against the rest of what the list's search matches.
- * Clicking a band or a legend chip focuses that item and highlights its card or row; hovering a card
- * or row lights up its band.
+ * Clicking a band or a legend chip focuses that item and highlights its table row; hovering a row
+ * lights up its band.
  */
 (() => {
     'use strict';
@@ -11,7 +11,6 @@
 
     const sh = name => root.querySelector(`[data-sh="${name}"]`);
     const catalog = root.dataset.catalog;
-    const cardAttr = root.dataset.cardAttr;
     const rowAttr = root.dataset.rowAttr;
     const settings = ShareChartCore.store(`shareHistory:${catalog}`);
     const REST = '__rest';
@@ -20,7 +19,7 @@
     const MAX_KEYS = 100;
     const MEASURES = { plays: 'Plays', time: 'Play time', artists: 'Artists', albums: 'Albums', songs: 'Songs' };
 
-    // Muted colors that sit with the dark cards.
+    // Muted colors that sit with the dark page.
     const PALETTE = ['#5b8fb9', '#c9a04a', '#4f9a7f', '#b0739a', '#a39a5c', '#c07a52',
         '#7f78c4', '#4f9fa1', '#c46f86', '#7f9a4a', '#9a826a', '#5a72b0'];
     const OTHER_GENDER_PALETTE = ['#8b7fc0', '#b9925a', '#5b9c94', '#8f9a5a'];
@@ -97,8 +96,7 @@
             const key = element.getAttribute(attr);
             if (key && !keys.includes(key) && keys.length < MAX_KEYS) keys.push(key);
         });
-        collect('#cardView', cardAttr);
-        if (!keys.length) collect('#tableView', rowAttr);
+        collect('#tableView', rowAttr);
         return keys;
     }
 
@@ -296,7 +294,7 @@
             chip.append(swatch, name, value);
             chip.title = [item.name,
                 isRest ? (data.filtered ? 'The other items matching your search' : 'Everything outside these items')
-                    : 'Click to highlight its card or row'].join('\n');
+                    : 'Click to highlight its row'].join('\n');
             legend.append(chip);
         });
         const clear = document.createElement('button');
@@ -358,7 +356,7 @@
                 part(pp, `${pp > 0 ? '+' : pp < 0 ? '-' : ''}${Math.abs(pp).toFixed(2)} pp`);
             }
         }
-        if (item.key !== REST) line('sh-tooltip-hint', `Click to highlight its ${ShareChartCore.tableVisible() ? 'row' : 'card'}`);
+        if (item.key !== REST) line('sh-tooltip-hint', 'Click to highlight its row');
         element.hidden = false;
         const wrap = sh('wrap');
         const left = Math.min(Math.max(tooltip.caretX, element.offsetWidth / 2 + 4), wrap.clientWidth - element.offsetWidth / 2 - 4);
@@ -368,7 +366,7 @@
 
     /* ---------- Focus and highlight ---------- */
 
-    // Temporary emphasis while hovering a chip, card or row; falls back to the clicked item.
+    // Temporary emphasis while hovering a chip or row; falls back to the clicked item.
     function previewFocus(key) {
         applyFocus(key || focusKey);
     }
@@ -394,9 +392,7 @@
 
     function select(key) {
         setFocus(key);
-        const scope = document.getElementById(ShareChartCore.tableVisible() ? 'tableView' : 'cardView');
-        const attr = ShareChartCore.tableVisible() ? rowAttr : cardAttr;
-        const target = scope?.querySelector(`[${attr}="${CSS.escape(key)}"]`);
+        const target = document.getElementById('tableView')?.querySelector(`[${rowAttr}="${CSS.escape(key)}"]`);
         if (!target) {
             status('That item is not on screen yet. Scroll the list to load it.');
             return;
@@ -422,9 +418,8 @@
         if (event.key === 'Escape' && focusKey) setFocus(null);
     });
     sh('canvas').addEventListener('mouseleave', hideTooltip);
-    // Hovering a card or table row lights up its band, when that item is in the chart.
+    // Hovering a table row lights up its band, when that item is in the chart.
     const hoverBand = key => previewFocus(chart?.data.datasets.some(dataset => dataset.key === key) ? key : null);
-    ShareChartCore.bindListHover('cardView', cardAttr, hoverBand);
     ShareChartCore.bindListHover('tableView', rowAttr, hoverBand);
     if (!collapsed) load();
 })();

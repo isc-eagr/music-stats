@@ -1,8 +1,8 @@
 /*
  * Gender bars per year above Listen Years and Release Years (fragments/share-history.html :: year-panel).
- * One bar per year, oldest first, split into male, female and other, read from the year cards' data-bars
- * attribute so the bars always match the cards. Clicking a bar highlights that year's card or row;
- * hovering a card or row lights up its bar.
+ * One bar per year, oldest first, split into male, female and other, read from the year rows' data-bars
+ * attribute so the bars always match the table. Clicking a bar highlights that year's row;
+ * hovering a row lights up its bar.
  */
 (() => {
     'use strict';
@@ -12,10 +12,10 @@
     const sh = name => root.querySelector(`[data-sh="${name}"]`);
     const yearType = root.dataset.yearType;
     const settings = ShareChartCore.store(`yearBars:${yearType}`);
-    // Order of the measures inside each card's data-bars ("m f o|m f o|...").
+    // Order of the measures inside each row's data-bars ("m f o|m f o|...").
     const MEASURES = ['plays', 'time', 'artists', 'albums', 'songs'];
     const LABELS = { plays: 'plays', time: 'play time', artists: 'artists', albums: 'albums', songs: 'songs' };
-    // The app's male blue and female pink, muted to sit with the dark cards.
+    // The app's male blue and female pink, muted to sit with the dark page.
     const GENDERS = [
         { name: 'Male', rgb: [90, 141, 204] },
         { name: 'Female', rgb: [201, 106, 152] },
@@ -35,16 +35,16 @@
         return `${Math.round(value).toLocaleString()} ${LABELS[measure()]}`;
     }
 
-    /** Years from the cards, oldest first: { year, values: { plays: [male, female, other], ... } }. */
+    /** Years from the table rows, oldest first: { year, values: { plays: [male, female, other], ... } }. */
     function readYears() {
-        return [...document.querySelectorAll('#cardView [data-bars]')].map(card => {
-            const parts = card.dataset.bars.split('|');
+        return [...document.querySelectorAll('#tableView tr[data-bars]')].map(row => {
+            const parts = row.dataset.bars.split('|');
             const values = {};
             MEASURES.forEach((name, i) => {
                 values[name] = (parts[i] || '').split(' ').map(value => Number(value) || 0);
                 while (values[name].length < 3) values[name].push(0);
             });
-            return { year: card.dataset.id, values };
+            return { year: row.dataset.year, values };
         }).sort((a, b) => Number(a.year) - Number(b.year));
     }
 
@@ -169,7 +169,7 @@
             row.prepend(swatch);
         });
         line('sh-tooltip-change', `Total: ${amount(total)}`);
-        line('sh-tooltip-hint', `Click to highlight its ${ShareChartCore.tableVisible() ? 'row' : 'card'}`);
+        line('sh-tooltip-hint', 'Click to highlight its row');
         element.hidden = false;
         const wrap = sh('wrap');
         const left = Math.min(Math.max(tooltip.caretX, element.offsetWidth / 2 + 4), wrap.clientWidth - element.offsetWidth / 2 - 4);
@@ -184,7 +184,7 @@
         applyFocus();
     }
 
-    // Dims every other year; a hovered card previews its bar, falling back to the clicked one.
+    // Dims every other year; a hovered row previews its bar, falling back to the clicked one.
     function applyFocus(i = focusIndex) {
         if (!chart) return;
         chart.data.datasets.forEach((dataset, g) => {
@@ -195,9 +195,7 @@
 
     function select(i) {
         setFocus(i);
-        const table = ShareChartCore.tableVisible();
-        const scope = document.getElementById(table ? 'tableView' : 'cardView');
-        const target = scope?.querySelector(`[${table ? 'data-year' : 'data-id'}="${CSS.escape(years[i].year)}"]`);
+        const target = document.getElementById('tableView')?.querySelector(`[data-year="${CSS.escape(years[i].year)}"]`);
         if (!target) return;
         // Glow in the color of the gender that leads that year.
         const values = years[i].values[measure()];
@@ -219,7 +217,6 @@
     });
     sh('canvas').addEventListener('mouseleave', hideTooltip);
     const hoverBar = key => applyFocus(key != null && index.has(key) ? index.get(key) : focusIndex);
-    ShareChartCore.bindListHover('cardView', 'data-id', hoverBar);
     ShareChartCore.bindListHover('tableView', 'data-year', hoverBar);
     if (!collapsed) render();
 })();

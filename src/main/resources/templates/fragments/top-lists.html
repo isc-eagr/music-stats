@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- "Top of" card shared by the timeframe and catalog detail pages: top artists, albums and songs, bar color = gender.
+     Needs css/top-lists.css and js/top-lists.js (All / Male / Female filter and the larger image on hover). -->
+<section th:fragment="tops(caption, note, chart, columns)" class="dt-card cd-card tf-top" data-tf-top>
+    <div class="cd-head">
+        <p class="dt-cap" th:text="${caption}">Top of 2024</p>
+        <div class="cd-head-r">
+            <a th:if="${chart != null}" class="tf-chart" th:href="@{${chart.href}}">
+                <span th:text="${chart.text}">Yearly chart #1 · Columbia</span>
+                <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
+            <span th:if="${note != null}" class="cd-head-note" th:text="${note}">44 of your top 50 artists are male</span>
+            <div class="cd-toggle" role="group" aria-label="Gender filter">
+                <button type="button" class="is-on" aria-pressed="true" data-tf-filter="all">All</button>
+                <button type="button" aria-pressed="false" data-tf-filter="male">Male</button>
+                <button type="button" aria-pressed="false" data-tf-filter="female">Female</button>
+            </div>
+        </div>
+    </div>
+    <div class="tf-three">
+        <div th:each="c : ${columns}">
+            <p class="tf-th"><b th:text="${c.title}">Artists</b><span th:text="${c.note}">bar color = gender</span></p>
+            <div class="cd-scroll tf-list" data-tf-list="all" th:insert="~{:: toplist(${c.all})}"></div>
+            <div class="cd-scroll tf-list" data-tf-list="male" hidden th:insert="~{:: toplist(${c.male})}"></div>
+            <div class="cd-scroll tf-list" data-tf-list="female" hidden th:insert="~{:: toplist(${c.female})}"></div>
+        </div>
+    </div>
+</section>
+
+<th:block th:fragment="toplist(rows)">
+    <a th:each="r : ${rows}" class="tf-tr" th:href="@{${r.href}}">
+        <span class="cd-ix dt-num" th:text="${r.rank}">1</span>
+        <span th:replace="~{:: thumb(${r.img}, ${r.name}, ${r.gender})}"></span>
+        <span class="tf-tn">
+            <span class="tf-tname"><span th:text="${r.name}">Rauw Alejandro</span><small th:if="${r.sub != null}" th:text="${r.sub}"></small></span>
+            <span th:class="'tf-tb is-' + ${r.gender}" th:style="|width: ${r.barPct}%|"></span>
+        </span>
+        <b class="dt-num tf-r" th:text="${r.plays}">1,301</b>
+    </a>
+    <p th:if="${#lists.isEmpty(rows)}" class="cd-empty">Nothing here</p>
+</th:block>
+
+<!-- Artist (2:3 portrait) / album / song (square) thumbnail with a gender ring; without an image artists show their initial,
+     albums the generic disc and songs the generic note. Hovering a loaded image shows it larger (js/top-lists.js). -->
+<span th:fragment="thumb(src, name, gender)" class="tf-im"
+      th:with="artist=${#strings.startsWith(src, '/artists/')}"
+      th:classappend="${(artist ? 'is-artist' : #strings.startsWith(src, '/albums/') ? 'cover-ph-album' : 'cover-ph-song') + (gender != null ? ' g-' + gender : '')}">
+    <em th:if="${artist}" th:text="${#strings.isEmpty(name) ? '?' : #strings.substring(name, 0, 1)}">A</em>
+    <img loading="lazy" decoding="async" th:src="@{${src}}" alt="" onerror="this.remove()">
+</span>
+</body>
+</html>

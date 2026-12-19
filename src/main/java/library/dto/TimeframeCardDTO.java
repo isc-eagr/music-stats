@@ -1,5 +1,7 @@
 package library.dto;
 
+import library.util.TimeFormatUtils;
+
 public class TimeframeCardDTO {
     // Period identification
     private String periodKey;           // Sortable key: "2024", "2024-01", "2024-W12", "2024-Winter"
@@ -15,6 +17,9 @@ public class TimeframeCardDTO {
     private Integer artistCount;
     private Integer albumCount;
     private Integer songCount;
+    // Plays per Last.fm account: vatito (primary) and robertlover (legacy)
+    private Integer vatitoPlayCount;
+    private Integer robertloverPlayCount;
     
     // Gender breakdown for songs (maleCount = male songs, femaleCount = female songs)
     private Integer maleCount;
@@ -182,6 +187,26 @@ public class TimeframeCardDTO {
 
     public void setTimeListened(Long timeListened) {
         this.timeListened = timeListened;
+    }
+
+    public Integer getVatitoPlayCount() {
+        return vatitoPlayCount;
+    }
+
+    public void setVatitoPlayCount(Integer vatitoPlayCount) {
+        this.vatitoPlayCount = vatitoPlayCount;
+    }
+
+    public Integer getRobertloverPlayCount() {
+        return robertloverPlayCount;
+    }
+
+    public void setRobertloverPlayCount(Integer robertloverPlayCount) {
+        this.robertloverPlayCount = robertloverPlayCount;
+    }
+
+    public String getMaleTimeListenedFormatted() {
+        return TimeFormatUtils.formatTime(maleTimeListened != null ? maleTimeListened : 0L);
     }
 
     public String getTimeListenedFormatted() {

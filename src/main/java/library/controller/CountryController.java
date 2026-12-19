@@ -1,9 +1,12 @@
 package library.controller;
 
 import library.dto.CountryCardDTO;
+import library.service.CatalogDetailService;
+import library.service.CatalogSliceService;
 import library.service.CountryService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -13,27 +16,33 @@ import java.util.List;
 public class CountryController {
     
     private final CountryService countryService;
+    private final CatalogSliceService catalogSliceService;
     
-    public CountryController(CountryService countryService) {
+    public CountryController(CountryService countryService, CatalogSliceService catalogSliceService) {
         this.countryService = countryService;
+        this.catalogSliceService = catalogSliceService;
     }
     
     @GetMapping
     public String listCountries(
             @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "name") String sortby,
-            @RequestParam(defaultValue = "asc") String sortdir,
+            @RequestParam(defaultValue = "plays") String sortby,
+            @RequestParam(defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
+            @RequestParam MultiValueMap<String, String> params,
             Model model) {
         
         // Get filtered and sorted countries
-        List<CountryCardDTO> countries = countryService.getCountries(q, sortby, sortdir, randomSeed);
+        // Other catalogs, gender, release and listen years narrow the list to a slice
+        CatalogSliceService.SliceView slice = catalogSliceService.view(CatalogDetailService.Dimension.COUNTRY, "/countries", params);
+        List<CountryCardDTO> countries = countryService.getCountries(q, sortby, sortdir, randomSeed, slice.filters());
 
-        long totalCount = countryService.countCountries(q);
+        long totalCount = slice.filtered() ? countries.size() : countryService.countCountries(q);
         
         // Add data to model
         model.addAttribute("currentSection", "countries");
         model.addAttribute("countries", countries);
+        model.addAttribute("slice", slice);
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("startIndex", totalCount > 0 ? 1 : 0);
         model.addAttribute("endIndex", totalCount);
@@ -42,7 +51,6 @@ public class CountryController {
         model.addAttribute("searchQuery", q);
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "name");
         
         return "countries/list";
     }

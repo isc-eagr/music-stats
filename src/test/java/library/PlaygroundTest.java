@@ -146,6 +146,8 @@ class PlaygroundTest {
         assertThatThrownBy(() -> controller.playground(0, model)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.playground(2024, "flashback", model))
                 .as("Flashback tab was removed").isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.playground(2024, "graphs", model))
+                .as("Library graphs tab was retired").isInstanceOf(ResponseStatusException.class);
 
         // Render the actual page without shared navigation, which requires a servlet request.
         String template = Files.readString(Path.of("src/main/resources/templates/playground.html"))

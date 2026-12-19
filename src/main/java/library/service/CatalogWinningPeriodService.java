@@ -82,6 +82,15 @@ public class CatalogWinningPeriodService {
 
     public <T extends CatalogWinningPeriodStatsDTO> void populateWinningCounts(
             List<T> items, Function<T, ?> keyExtractor, CatalogAttribute attribute) {
+        populateWinningCounts(items, keyExtractor, attribute, CatalogFilters.NONE);
+    }
+
+    /**
+     * Periods each item was #1 counting only the plays inside {@code filters} (a filtered catalog list): the winner of a
+     * day is then the value with the most plays among, say, male Spanish plays that day.
+     */
+    public <T extends CatalogWinningPeriodStatsDTO> void populateWinningCounts(
+            List<T> items, Function<T, ?> keyExtractor, CatalogAttribute attribute, CatalogFilters filters) {
         if (items == null || items.isEmpty()) {
             return;
         }
@@ -118,7 +127,7 @@ public class CatalogWinningPeriodService {
                 INNER JOIN Song s ON p.song_id = s.id
                 INNER JOIN Artist ar ON s.artist_id = ar.id
                 LEFT JOIN Album al ON s.album_id = al.id
-                WHERE p.play_date IS NOT NULL
+                WHERE p.play_date IS NOT NULL%s
             ),
             base_plays AS (
                 -- Reduce repeated plays before the six period aggregations.
@@ -169,12 +178,13 @@ public class CatalogWinningPeriodService {
                 FROM base_plays
                 GROUP BY period_key, attr_key
             ),
+            -- A tie goes to the lowest id (or first name), as on the timeframe lists' Winner columns
             winning_periods AS (
                 SELECT
                     period_type,
                     period_key,
                     attr_key,
-                    ROW_NUMBER() OVER (PARTITION BY period_type, period_key ORDER BY cnt DESC) as rn
+                    ROW_NUMBER() OVER (PARTITION BY period_type, period_key ORDER BY cnt DESC, CASE WHEN attr_key GLOB '[0-9]*' THEN CAST(attr_key AS INTEGER) END, attr_key) as rn
                 FROM period_attr_counts
                 WHERE period_key IS NOT NULL
             )
@@ -190,7 +200,7 @@ public class CatalogWinningPeriodService {
             WHERE rn = 1
               AND attr_key IN (%s)
             GROUP BY attr_key
-            """.formatted(attrExpression, placeholders);
+            """.formatted(attrExpression, filters.sql(), placeholders);
 
         jdbcTemplate.query(sql, rs -> {
             T item = itemsByKey.get(rs.getString("attr_key"));
@@ -204,6 +214,6 @@ public class CatalogWinningPeriodService {
             item.setWinningSeasonsCount(rs.getInt("winning_seasons_count"));
             item.setWinningYearsCount(rs.getInt("winning_years_count"));
             item.setWinningDecadesCount(rs.getInt("winning_decades_count"));
-        }, keys.toArray());
+        }, CatalogFilters.concat(filters.params(), keys.toArray()));
     }
 }

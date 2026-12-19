@@ -10,10 +10,17 @@ public class TimeframeResultDTO {
     
     private final List<TimeframeCardDTO> timeframes;
     private final long totalCount;
+    // Sums over every period matching the filters (not just this page), for the table's totals row and % columns.
+    private final TimeframeCardDTO totals;
     
-    public TimeframeResultDTO(List<TimeframeCardDTO> timeframes, long totalCount) {
+    public TimeframeResultDTO(List<TimeframeCardDTO> timeframes, long totalCount, TimeframeCardDTO totals) {
         this.timeframes = timeframes;
         this.totalCount = totalCount;
+        this.totals = totals;
+    }
+
+    public TimeframeCardDTO getTotals() {
+        return totals;
     }
     
     public List<TimeframeCardDTO> getTimeframes() {

@@ -26,9 +26,9 @@ public class SongRepositoryImpl {
 		return count != null ? count : 0;
 	}
 
-	// Get total number of songs
-	public long getTotalSongsCount() {
-		String sql = "SELECT COUNT(*) FROM Song";
+	// Get total number of songs (a linked group counts once with "Combine linked songs" on, as on the Songs list)
+	public long getTotalSongsCount(boolean combineLinkedSongs) {
+		String sql = library.util.LinkedSongSql.apply("SELECT COUNT(DISTINCT {SONG_KEY}) FROM Song s {SONG_LINK_JOIN}", combineLinkedSongs);
 		Long count = template.queryForObject(sql, Long.class);
 		return count != null ? count : 0;
 	}
@@ -105,7 +105,7 @@ public class SongRepositoryImpl {
 			FROM Play p
 			INNER JOIN Song s ON p.song_id = s.id
 			INNER JOIN Artist a ON s.artist_id = a.id
-			LEFT JOIN Gender g ON a.gender_id = g.id
+			LEFT JOIN Gender g ON COALESCE(s.override_gender_id, a.gender_id) = g.id
 			GROUP BY 
 				CASE 
 					WHEN g.name LIKE '%Female%' THEN 'female'
@@ -141,7 +141,7 @@ public class SongRepositoryImpl {
 			FROM Play p
 			INNER JOIN Song s ON p.song_id = s.id
 			INNER JOIN Artist a ON s.artist_id = a.id
-			LEFT JOIN Gender g ON a.gender_id = g.id
+			LEFT JOIN Gender g ON COALESCE(s.override_gender_id, a.gender_id) = g.id
 			GROUP BY 
 				CASE 
 					WHEN g.name LIKE '%Female%' THEN 'female'
@@ -198,8 +198,8 @@ public class SongRepositoryImpl {
 		return result;
 	}
 
-	// Get song counts by gender
-	public java.util.Map<String, Long> getSongCountsByGender() {
+	// Get song counts by gender (the song's gender, override first)
+	public java.util.Map<String, Long> getSongCountsByGender(boolean combineLinkedSongs) {
 		String sql = """
 			SELECT 
 				CASE 
@@ -207,10 +207,11 @@ public class SongRepositoryImpl {
 					WHEN g.name LIKE '%Male%' THEN 'male'
 					ELSE 'other'
 				END as gender,
-				COUNT(DISTINCT s.id) as song_count
+				COUNT(DISTINCT {SONG_KEY}) as song_count
 			FROM Song s
 			INNER JOIN Artist a ON s.artist_id = a.id
-			LEFT JOIN Gender g ON a.gender_id = g.id
+			{SONG_LINK_JOIN}
+			LEFT JOIN Gender g ON COALESCE(s.override_gender_id, a.gender_id) = g.id
 			GROUP BY 
 				CASE 
 					WHEN g.name LIKE '%Female%' THEN 'female'
@@ -224,7 +225,7 @@ public class SongRepositoryImpl {
 		result.put("female", 0L);
 		result.put("other", 0L);
 
-		template.query(sql, rs -> {
+		template.query(library.util.LinkedSongSql.apply(sql, combineLinkedSongs), rs -> {
 			String gender = rs.getString("gender");
 			long count = rs.getLong("song_count");
 			result.put(gender, count);

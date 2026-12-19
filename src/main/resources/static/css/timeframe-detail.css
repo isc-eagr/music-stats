@@ -1,8 +1,8 @@
 /* ==========================================================================
    Timeframe detail page (day, week, month, season, year, decade).
    Same look as the catalog detail page (catalog-detail.css, detail-general.css): this file only adds the
-   timeframe sections (who won each slice, streaks, sessions & runs, mixed top lists, discoveries,
-   comebacks, farewells, same date every year).
+   timeframe sections (who won each slice, streaks, sessions & runs, discoveries,
+   comebacks, farewells, same date every year). The top lists and thumbnails are in top-lists.css.
    ========================================================================== */
 
 /* ── Crumb navigation and the period navigator ── */
@@ -38,13 +38,6 @@
 
 .tf-page .tf-pnav a.is-up { border-color: var(--ad-tintb); background: var(--ad-tint); color: var(--ad-t); }
 .tf-page .tf-pnav a:hover { color: #fff; border-color: rgba(255, 255, 255, 0.25); }
-
-/* ── Hero ── */
-.tf-tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-.tf-tile-n { font-size: 11px; font-weight: 600; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; }
-.tf-tile-n.is-up { color: #86efac; }
-.tf-tile-n.is-down { color: #fdba74; }
-.cd-tile-v.is-m { color: #93c5fd; }
 
 /* ── Who won each slice ── */
 .tf-tally { display: grid; gap: 12px; }
@@ -153,49 +146,6 @@
 .tf-run-bar { display: flex; gap: 1px; height: 16px; border-radius: 4px; overflow: hidden; }
 .tf-run-bar i { flex: 1; background: var(--cd-m); }
 
-/* ── Top of the period ── */
-.tf-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.tf-th { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; }
-.tf-th b { font-size: 13px; }
-.tf-th span { font-size: 11px; color: #9ca3af; }
-.tf-list[hidden] { display: none; }
-
-.tf-page a.tf-chart {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    padding: 0 12px;
-    border-radius: 10px;
-    border: 1px solid rgba(251, 191, 36, 0.35);
-    background: rgba(251, 191, 36, 0.08);
-    color: #fcd34d;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.tf-page a.tf-chart:hover { background: rgba(251, 191, 36, 0.16); }
-.tf-chart .dt-ico { width: 12px; height: 12px; stroke-width: 2.4; }
-
-.tf-tr {
-    display: grid;
-    grid-template-columns: 22px 30px minmax(0, 1fr) 46px;
-    gap: 10px;
-    align-items: center;
-    padding: 5px 4px;
-    border-radius: 6px;
-    font-size: 13px;
-}
-
-.tf-page a.tf-tr:hover { background: rgba(255, 255, 255, 0.04); }
-.tf-tn { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tf-tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tf-tname small { margin-left: 6px; font-size: 11px; color: #9ca3af; }
-.tf-tb { display: block; height: 3px; border-radius: 2px; background: var(--cd-o); }
-.tf-tb.is-m { background: var(--cd-m); }
-.tf-tb.is-f { background: var(--cd-f); }
-.tf-r { text-align: right; }
-
 /* ── Discoveries, comebacks, farewells ── */
 .tf-dr {
     display: grid;
@@ -213,26 +163,6 @@
 .tf-nm { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tf-nm > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tf-nm small { display: block; font-size: 11px; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; }
-/* Thumbnail: round for artists, square for albums and songs; the border is the gender, the initial sits under the image. */
-.tf-im {
-    position: relative;
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    overflow: hidden;
-    border: 2px solid transparent;
-    border-radius: 6px;
-    background-color: rgba(255, 255, 255, 0.06);
-}
-
-.tf-im.is-artist { border-radius: 50%; }
-.tf-im.g-m { border-color: var(--cd-m); }
-.tf-im.g-f { border-color: var(--cd-f); }
-.tf-im.g-o { border-color: var(--cd-o); }
-.tf-im em { font-size: 12px; font-style: normal; font-weight: 700; color: #9ca3af; }
-.tf-im img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tf-split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(147, 197, 253, 0.35); }
 .tf-split i { display: block; background: var(--cd-m); }
 .tf-tag { padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; text-align: center; }
@@ -262,13 +192,10 @@
 .tf-oax { display: grid; gap: 4px; margin-top: 6px; font-size: 9px; color: #9ca3af; text-align: center; }
 
 @media (max-width: 900px) {
-    .tf-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .tf-three { grid-template-columns: minmax(0, 1fr); }
     .tf-tally { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
 @media (max-width: 560px) {
-    .tf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tf-dr { grid-template-columns: minmax(0, 1fr) 52px 64px; }
     .tf-dr > :nth-child(2), .tf-dr .tf-x { display: none; }
     .tf-dr.no-since { grid-template-columns: minmax(0, 1fr) 52px; }

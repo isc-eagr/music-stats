@@ -139,8 +139,11 @@ class SongGeneralTabTest {
         assertThat(gender.select(".dt-rank").text()).isEqualTo("#3");
 
         assertThat(row(profile, "Subgenre").select(".dt-row-v.is-empty").text()).isEqualTo("Not set");
-        assertThat(row(profile, "Artist").attr("href")).isEqualTo("/artists/2");
-        assertThat(row(profile, "Album").attr("href")).isEqualTo("/albums/2");
+        // Rank chips open the Songs table filtered to that artist / album, with this song highlighted
+        assertThat(row(profile, "Artist").attr("href")).isEqualTo("/songs?artist=2&artistMode=includes&view=table&highlight=7");
+        assertThat(row(profile, "Album").attr("href"))
+                .startsWith("/songs?artist=2&artistMode=includes&album=")
+                .endsWith("&view=table&highlight=7");
         assertThat(row(profile, "Released in").select(".dt-rank").text()).isEqualTo("#5");
 
         assertThat(profile.select(".dt-facts .dt-fact").eachText()).containsExactly("Single", "Not organized");

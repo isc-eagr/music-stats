@@ -1,4 +1,4 @@
-/* Timeframe detail page: Plays / Time and step toggles of the Across card, and the All / Male / Female filter of the top lists. */
+/* Timeframe detail page: Plays / Time and step toggles of the Across card (the top lists live in top-lists.js). */
 (function () {
     'use strict';
 
@@ -35,16 +35,7 @@
         }));
     }
 
-    function initTop(card) {
-        const filters = card.querySelectorAll('[data-tf-filter]');
-        filters.forEach((btn) => btn.addEventListener('click', () => {
-            press(filters, btn);
-            card.querySelectorAll('[data-tf-list]').forEach((list) => { list.hidden = list.dataset.tfList !== btn.dataset.tfFilter; });
-        }));
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-tf-across]').forEach(initAcross);
-        document.querySelectorAll('[data-tf-top]').forEach(initTop);
     });
 })();

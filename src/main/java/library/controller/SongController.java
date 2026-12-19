@@ -1,6 +1,5 @@
 package library.controller;
 
-import library.dto.ChartFilterDTO;
 import library.dto.FeaturedArtistDTO;
 import library.dto.BreakdownDTO;
 import library.dto.CatalogBreakdownCounts;
@@ -23,9 +22,9 @@ import library.service.BillboardHot100Service;
 import library.service.DetailAssociationsService;
 import library.service.DetailChartHistoryService;
 import library.service.DetailPlaysService;
+import library.util.CatalogLimit;
 import library.util.DateFormatUtils;
 import library.util.SongGeneralSummaries;
-import library.util.GraphsNavigation;
 import library.util.ArtistFilterMode;
 import library.service.iTunesLibraryService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,8 +33,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.sql.Date;
@@ -132,11 +129,6 @@ public class SongController {
         });
     }
     
-    @GetMapping(params = "view=graphs")
-    public String graphs(HttpServletRequest request) {
-        return GraphsNavigation.redirectToPlayground(request, "songs");
-    }
-
     @GetMapping
     public String listSongs(
             @RequestParam(required = false) String q,
@@ -250,8 +242,8 @@ public class SongController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer perpage,
             @RequestParam(defaultValue = "false") boolean includeExtendedStats,
+            @RequestParam(required = false) Integer top,
             @RequestParam(defaultValue = "false") boolean lazyCard,
-            @RequestParam(defaultValue = "false") boolean filtersOnly,
             Model model) {
         
         // Convert date formats from dd/mm/yyyy to yyyy-MM-dd for database queries
@@ -285,15 +277,15 @@ public class SongController {
         String yearlyChartDateFromConverted = DateFormatUtils.convertToIsoFormat(yearlyChartDateFrom);
         String yearlyChartDateToConverted = DateFormatUtils.convertToIsoFormat(yearlyChartDateTo);
         int effectivePerPage = lazyCard ? 1
-                : filtersOnly ? 1
                 : appConfigService.normalizePageSize(perpage, appConfigService.getSongsListPageSize());
         List<Integer> artistFilter = ArtistFilterMode.encode(artist, artistMode);
         
         // Pre-compute iTunes song IDs once for all 3 queries (getSongs, countSongs, countSongBreakdowns)
-        String itunesIdsJson = filtersOnly ? null : songService.getItunesSongIdsJson(inItunes);
+        String itunesIdsJson = songService.getItunesSongIdsJson(inItunes);
         
         // Get filtered and sorted songs
-        List<SongCardDTO> songs = filtersOnly ? List.of() : songService.getSongs(
+        Integer limitTop = CatalogLimit.normalize(top);
+        CatalogLimit.PageFetcher<SongCardDTO> fetchSongs = (pageIndex, size, extended) -> songService.getSongs(
                 q, artistFilter, featuredArtist, album, genre, genreMode,
                 subgenre, subgenreMode, language, languageMode, gender, genderMode,
                 ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
@@ -321,12 +313,13 @@ public class SongController {
                 seasonalChartDateFromConverted, seasonalChartDateToConverted, seasonalChartSeason,
                 yearlyChartPeak, yearlyChartYears,
                 yearlyChartDateFromConverted, yearlyChartDateToConverted,
-                sortby, sortdir, sortby2, sortdir2, sortby3, sortdir3, randomSeed, page, effectivePerPage,
-                includeExtendedStats
+                sortby, sortdir, sortby2, sortdir2, sortby3, sortdir3, randomSeed, pageIndex, size,
+                extended
         );
+        List<SongCardDTO> songs = CatalogLimit.trimPage(fetchSongs.fetch(page, effectivePerPage, includeExtendedStats), page, effectivePerPage, limitTop);
         
         // Get total count for pagination
-        long totalCount = filtersOnly || lazyCard ? songs.size() : songService.countSongs(q, artistFilter, featuredArtist, album,
+        long totalCount = lazyCard ? songs.size() : songService.countSongs(q, artistFilter, featuredArtist, album,
                 genre, genreMode, subgenre, subgenreMode, language, languageMode,
                 gender, genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
                 releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
@@ -353,10 +346,15 @@ public class SongController {
                 seasonalChartDateFromConverted, seasonalChartDateToConverted, seasonalChartSeason,
                 yearlyChartPeak, yearlyChartYears,
                 yearlyChartDateFromConverted, yearlyChartDateToConverted);
+        long filteredCount = totalCount;
+        totalCount = CatalogLimit.capTotal(totalCount, limitTop);
         int totalPages = (int) Math.ceil((double) totalCount / effectivePerPage);
         
         // Gender, genre, ethnicity, language and country tiles for the filtered dataset
-        CatalogBreakdownCounts breakdownCounts = filtersOnly || lazyCard ? CatalogBreakdownCounts.empty() : songService.countSongBreakdowns(q, artistFilter, featuredArtist, album,
+        CatalogBreakdownCounts breakdownCounts = lazyCard ? CatalogBreakdownCounts.empty()
+                : CatalogLimit.cuts(limitTop, filteredCount) ? CatalogLimit.countBreakdowns(fetchSongs.fetch(0, limitTop, false),
+                        SongCardDTO::getGenderId, SongCardDTO::getGenreId, SongCardDTO::getEthnicityId, SongCardDTO::getLanguageId, SongCardDTO::getCountry)
+                : songService.countSongBreakdowns(q, artistFilter, featuredArtist, album,
                 genre, genreMode, subgenre, subgenreMode, language, languageMode,
                 gender, genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
                 releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
@@ -391,6 +389,7 @@ public class SongController {
         model.addAttribute("songRankings", lazyCard && !songs.isEmpty()
                 ? java.util.Map.of(songs.getFirst().getId(), songService.getAllSongRankings(songs.getFirst().getId()))
                 : java.util.Collections.emptyMap());
+        model.addAttribute("listTop", limitTop);
         model.addAttribute("breakdowns", BreakdownDTO.forCatalog(breakdownCounts, lookupRepository.getAllGenders(),
                 lookupRepository.getAllGenres(), lookupRepository.getAllEthnicities(), lookupRepository.getAllLanguages()));
         model.addAttribute("currentPage", page);
@@ -557,7 +556,7 @@ public class SongController {
         model.addAttribute("countries", songService.getCountries());
         model.addAttribute("tags", tagService.getAllTags());
         
-        return filtersOnly ? "songs/list :: #filterForm" : "songs/list";
+        return "songs/list";
     }
 
     private boolean hasActiveFilters(HttpServletRequest request) {
@@ -681,7 +680,8 @@ public class SongController {
             @RequestParam(required = false) Integer randomSeed,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) Integer perpage,
-            @RequestParam(defaultValue = "false") boolean includeExtendedStats) {
+            @RequestParam(defaultValue = "false") boolean includeExtendedStats,
+            @RequestParam(required = false) Integer top) {
 
         String releaseDateConverted = DateFormatUtils.convertToIsoFormat(releaseDate);
         String releaseDateFromConverted = DateFormatUtils.convertToIsoFormat(releaseDateFrom);
@@ -748,6 +748,8 @@ public class SongController {
                 sortby, sortdir, sortby2, sortdir2, sortby3, sortdir3, randomSeed, page, effectivePerPage,
                 includeExtendedStats
         );
+        Integer limitTop = CatalogLimit.normalize(top);
+        songs = CatalogLimit.trimPage(songs, page, effectivePerPage, limitTop);
 
         long totalCount = songService.countSongs(q, artistFilter, featuredArtist, album,
                 genre, genreMode, subgenre, subgenreMode, language, languageMode,
@@ -779,7 +781,7 @@ public class SongController {
 
         Map<String, Object> result = new HashMap<>();
         result.put("items", songs);
-        result.put("totalCount", totalCount);
+        result.put("totalCount", CatalogLimit.capTotal(totalCount, limitTop));
         result.put("page", page);
         result.put("perPage", effectivePerPage);
         return result;
@@ -1239,1043 +1241,6 @@ public class SongController {
             throw new RuntimeException("Failed to create song");
         }
     }
-    
-    /**
-     * Helper method to build ChartFilterDTO from request parameters.
-     * Centralizes all filter parameter handling for chart endpoints.
-     */
-    private ChartFilterDTO buildChartFilter(
-            String q, List<Integer> artist, List<Integer> album, List<Integer> song,
-            List<Integer> genre, String genreMode,
-            List<Integer> subgenre, String subgenreMode,
-            List<Integer> language, String languageMode,
-            List<Integer> gender, String genderMode,
-            List<Integer> ethnicity, String ethnicityMode,
-            List<String> country, String countryMode,
-            List<String> account, String accountMode,
-            String releaseDate, String releaseDateFrom, String releaseDateTo, String releaseDateMode,
-            String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode, String firstListenedDateEntity,
-            String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode, String lastListenedDateEntity,
-            String lastFullListenDate, String lastFullListenDateFrom, String lastFullListenDateTo, String lastFullListenDateMode,
-            String listenedDateFrom, String listenedDateTo,
-            Integer playCountMin, Integer playCountMax, String playCountEntity,
-            String hasFeaturedArtists, String isBand, String isSingle, String inItunes,
-            Integer itunesPresenceMin, Integer itunesPresenceMax,
-            Integer limit,
-            // Albums chart filters
-            Integer albumsWeeklyChartPeak, Integer albumsWeeklyChartWeeks,
-            Integer albumsSeasonalChartPeak, Integer albumsSeasonalChartSeasons,
-            Integer albumsYearlyChartPeak, Integer albumsYearlyChartYears,
-            // Songs chart filters
-            Integer songsWeeklyChartPeak, Integer songsWeeklyChartWeeks,
-            Integer songsSeasonalChartPeak, Integer songsSeasonalChartSeasons,
-            Integer songsYearlyChartPeak, Integer songsYearlyChartYears,
-            // Age/date filters
-            Integer ageMin, Integer ageMax, String ageMode,
-            Integer ageAtReleaseMin, Integer ageAtReleaseMax,
-            String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
-            String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode) {
-        
-        ChartFilterDTO filter = ChartFilterDTO.builder()
-            .setName(q)
-            .setCatalogType("song")
-            .setArtistIds(artist)
-            .setAlbumIds(album)
-            .setSongIds(song)
-            .setGenreIds(genre)
-            .setGenreMode(genreMode)
-            .setSubgenreIds(subgenre)
-            .setSubgenreMode(subgenreMode)
-            .setLanguageIds(language)
-            .setLanguageMode(languageMode)
-            .setGenderIds(gender)
-            .setGenderMode(genderMode)
-            .setEthnicityIds(ethnicity)
-            .setEthnicityMode(ethnicityMode)
-            .setCountries(country)
-            .setCountryMode(countryMode)
-            .setAccounts(account)
-            .setAccountMode(accountMode)
-            .setReleaseDate(DateFormatUtils.convertToIsoFormat(releaseDate))
-            .setReleaseDateFrom(DateFormatUtils.convertToIsoFormat(releaseDateFrom))
-            .setReleaseDateTo(DateFormatUtils.convertToIsoFormat(releaseDateTo))
-            .setReleaseDateMode(releaseDateMode)
-            .setFirstListenedDate(DateFormatUtils.convertToIsoFormat(firstListenedDate))
-            .setFirstListenedDateFrom(DateFormatUtils.convertToIsoFormat(firstListenedDateFrom))
-            .setFirstListenedDateTo(DateFormatUtils.convertToIsoFormat(firstListenedDateTo))
-            .setFirstListenedDateMode(firstListenedDateMode)
-            .setFirstListenedDateEntity((firstListenedDateEntity != null && !firstListenedDateEntity.isBlank()) ? firstListenedDateEntity : "song")
-            .setLastListenedDate(DateFormatUtils.convertToIsoFormat(lastListenedDate))
-            .setLastListenedDateFrom(DateFormatUtils.convertToIsoFormat(lastListenedDateFrom))
-            .setLastListenedDateTo(DateFormatUtils.convertToIsoFormat(lastListenedDateTo))
-            .setLastListenedDateMode(lastListenedDateMode)
-            .setLastListenedDateEntity((lastListenedDateEntity != null && !lastListenedDateEntity.isBlank()) ? lastListenedDateEntity : "song")
-            .setListenedDateFrom(DateFormatUtils.convertToIsoFormat(listenedDateFrom))
-            .setListenedDateTo(DateFormatUtils.convertToIsoFormat(listenedDateTo))
-            .setPlayCountMin(playCountMin)
-            .setPlayCountMax(playCountMax)
-            .setPlayCountEntity((playCountEntity != null && !playCountEntity.isBlank()) ? playCountEntity : "song")
-            .setHasFeaturedArtists(hasFeaturedArtists)
-            .setIsBand(isBand)
-            .setIsSingle(isSingle)
-            .setInItunes(inItunes)
-            .setItunesPresenceMin(itunesPresenceMin)
-            .setItunesPresenceMax(itunesPresenceMax)
-            .setTopLimit(limit)
-            // Albums chart filters
-            .setAlbumsWeeklyChartPeak(albumsWeeklyChartPeak)
-            .setAlbumsWeeklyChartWeeks(albumsWeeklyChartWeeks)
-            .setAlbumsSeasonalChartPeak(albumsSeasonalChartPeak)
-            .setAlbumsSeasonalChartSeasons(albumsSeasonalChartSeasons)
-            .setAlbumsYearlyChartPeak(albumsYearlyChartPeak)
-            .setAlbumsYearlyChartYears(albumsYearlyChartYears)
-            // Songs chart filters
-            .setSongsWeeklyChartPeak(songsWeeklyChartPeak)
-            .setSongsWeeklyChartWeeks(songsWeeklyChartWeeks)
-            .setSongsSeasonalChartPeak(songsSeasonalChartPeak)
-            .setSongsSeasonalChartSeasons(songsSeasonalChartSeasons)
-            .setSongsYearlyChartPeak(songsYearlyChartPeak)
-            .setSongsYearlyChartYears(songsYearlyChartYears)
-            // Age/date filters
-            .setAgeMin(ageMin)
-            .setAgeMax(ageMax)
-            .setAgeMode(ageMode)
-            .setAgeAtReleaseMin(ageAtReleaseMin)
-            .setAgeAtReleaseMax(ageAtReleaseMax)
-            .setBirthDate(DateFormatUtils.convertToIsoFormat(birthDate))
-            .setBirthDateFrom(DateFormatUtils.convertToIsoFormat(birthDateFrom))
-            .setBirthDateTo(DateFormatUtils.convertToIsoFormat(birthDateTo))
-            .setBirthDateMode(birthDateMode)
-            .setDeathDate(DateFormatUtils.convertToIsoFormat(deathDate))
-            .setDeathDateFrom(DateFormatUtils.convertToIsoFormat(deathDateFrom))
-            .setDeathDateTo(DateFormatUtils.convertToIsoFormat(deathDateTo))
-            .setDeathDateMode(deathDateMode);
-
-        applyRequestBackedChartFilters(filter);
-        return filter;
-    }
-
-    private void applyRequestBackedChartFilters(ChartFilterDTO filter) {
-        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-        if (attributes == null) {
-            return;
-        }
-
-        jakarta.servlet.http.HttpServletRequest request = attributes.getRequest();
-        filter.setOrganized(blankToNull(request.getParameter("organized")));
-        filter.setAlbumName(blankToNull(request.getParameter("album")));
-        filter.setImageCountMin(parseIntegerParam(request, "imageCountMin"));
-        filter.setImageCountMax(parseIntegerParam(request, "imageCountMax"));
-        filter.setTrackNumber(parseIntegerParam(request, "trackNumber"));
-        filter.setTrackNumberMode(blankToNull(request.getParameter("trackNumberMode")));
-        filter.setLengthMin(parseIntegerParam(request, "lengthMin"));
-        filter.setLengthMax(parseIntegerParam(request, "lengthMax"));
-        filter.setLengthMode(blankToNull(request.getParameter("lengthMode")));
-
-        if (filter.getSongsWeeklyChartPeak() == null) {
-            filter.setSongsWeeklyChartPeak(parseIntegerParam(request, "weeklyChartPeak"));
-        }
-        if (filter.getSongsWeeklyChartWeeks() == null) {
-            filter.setSongsWeeklyChartWeeks(parseIntegerParam(request, "weeklyChartWeeks"));
-        }
-        if (filter.getSongsSeasonalChartPeak() == null) {
-            filter.setSongsSeasonalChartPeak(parseIntegerParam(request, "seasonalChartPeak"));
-        }
-        if (filter.getSongsSeasonalChartSeasons() == null) {
-            filter.setSongsSeasonalChartSeasons(parseIntegerParam(request, "seasonalChartSeasons"));
-        }
-        if (filter.getSongsYearlyChartPeak() == null) {
-            filter.setSongsYearlyChartPeak(parseIntegerParam(request, "yearlyChartPeak"));
-        }
-        if (filter.getSongsYearlyChartYears() == null) {
-            filter.setSongsYearlyChartYears(parseIntegerParam(request, "yearlyChartYears"));
-        }
-
-        if (filter.getSongsTrlPeak() == null) {
-            filter.setSongsTrlPeak(firstNonNull(parseIntegerParam(request, "songsTrlPeak"), parseIntegerParam(request, "trlPeak")));
-        }
-        if (filter.getSongsTrlDays() == null) {
-            filter.setSongsTrlDays(firstNonNull(parseIntegerParam(request, "songsTrlDays"), parseIntegerParam(request, "trlDays")));
-        }
-        if (filter.getSongsVatosCuntdownPeak() == null) {
-            filter.setSongsVatosCuntdownPeak(firstNonNull(parseIntegerParam(request, "songsVatosCuntdownPeak"), parseIntegerParam(request, "vatosCuntdownPeak")));
-        }
-        if (filter.getSongsVatosCuntdownDays() == null) {
-            filter.setSongsVatosCuntdownDays(firstNonNull(parseIntegerParam(request, "songsVatosCuntdownDays"), parseIntegerParam(request, "vatosCuntdownDays")));
-        }
-        if (filter.getSongsBillboardPeak() == null) {
-            filter.setSongsBillboardPeak(firstNonNull(parseIntegerParam(request, "songsBillboardPeak"), parseIntegerParam(request, "billboardPeak")));
-        }
-        if (filter.getSongsBillboardWeeks() == null) {
-            filter.setSongsBillboardWeeks(firstNonNull(parseIntegerParam(request, "songsBillboardWeeks"), parseIntegerParam(request, "billboardWeeks")));
-        }
-    }
-
-    private Integer parseIntegerParam(jakarta.servlet.http.HttpServletRequest request, String paramName) {
-        String value = request.getParameter(paramName);
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-
-        try {
-            return Integer.valueOf(value.trim());
-        } catch (NumberFormatException ex) {
-            return null;
-        }
-    }
-
-    private String blankToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value;
-    }
-
-    private Integer firstNonNull(Integer primary, Integer fallback) {
-        return primary != null ? primary : fallback;
-    }
-    
-    // API endpoint for General tab chart data (pie charts)
-    @GetMapping("/api/charts/general")
-    @ResponseBody
-    public Map<String, Object> getGeneralChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<Integer> tag,
-            @RequestParam(required = false) String tagMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit,
-            @RequestParam(required = false) String limitEntity) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        // For General tab, the limit should apply to the selected entity for play-derived metrics
-        filter.setLimitEntity(limitEntity);
-
-        return songService.getGeneralChartData(filter);
-    }
-    
-    // API endpoint for Genre tab chart data (bar charts)
-    @GetMapping("/api/charts/genre")
-    @ResponseBody
-    public Map<String, Object> getGenreChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<Integer> tag,
-            @RequestParam(required = false) String tagMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getGenreChartData(filter);
-    }
-    
-    // API endpoint for Subgenre tab chart data (bar charts)
-    @GetMapping("/api/charts/subgenre")
-    @ResponseBody
-    public Map<String, Object> getSubgenreChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getSubgenreChartData(filter);
-    }
-    
-    // API endpoint for Ethnicity tab chart data (bar charts)
-    @GetMapping("/api/charts/ethnicity")
-    @ResponseBody
-    public Map<String, Object> getEthnicityChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getEthnicityChartData(filter);
-    }
-    
-    // API endpoint for Language tab chart data (bar charts)
-    @GetMapping("/api/charts/language")
-    @ResponseBody
-    public Map<String, Object> getLanguageChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getLanguageChartData(filter);
-    }
-    
-    // API endpoint for Country tab chart data (bar charts)
-    @GetMapping("/api/charts/country")
-    @ResponseBody
-    public Map<String, Object> getCountryChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getCountryChartData(filter);
-    }
-    
-    // API endpoint for Release Year tab chart data (bar charts)
-    @GetMapping("/api/charts/releaseYear")
-    @ResponseBody
-    public Map<String, Object> getReleaseYearChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getReleaseYearChartData(filter);
-    }
-    
-    // API endpoint for Listen Year tab chart data (bar charts)
-    @GetMapping("/api/charts/listenYear")
-    @ResponseBody
-    public Map<String, Object> getListenYearChartData(
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) List<Integer> artist,
-            @RequestParam(required = false) List<Integer> album,
-            @RequestParam(required = false) List<Integer> song,
-            @RequestParam(required = false) List<Integer> genre,
-            @RequestParam(required = false) String genreMode,
-            @RequestParam(required = false) List<Integer> subgenre,
-            @RequestParam(required = false) String subgenreMode,
-            @RequestParam(required = false) List<Integer> language,
-            @RequestParam(required = false) String languageMode,
-            @RequestParam(required = false) List<Integer> gender,
-            @RequestParam(required = false) String genderMode,
-            @RequestParam(required = false) List<Integer> ethnicity,
-            @RequestParam(required = false) String ethnicityMode,
-            @RequestParam(required = false) List<String> country,
-            @RequestParam(required = false) String countryMode,
-            @RequestParam(required = false) List<String> account,
-            @RequestParam(required = false) String accountMode,
-            @RequestParam(required = false) String releaseDate,
-            @RequestParam(required = false) String releaseDateFrom,
-            @RequestParam(required = false) String releaseDateTo,
-            @RequestParam(required = false) String releaseDateMode,
-            @RequestParam(required = false) String firstListenedDate,
-            @RequestParam(required = false) String firstListenedDateFrom,
-            @RequestParam(required = false) String firstListenedDateTo,
-            @RequestParam(required = false) String firstListenedDateMode,
-            @RequestParam(required = false) String firstListenedDateEntity,
-            @RequestParam(required = false) String lastListenedDate,
-            @RequestParam(required = false) String lastListenedDateFrom,
-            @RequestParam(required = false) String lastListenedDateTo,
-            @RequestParam(required = false) String lastListenedDateMode,
-            @RequestParam(required = false) String lastListenedDateEntity,
-            @RequestParam(required = false) String lastFullListenDate,
-            @RequestParam(required = false) String lastFullListenDateFrom,
-            @RequestParam(required = false) String lastFullListenDateTo,
-            @RequestParam(required = false) String lastFullListenDateMode,
-            @RequestParam(required = false) String listenedDateFrom,
-            @RequestParam(required = false) String listenedDateTo,
-            @RequestParam(required = false) Integer playCountMin,
-            @RequestParam(required = false) Integer playCountMax,
-            @RequestParam(required = false) String playCountEntity,
-            @RequestParam(required = false) String hasFeaturedArtists,
-            @RequestParam(required = false) String isBand,
-            @RequestParam(required = false) String isSingle,
-            @RequestParam(required = false) String inItunes,
-            @RequestParam(required = false) Integer albumsWeeklyChartPeak,
-            @RequestParam(required = false) Integer albumsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer albumsSeasonalChartPeak,
-            @RequestParam(required = false) Integer albumsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer albumsYearlyChartPeak,
-            @RequestParam(required = false) Integer albumsYearlyChartYears,
-            @RequestParam(required = false) Integer songsWeeklyChartPeak,
-            @RequestParam(required = false) Integer songsWeeklyChartWeeks,
-            @RequestParam(required = false) Integer songsSeasonalChartPeak,
-            @RequestParam(required = false) Integer songsSeasonalChartSeasons,
-            @RequestParam(required = false) Integer songsYearlyChartPeak,
-            @RequestParam(required = false) Integer songsYearlyChartYears,
-            @RequestParam(required = false) Integer ageMin,
-            @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
-            @RequestParam(required = false) Integer ageAtReleaseMin,
-            @RequestParam(required = false) Integer ageAtReleaseMax,
-            @RequestParam(required = false) String birthDate,
-            @RequestParam(required = false) String birthDateFrom,
-            @RequestParam(required = false) String birthDateTo,
-            @RequestParam(required = false) String birthDateMode,
-            @RequestParam(required = false) String deathDate,
-            @RequestParam(required = false) String deathDateFrom,
-            @RequestParam(required = false) String deathDateTo,
-            @RequestParam(required = false) String deathDateMode,
-            @RequestParam(defaultValue = "false") boolean includeGroups,
-            @RequestParam(defaultValue = "false") boolean includeFeatured,
-            @RequestParam(defaultValue = "0") int limit) {
-
-        ChartFilterDTO filter = buildChartFilter(
-            q, artist, album, song, genre, genreMode, subgenre, subgenreMode,
-            language, languageMode, gender, genderMode, ethnicity, ethnicityMode,
-            country, countryMode, account, accountMode,
-            releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-            firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode, firstListenedDateEntity,
-            lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode, lastListenedDateEntity,
-            lastFullListenDate, lastFullListenDateFrom, lastFullListenDateTo, lastFullListenDateMode,
-            listenedDateFrom, listenedDateTo, playCountMin, playCountMax, playCountEntity,
-            hasFeaturedArtists, isBand, isSingle, inItunes, null, null, limit,
-            albumsWeeklyChartPeak, albumsWeeklyChartWeeks,
-            albumsSeasonalChartPeak, albumsSeasonalChartSeasons,
-            albumsYearlyChartPeak, albumsYearlyChartYears,
-            songsWeeklyChartPeak, songsWeeklyChartWeeks,
-            songsSeasonalChartPeak, songsSeasonalChartSeasons,
-            songsYearlyChartPeak, songsYearlyChartYears,
-            ageMin, ageMax, ageMode,
-            ageAtReleaseMin, ageAtReleaseMax,
-            birthDate, birthDateFrom, birthDateTo, birthDateMode,
-            deathDate, deathDateFrom, deathDateTo, deathDateMode);
-
-        filter.setIncludeGroups(includeGroups);
-        filter.setIncludeFeatured(includeFeatured);
-        return songService.getListenYearChartData(filter);
-    }
-
-
     
     // ============================================
     // Featured Artists API Endpoints

@@ -1,9 +1,9 @@
 package library;
 
 import library.service.CatalogDetailService;
+import library.service.CatalogDetailService.HeroBar;
 import library.service.TimeframeDetailService;
 import library.service.TimeframeDetailService.Detail;
-import library.service.TimeframeDetailService.Tile;
 import library.service.TimeframePeriod;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
@@ -138,23 +138,24 @@ class TimeframeDetailServiceTest {
         assertThat(d.partOf()).extracting(TimeframeDetailService.NavLink::label).containsExactly("2020s");
         assertThat(d.contains()).extracting(TimeframeDetailService.NavLink::label).startsWith("Winter", "Spring", "Summer", "Fall", "Jan");
 
-        assertThat(d.tiles()).extracting(Tile::label).containsExactly("Artists", "Albums", "Songs", "Plays", "Time listened",
+        assertThat(d.bars()).extracting(HeroBar::label).containsExactly("Artists", "Albums", "Songs", "Plays", "Time listened",
                 "New artists", "Album releases", "Song releases");
-        Tile plays = d.tiles().get(3);
+        HeroBar plays = d.bars().get(3);
         assertThat(plays.value()).isEqualTo("14");
         // Every share has two decimals and the count it stands for
         assertThat(plays.note()).isEqualTo("▲ 12 · 600.00% vs 2023");
-        assertThat(d.tiles().get(0).href()).isEqualTo("/artists?listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&periodLabel=2024&view=table");
+        assertThat(d.bars().get(0).href()).isEqualTo("/artists?listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&periodLabel=2024&view=table");
         // Releases count the catalog, not plays; songs fall back to the album date unless they have their own
-        Tile albumReleases = d.tiles().get(6), songReleases = d.tiles().get(7);
+        HeroBar albumReleases = d.bars().get(6), songReleases = d.bars().get(7);
         assertThat(albumReleases.value()).isEqualTo("1");
-        assertThat(albumReleases.note()).isEqualTo("1 male · 0 female");
+        assertThat(albumReleases.split().male()).isEqualTo("1");
+        assertThat(albumReleases.split().female()).isEqualTo("0");
         assertThat(albumReleases.href()).isEqualTo("/albums?releaseDateMode=between&releaseDateFrom=01/01/2024"
                 + "&releaseDateTo=31/12/2024&sortby=release_date&sortdir=asc&view=table");
         assertThat(songReleases.value()).isEqualTo("10");
-        assertThat(songReleases.note()).isEqualTo("8 male · 2 female");
+        assertThat(songReleases.split().title()).isEqualTo("8 male · 80.00% · 2 female · 20.00%");
         assertThat(songReleases.href()).startsWith("/songs?releaseDateMode=between&releaseDateFrom=01/01/2024");
-        Tile none = build("years", "2025", TODAY).orElseThrow().tiles().get(6);
+        HeroBar none = build("years", "2025", TODAY).orElseThrow().bars().get(6);
         assertThat(none.value()).isEqualTo("0");
         assertThat(none.href()).isNull();
         // The hero keeps only the two standings; who won, days played and the chart live in their own cards
@@ -166,12 +167,15 @@ class TimeframeDetailServiceTest {
         assertThat(d.chart().text()).isEqualTo("Yearly chart #1 · Track 1");
         assertThat(d.chart().href()).isEqualTo("/charts/yearly/2024");
 
-        assertThat(d.gender()).extracting(CatalogDetailService.GenderRow::label).containsExactly("Artists", "Albums", "Songs", "Plays", "Time");
-        assertThat(d.gender().get(3).male()).isEqualTo("10");
-        assertThat(d.gender().get(3).female()).isEqualTo("4");
-        assertThat(d.gender().get(3).maleShare()).isEqualTo("71.43");
-        assertThat(d.gender().get(3).title()).isEqualTo("10 male · 71.43% · 4 female · 28.57%");
-        assertThat(d.gender().get(3).total()).isEqualTo("14");
+        // Every hero bar carries the gender split the Gender breakdown card used to show
+        assertThat(d.bars()).allSatisfy(b -> assertThat(b.split()).isNotNull());
+        var playsSplit = d.bars().get(3).split();
+        assertThat(playsSplit.male()).isEqualTo("10");
+        assertThat(playsSplit.female()).isEqualTo("4");
+        assertThat(playsSplit.maleShare()).isEqualTo("71.43");
+        assertThat(playsSplit.femaleShare()).isEqualTo("28.57");
+        assertThat(playsSplit.title()).isEqualTo("10 male · 71.43% · 4 female · 28.57%");
+        assertThat(d.bars().get(0).split().maleHref()).endsWith("&view=table&genderMode=includes&gender=2");
         assertThat(d.genres()).allSatisfy(r -> assertThat(r.male()).matches("\\d+\\.\\d{2}"));
         assertThat(d.genres()).allSatisfy(r -> assertThat(r.maleCount()).isNotNull());
         assertThat(d.mixes()).flatExtracting(CatalogDetailService.MixCard::rows).allSatisfy(r -> {
@@ -227,10 +231,10 @@ class TimeframeDetailServiceTest {
         assertThat(sessions.runs().get(0).sub()).startsWith("whole album · 8 in a row · 01/03/2024");
 
         var artists = d.tops().get(0);
-        assertThat(artists.all()).extracting(TimeframeDetailService.TopRow::name).containsExactly("Bad Bunny", "Karol G", "Selena", "Old Band");
-        assertThat(artists.all()).extracting(TimeframeDetailService.TopRow::gender).containsExactly("m", "f", "f", "m");
-        assertThat(artists.male()).extracting(TimeframeDetailService.TopRow::name).containsExactly("Bad Bunny", "Old Band");
-        assertThat(artists.female()).extracting(TimeframeDetailService.TopRow::name).containsExactly("Karol G", "Selena");
+        assertThat(artists.all()).extracting(library.service.TopLists.TopRow::name).containsExactly("Bad Bunny", "Karol G", "Selena", "Old Band");
+        assertThat(artists.all()).extracting(library.service.TopLists.TopRow::gender).containsExactly("m", "f", "f", "m");
+        assertThat(artists.male()).extracting(library.service.TopLists.TopRow::name).containsExactly("Bad Bunny", "Old Band");
+        assertThat(artists.female()).extracting(library.service.TopLists.TopRow::name).containsExactly("Karol G", "Selena");
         assertThat(d.topNote()).isEqualTo("2 of your top 4 artists are male");
         // Column notes always count the male rows
         assertThat(artists.note()).isEqualTo("2 male in the top 10");
@@ -278,9 +282,9 @@ class TimeframeDetailServiceTest {
         assertThat(d.plays()).isEqualTo(9);
         assertThat(d.eyebrow()).isEqualTo("Day · Friday");
         assertThat(d.sub()).isEqualTo("First play 20:00 · last play 23:50");
-        assertThat(d.tiles()).hasSize(8);
-        assertThat(d.tiles().get(7).value()).isEqualTo("8");
-        assertThat(d.tiles().get(7).href()).contains("releaseDateFrom=01/03/2024&releaseDateTo=01/03/2024");
+        assertThat(d.bars()).hasSize(8);
+        assertThat(d.bars().get(7).value()).isEqualTo("8");
+        assertThat(d.bars().get(7).href()).contains("releaseDateFrom=01/03/2024&releaseDateTo=01/03/2024");
         assertThat(d.tallies()).extracting(TimeframeDetailService.Tally::label).containsExactly("Sessions", "Hours");
         assertThat(d.tallies().get(0).note()).isEqualTo("female: 23:50 – 00:05");
         assertThat(d.steps().get(0).id()).isEqualTo("hours");
@@ -316,7 +320,7 @@ class TimeframeDetailServiceTest {
         assertThat(d.inProgress()).isTrue();
         assertThat(d.eyebrow()).isEqualTo("Year · in progress");
         assertThat(d.next()).isNull();
-        assertThat(d.tiles()).extracting(Tile::label).doesNotContain("Projected", "Per day");
+        assertThat(d.bars()).extracting(HeroBar::label).doesNotContain("Projected", "Per day");
         assertThat(d.farewells()).isEmpty();
         assertThat(d.discoveries().showSince()).isFalse();
         assertThat(d.sub()).isEqualTo("01/01/2024 – today 03/03/2024 · day 63 of 366");
@@ -331,14 +335,17 @@ class TimeframeDetailServiceTest {
         Document year = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("years", "2024", TODAY).orElseThrow()));
         assertThat(year.select(".tf-page").hasClass("gender-male")).isTrue();
         assertThat(year.select(".cd-hero h1").text()).isEqualTo("2024");
-        assertThat(year.select(".tf-tiles > *")).hasSize(8);
+        assertThat(year.select(".cd-hero .cd-bars > .cd-bar")).hasSize(8);
+        assertThat(year.select(".cd-bar-track")).hasSize(8);
+        assertThat(year.select(".cd-gender, .tf-tiles")).isEmpty();
         assertThat(year.select(".cd-standing .cd-stand b").eachText()).containsExactly("#1", "#2");
         assertThat(year.select(".cd-standing .cd-stand.is-top")).hasSize(2);
         assertThat(year.select(".tf-top a.tf-chart").attr("href")).isEqualTo("/charts/yearly/2024");
-        assertThat(year.select(".tf-page > *").eachAttr("class")).containsSubsequence("cd-row", "cd-mixes",
+        assertThat(year.select(".tf-page > *").eachAttr("class")).containsSubsequence("cd-mixes",
                 "dt-card cd-card tf-won", "dt-card cd-card tf-across", "tf-two", "dt-card cd-card tf-top",
                 "dt-card cd-card tf-disc", "tf-two", "dt-card cd-card cd-peers", "dt-card cd-card cd-when");
-        assertThat(year.select(".cd-mix")).hasSize(3);
+        assertThat(year.select(".cd-mix")).describedAs("the genre breakdown plus three mix cards").hasSize(4);
+        assertThat(year.select(".cd-mixes > section").first().hasClass("cd-break")).isTrue();
         assertThat(year.select("[data-tf-stream]")).hasSize(4);
         assertThat(year.select("[data-tf-pills=months] .cd-pill")).hasSize(12);
         assertThat(year.select("[data-tf-pills=weeks]").hasAttr("hidden")).isTrue();
@@ -352,8 +359,8 @@ class TimeframeDetailServiceTest {
         assertThat(year.select(".cd-when-grid.is-pair")).hasSize(1);
         // Shares come with the count behind them
         assertThat(year.select(".cd-mix .cd-mrow .cd-pc small")).isNotEmpty();
-        assertThat(year.select(".cd-break .cd-brow .cd-pc small").first().text()).endsWith(" male");
-        assertThat(year.select(".cd-gbar .is-m b").first().text()).matches("\\d+\\.\\d{2}%");
+        assertThat(year.select(".cd-break .cd-mrow .cd-pc small").first().text()).matches("\\d+\\.\\d{2}%");
+        assertThat(year.select(".cd-bar-pc .is-m").first().text()).matches("\\d+\\.\\d{2}%");
         assertThat(year.select("[data-tf-pills=months] .cd-pill .tf-pm").eachText()).anyMatch(t -> t.endsWith(" male"));
 
         Document week = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("weeks", "2024-W09", TODAY).orElseThrow()));

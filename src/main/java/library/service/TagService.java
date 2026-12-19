@@ -21,6 +21,19 @@ public class TagService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
+    }
+
     public Map<Integer, String> getAllTags() {
         Map<Integer, String> tags = new LinkedHashMap<>();
         jdbcTemplate.query("SELECT id, name FROM Tag ORDER BY LOWER(name)", (rs, rowNum) -> {
@@ -68,13 +81,14 @@ public class TagService {
                 song_stats AS (
                     SELECT
                         st.tag_id,
-                        COUNT(DISTINCT s.id) as song_count,
-                        COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN s.id END) as male_song_count,
-                        COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN s.id END) as female_song_count,
-                        COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1, 2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN s.id END) as other_song_count
+                        COUNT(DISTINCT {SONG_KEY}) as song_count,
+                        COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 2 THEN {SONG_KEY} END) as male_song_count,
+                        COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) = 1 THEN {SONG_KEY} END) as female_song_count,
+                        COUNT(DISTINCT CASE WHEN COALESCE(s.override_gender_id, ar.gender_id) NOT IN (1, 2) AND COALESCE(s.override_gender_id, ar.gender_id) IS NOT NULL THEN {SONG_KEY} END) as other_song_count
                     FROM SongTag st
                     INNER JOIN Song s ON s.id = st.song_id
                     INNER JOIN Artist ar ON ar.id = s.artist_id
+                    {SONG_LINK_JOIN}
                     GROUP BY st.tag_id
                 ),
                 top_artists AS (
@@ -154,7 +168,7 @@ public class TagService {
                 LEFT JOIN top_songs ts ON ts.tag_id = t.id AND ts.rn = 1
                 ORDER BY LOWER(t.name)
                 """;
-        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+        return jdbcTemplate.query(library.util.LinkedSongSql.apply(sql, combineLinkedSongs()), (rs, rowNum) -> {
             TagCardDTO tag = new TagCardDTO(
                     rs.getInt("id"),
                     rs.getString("name"),

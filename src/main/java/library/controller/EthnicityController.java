@@ -2,9 +2,12 @@ package library.controller;
 
 import library.dto.EthnicityCardDTO;
 import library.entity.Ethnicity;
+import library.service.CatalogDetailService;
+import library.service.CatalogSliceService;
 import library.service.EthnicityService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,27 +18,33 @@ import java.util.Map;
 public class EthnicityController {
     
     private final EthnicityService ethnicityService;
+    private final CatalogSliceService catalogSliceService;
     
-    public EthnicityController(EthnicityService ethnicityService) {
+    public EthnicityController(EthnicityService ethnicityService, CatalogSliceService catalogSliceService) {
         this.ethnicityService = ethnicityService;
+        this.catalogSliceService = catalogSliceService;
     }
     
     @GetMapping
     public String listEthnicities(
             @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "name") String sortby,
-            @RequestParam(defaultValue = "asc") String sortdir,
+            @RequestParam(defaultValue = "plays") String sortby,
+            @RequestParam(defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
+            @RequestParam MultiValueMap<String, String> params,
             Model model) {
         
         // Get filtered and sorted ethnicities
-        List<EthnicityCardDTO> ethnicities = ethnicityService.getEthnicities(q, sortby, sortdir, randomSeed);
+        // Other catalogs, gender, release and listen years narrow the list to a slice
+        CatalogSliceService.SliceView slice = catalogSliceService.view(CatalogDetailService.Dimension.ETHNICITY, "/ethnicities", params);
+        List<EthnicityCardDTO> ethnicities = ethnicityService.getEthnicities(q, sortby, sortdir, randomSeed, slice.filters());
 
-        long totalCount = ethnicityService.countEthnicities(q);
+        long totalCount = slice.filtered() ? ethnicities.size() : ethnicityService.countEthnicities(q);
         
         // Add data to model
         model.addAttribute("currentSection", "ethnicities");
         model.addAttribute("ethnicities", ethnicities);
+        model.addAttribute("slice", slice);
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("startIndex", totalCount > 0 ? 1 : 0);
         model.addAttribute("endIndex", totalCount);
@@ -44,7 +53,6 @@ public class EthnicityController {
         model.addAttribute("searchQuery", q);
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "name");
         
         return "ethnicities/list";
     }

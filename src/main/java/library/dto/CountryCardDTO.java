@@ -1,6 +1,6 @@
 package library.dto;
 
-public class CountryCardDTO extends CatalogWinningPeriodStatsDTO {
+public class CountryCardDTO extends CatalogWinningPeriodStatsDTO implements CatalogCardStats {
     private String name;  // Country name is the identifier (no database ID)
     private Integer playCount;
     private Integer vatitoPlayCount;
@@ -354,5 +354,10 @@ public class CountryCardDTO extends CatalogWinningPeriodStatsDTO {
                      (femaleTimeListened != null ? femaleTimeListened : 0L) +
                      (otherTimeListened != null ? otherTimeListened : 0L);
         return total > 0 ? (maleTimeListened != null ? maleTimeListened : 0L) * 100.0 / total : null;
+    }
+
+    @Override
+    public String getCatalogKey() {
+        return name;
     }
 }

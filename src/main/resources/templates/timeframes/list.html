@@ -7,251 +7,11 @@
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
-    <link rel="stylesheet" th:href="@{/css/top-tables.css}">
-    <th:block th:replace="~{fragments/catalog-row :: row-styles}"></th:block>
-    <script th:src="@{/js/list-utils.js(v=2)}"></script>
+    <script th:src="@{/js/list-utils.js(v=3)}"></script>
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <style>
-        /* Row footer, one line: winners, number ones, then legend + chart status on the right edge.
-           Every chip shares one neutral outline; color only marks gender and the chip's category. */
-        .tf-foot {
-            gap: 6px;
-        }
-        .tf-tops,
-        .tf-foot-end {
-            display: inline-flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 6px;
-            min-width: 0;
-        }
-        .tf-tops {
-            margin-left: 6px;
-            padding-left: 12px;
-            border-left: 1px solid var(--gc-hair);
-        }
-        .tf-foot-end {
-            margin-left: auto;
-            gap: 12px;
-        }
-        .tf-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            max-width: 340px;
-            height: 22px;
-            padding: 0 9px;
-            border-radius: 999px;
-            border: 1px solid var(--gc-hair);
-            color: #f2f2f4;
-            font-size: 11px;
-            white-space: nowrap;
-        }
-        a.tf-chip:hover {
-            border-color: var(--gc-tint-border);
-            color: var(--gc-t);
-        }
-        .tf-gender.male {
-            background: rgba(59, 130, 246, 0.14);
-            border-color: rgba(96, 165, 250, 0.4);
-            color: #bae6fd;
-        }
-        .tf-gender.female {
-            background: rgba(244, 114, 182, 0.14);
-            border-color: rgba(249, 168, 212, 0.4);
-            color: #fce7f3;
-        }
-        .tf-gender > span:first-child {
-            font-weight: 600;
-        }
-        .tf-gender-days::before {
-            content: '\00B7';
-            margin-right: 5px;
-            opacity: 0.6;
-        }
-        .tf-cat::before,
-        .tf-top::before {
-            content: '';
-            width: 6px;
-            height: 6px;
-            border-radius: 3px;
-            flex-shrink: 0;
-            background: #71717a;
-        }
-        .tf-cat.genre::before { background: #a78bfa; }
-        .tf-cat.ethnicity::before { background: #facc15; }
-        .tf-cat.language::before { background: #2dd4bf; }
-        .tf-cat.country::before { background: #d59455; }
-        /* Number one chips read: icon(s), gender dot, name */
-        .tf-top::before { order: 1; }
-        .tf-top .tf-top-n { order: 2; }
-        .tf-top.male::before { background: #60a5fa; }
-        .tf-top.female::before { background: #f472b6; }
-        .tf-top-n {
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            font-weight: 600;
-        }
-        .tf-tops-k {
-            margin-right: 2px;
-            font-family: var(--gc-num);
-            font-size: 11px;
-            font-weight: 700;
-            color: var(--gc-lbl);
-        }
-        /* Icons: headphones = most played, trophy = chart #1 */
-        .tf-ic {
-            display: inline-block;
-            flex-shrink: 0;
-            width: 12px;
-            height: 12px;
-            background: currentColor;
-            -webkit-mask: var(--tf-ic) center / contain no-repeat;
-            mask: var(--tf-ic) center / contain no-repeat;
-        }
-        .tf-ic-plays {
-            color: #8b8b95;
-            --tf-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z'/%3E%3Cpath d='M15 15a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2z'/%3E%3Cpath d='M4 15v-3a8 8 0 0 1 16 0v3'/%3E%3C/svg%3E");
-        }
-        .tf-ic-chart {
-            color: #facc15;
-            --tf-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 21h8'/%3E%3Cpath d='M12 17v4'/%3E%3Cpath d='M7 4h10'/%3E%3Cpath d='M17 4v8a5 5 0 0 1-10 0V4'/%3E%3Cpath d='M5 9a2 2 0 1 1 0-4h2'/%3E%3Cpath d='M19 9a2 2 0 1 0 0-4h-2'/%3E%3C/svg%3E");
-        }
-        /* Chart #1 different from the most played: one chip, one outline, two segments split by a hairline.
-           Both names share the text color; the gold trophy marks the chart #1 half (the footer legend explains it). */
-        .tf-pair {
-            display: inline-flex;
-            align-items: stretch;
-            min-width: 0;
-            height: 22px;
-            border: 1px solid var(--gc-hair);
-            border-radius: 999px;
-            overflow: hidden;
-        }
-        .tf-pair:hover {
-            border-color: var(--gc-tint-border);
-        }
-        .tf-pair > .tf-chip {
-            height: auto;
-            min-width: 0;
-            border: 0;
-            border-radius: 0;
-        }
-        .tf-pair > .tf-chip + .tf-chip {
-            border-left: 1px solid var(--gc-hair);
-        }
-        .tf-pair > a.tf-chip:hover {
-            background: rgba(255, 255, 255, 0.05);
-        }
-        .tf-legend {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 10.5px;
-            color: var(--gc-muted);
-            white-space: nowrap;
-        }
-        .tf-legend .tf-ic-chart {
-            margin-left: 6px;
-        }
-        /* Chart status: same outline as the other chips, colored dot for the state */
-        .chart-status-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            height: 22px;
-            padding: 0 10px;
-            border-radius: 999px;
-            border: 1px solid var(--gc-hair);
-            color: #a1a1aa;
-            font-size: 11px;
-            font-weight: 600;
-            text-decoration: none;
-            white-space: nowrap;
-        }
-        .chart-status-badge::before {
-            content: '';
-            width: 6px;
-            height: 6px;
-            border-radius: 3px;
-            background: currentColor;
-        }
-        a.chart-status-badge:hover {
-            text-decoration: none;
-            filter: brightness(1.2);
-        }
-        .chart-status-badge.finalized {
-            border-color: rgba(34, 197, 94, 0.4);
-            color: #4ade80;
-        }
-        .chart-status-badge.draft {
-            border-color: rgba(250, 204, 21, 0.4);
-            color: #facc15;
-        }
-        .chart-status-badge.not-started {
-            border-color: rgba(248, 113, 113, 0.4);
-            color: #f87171;
-        }
-        .chart-status-badge.zero-plays {
-            color: #52525b;
-            cursor: default;
-        }
-        @media (max-width: 768px) {
-            .tf-legend {
-                display: none;
-            }
-            .tf-tops {
-                margin-left: 0;
-                padding-left: 0;
-                border-left: 0;
-            }
-        }
-
-        @keyframes metallicShine {
-            0% {
-                background-position: -200% center;
-            }
-            100% {
-                background-position: 200% center;
-            }
-        }
-        .timeframe-card.perfect-male {
-            box-shadow: 0 0 25px 6px rgba(59, 130, 246, 0.6),
-                        0 0 50px 10px rgba(59, 130, 246, 0.3),
-                        inset 0 0 15px rgba(59, 130, 246, 0.1);
-            border-color: rgba(100, 160, 255, 0.8);
-            position: relative;
-            overflow: hidden;
-        }
-        .timeframe-card.perfect-male::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(
-                110deg,
-                transparent 20%,
-                rgba(120, 180, 255, 0.15) 40%,
-                rgba(180, 220, 255, 0.25) 50%,
-                rgba(120, 180, 255, 0.15) 60%,
-                transparent 80%
-            );
-            background-size: 200% 100%;
-            animation: metallicShine 3s ease-in-out infinite;
-            pointer-events: none;
-            z-index: 1;
-        }
-        .timeframe-card.perfect-male:hover {
-            box-shadow: 0 0 35px 10px rgba(59, 130, 246, 0.8),
-                        0 0 60px 15px rgba(59, 130, 246, 0.4),
-                        inset 0 0 20px rgba(59, 130, 246, 0.15);
-            border-color: rgba(130, 180, 255, 1);
-        }
         /* Infinite scroll loading overlay */
         .inf-load-overlay { display: none; position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2000; }
         .inf-load-overlay.active { display: block; }
@@ -271,124 +31,56 @@
             margin: 0;
             padding: 0;
         }
-        .timeframe-list-table {
-            table-layout: auto;
-            width: max-content;
-            min-width: 100%;
-        }
-        .timeframe-list-table th,
-        .timeframe-list-table td {
-            white-space: nowrap;
-            overflow-wrap: normal;
-            word-break: normal;
-            vertical-align: middle;
-            padding-top: 10px;
-            padding-bottom: 10px;
-            line-height: 1.2;
-        }
-        .timeframe-list-table tbody td {
-            padding-top: 8px;
-            padding-bottom: 8px;
-        }
-        .timeframe-list-table .numeric-cell {
-            text-align: right;
-            font-variant-numeric: tabular-nums;
-        }
-        .timeframe-list-table th[data-sort-key] {
-            cursor: pointer;
-        }
-        .timeframe-list-table th[data-sort-key]:hover {
-            background: #303030;
-        }
-        .timeframe-list-table .period-cell {
-            font-weight: 700;
-            color: #f3f4f6;
-        }
-        .timeframe-list-row {
-            cursor: pointer;
-        }
-        .timeframe-list-row:hover .period-cell {
-            color: #ffffff;
-        }
-        .timeframe-list-chip {
+        /* Chart column: one status pill per week, season or year */
+        .chart-col { white-space: nowrap; }
+        .chart-status-badge {
             display: inline-flex;
-            max-width: 100%;
-            padding: 3px 8px;
-            white-space: nowrap;
+            align-items: center;
+            gap: 6px;
+            height: 22px;
+            padding: 0 10px;
             border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            background: rgba(255, 255, 255, 0.05);
-            color: #e5e7eb;
-            font-size: 12px;
-            line-height: 1.25;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: none;
+            color: #a1a1aa;
+            font: inherit;
+            font-size: 11px;
+            font-weight: 600;
+            text-decoration: none;
+            white-space: nowrap;
+            cursor: pointer;
         }
-        .timeframe-list-chip.male {
-            border-color: rgba(56, 189, 248, 0.5);
-            background: rgba(56, 189, 248, 0.18);
-            color: #bae6fd;
+        .chart-status-badge::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: currentColor;
         }
-        .timeframe-list-chip.female {
-            border-color: rgba(244, 114, 182, 0.5);
-            background: rgba(244, 114, 182, 0.18);
-            color: #fbcfe8;
+        .chart-status-badge:hover { text-decoration: none; filter: brightness(1.2); }
+        .chart-status-badge.finalized { border-color: rgba(34, 197, 94, 0.4); color: #4ade80; }
+        .chart-status-badge.draft,
+        .chart-status-badge.pending { border-color: rgba(250, 204, 21, 0.4); color: #facc15; }
+        .chart-status-badge.not-started { border-color: rgba(248, 113, 113, 0.4); color: #f87171; }
+        .chart-status-badge.zero-plays { color: #52525b; cursor: default; filter: none; }
+        .chart-status-badge:disabled { cursor: wait; opacity: 0.7; }
+        /* Perfect male period: only the name glows, a blue metallic shine running through the text */
+        .cl-name-link.tf-perfect-male {
+            background: linear-gradient(110deg, #60a5fa 20%, #dbeafe 45%, #ffffff 50%, #dbeafe 55%, #60a5fa 80%);
+            background-size: 200% 100%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.75));
+            animation: tfPerfectShine 3s ease-in-out infinite;
         }
-        .timeframe-list-chip.genre {
-            border-color: rgba(139, 92, 246, 0.5);
-            background: rgba(139, 92, 246, 0.16);
+        @keyframes tfPerfectShine {
+            0% { background-position: 200% center; }
+            100% { background-position: -200% center; }
         }
-        .timeframe-list-chip.ethnicity {
-            border-color: rgba(245, 158, 11, 0.45);
-            background: rgba(245, 158, 11, 0.14);
-        }
-        .timeframe-list-chip.language {
-            border-color: rgba(16, 185, 129, 0.45);
-            background: rgba(16, 185, 129, 0.14);
-        }
-        .timeframe-list-chip.country {
-            border-color: rgba(59, 130, 246, 0.45);
-            background: rgba(59, 130, 246, 0.14);
-        }
-        .timeframe-list-empty {
-            color: #666;
-        }
-        #topTimeframesTable th:nth-child(1),
-        #topTimeframesTable td:nth-child(1) { width: 58px; }
-        #topTimeframesTable th:nth-child(2),
-        #topTimeframesTable td:nth-child(2) { width: 170px; }
-        #topTimeframesTable th:nth-child(3),
-        #topTimeframesTable td:nth-child(3),
-        #topTimeframesTable th:nth-child(4),
-        #topTimeframesTable td:nth-child(4),
-        #topTimeframesTable th:nth-child(5),
-        #topTimeframesTable td:nth-child(5),
-        #topTimeframesTable th:nth-child(6),
-        #topTimeframesTable td:nth-child(6) { width: 86px; }
-        #topTimeframesTable th:nth-child(7),
-        #topTimeframesTable td:nth-child(7) { width: 118px; }
-        #topTimeframesTable th:nth-child(8),
-        #topTimeframesTable td:nth-child(8),
-        #topTimeframesTable th:nth-child(9),
-        #topTimeframesTable td:nth-child(9),
-        #topTimeframesTable th:nth-child(10),
-        #topTimeframesTable td:nth-child(10),
-        #topTimeframesTable th:nth-child(11),
-        #topTimeframesTable td:nth-child(11),
-        #topTimeframesTable th:nth-child(12),
-        #topTimeframesTable td:nth-child(12) { width: 98px; }
-        #topTimeframesTable th:nth-child(13),
-        #topTimeframesTable td:nth-child(13),
-        #topTimeframesTable th:nth-child(14),
-        #topTimeframesTable td:nth-child(14),
-        #topTimeframesTable th:nth-child(15),
-        #topTimeframesTable td:nth-child(15),
-        #topTimeframesTable th:nth-child(16),
-        #topTimeframesTable td:nth-child(16),
-        #topTimeframesTable th:nth-child(17),
-        #topTimeframesTable td:nth-child(17) { width: 140px; }
-        @media (max-width: 768px) {
-            .timeframe-list-table {
-                min-width: 1280px;
-            }
+        @media (prefers-reduced-motion: reduce) {
+            .cl-name-link.tf-perfect-male { animation: none; }
         }
     </style>
 </head>
@@ -406,15 +98,6 @@
                 </div>
             </div>
 
-            <nav class="page-nav" aria-label="Timeframe list menu">
-                <div class="page-nav-row">
-                    <span class="page-nav-label">View</span>
-                    <div class="page-nav-group" id="viewToggle" role="tablist" aria-label="Timeframe views">
-                        <button type="button" class="page-nav-tab active" id="viewBtn-card" onclick="switchTimeframeView('card')">Cards</button>
-                        <button type="button" class="page-nav-tab" id="viewBtn-table" onclick="switchTimeframeView('table')">Table</button>
-                    </div>
-                </div>
-            </nav>
             <div class="controls catalog-toolbar-controls">
                 <div class="catalog-toolbar-search-row">
                     <div class="search-bar">
@@ -434,14 +117,21 @@
                         <select id="sortBySelect" onchange="changeSortBy(this.value)">
                             <option value="albums" th:selected="${sortBy == 'albums'}">Album Count</option>
                             <option value="artists" th:selected="${sortBy == 'artists'}">Artist Count</option>
+                            <option value="legacy_plays" th:selected="${sortBy == 'legacy_plays'}">Legacy Plays</option>
                             <option value="malealbumpct" th:selected="${sortBy == 'malealbumpct'}">Male Album %</option>
+                            <option value="malealbums" th:selected="${sortBy == 'malealbums'}">Male Album Count</option>
                             <option value="maleartistpct" th:selected="${sortBy == 'maleartistpct'}">Male Artist %</option>
+                            <option value="maleartists" th:selected="${sortBy == 'maleartists'}">Male Artist Count</option>
                             <option th:if="${periodType != 'days'}" value="maledays" th:selected="${sortBy == 'maledays'}">Male Days</option>
                             <option value="maleplaypct" th:selected="${sortBy == 'maleplaypct'}">Male Play %</option>
+                            <option value="maleplays" th:selected="${sortBy == 'maleplays'}">Male Play Count</option>
                             <option value="malesongpct" th:selected="${sortBy == 'malesongpct'}">Male Song %</option>
+                            <option value="malesongs" th:selected="${sortBy == 'malesongs'}">Male Song Count</option>
                             <option value="maletimepct" th:selected="${sortBy == 'maletimepct'}">Male Time %</option>
+                            <option value="maletime" th:selected="${sortBy == 'maletime'}">Male Time Listened</option>
                             <option value="period" th:selected="${sortBy == 'period'}">Period</option>
                             <option value="plays" th:selected="${sortBy == 'plays'}">Play Count</option>
+                            <option value="primary_plays" th:selected="${sortBy == 'primary_plays'}">Primary Plays</option>
                             <option value="random" th:selected="${sortBy == 'random'}">Random</option>
                             <option value="songs" th:selected="${sortBy == 'songs'}">Song Count</option>
                             <option value="time" th:selected="${sortBy == 'time'}">Time Listened</option>
@@ -1078,225 +768,198 @@
             <span th:text="${startIndex} + ' - ' + ${endIndex} + ' of ' + ${totalCount}"></span>
         </div>
         
-        <div id="cardView">
-        <!-- Timeframe cards grid -->
-        <div class="lb-list" id="tfGrid"
+        <div id="tableView"
              th:attr="data-current-page=${currentPage},data-total-pages=${totalPages}">
-            <div th:each="tf, iterStat : ${timeframes}" 
-                 class="lb-row gc lb-static timeframe-card"
-                 th:classappend="${tf.perfectMale == true ? 'perfect-male' : ''} + ' ' + (${tf.winningGenderName != null and tf.winningGenderName.toLowerCase().contains('male') and !tf.winningGenderName.toLowerCase().contains('female')} ? 'gender-male' : (${tf.winningGenderName != null and tf.winningGenderName.toLowerCase().contains('female')} ? 'gender-female' : ''))"
-                 th:with="metricTarget='_blank'">
-                
-                <span class="lb-rank card-index" th:text="${startIndex + iterStat.index}">1</span>
-                <div class="lb-name">
-                    <div class="lb-title">
-                        <h3 class="lb-h" th:title="${tf.periodDisplayName}"><a th:href="@{'/' + ${periodType} + '/' + ${tf.periodKey}}" th:text="${tf.periodDisplayName}">Period Name</a></h3>
-                    </div>
-                </div>
-                <div th:replace="~{fragments/catalog-row :: mix(${tf}, ${sortBy}, @{/artists(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}, @{/albums(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}, @{/songs(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')})}"></div>
-                <div class="lb-foot tf-foot">
-                    <!-- One line: winners, number ones, then the legend and chart status at the right edge -->
-                    <span th:if="${tf.winningGenderName != null}" class="tf-chip tf-gender"
-                          th:classappend="${tf.winningGenderName.contains('Female')} ? 'female' : 'male'"
-                          th:title="${tf.totalDays != null and tf.totalDays > 0 and tf.playCount > 0 and periodType != 'days'} ? ${'Winning gender. Days where male plays were dominant: ' + tf.maleDays + ' of ' + tf.totalDays} : 'Winning gender'">
-                        <span th:text="${tf.winningGenderName}">Male</span>
-                        <span th:if="${periodType != 'days' and tf.playCount > 0 and tf.totalDays != null and tf.totalDays > 0}" class="tf-gender-days"
-                              th:text="${#numbers.formatDecimal(tf.maleDays * 100.0 / tf.totalDays, 1, 2) + (tf.winningGenderName.contains('Female') ? '% male days' : '% of days')}">90% of days</span>
-                    </span>
-                    <span th:if="${tf.winningGenderName == null and periodType != 'days' and tf.playCount > 0 and tf.totalDays != null and tf.totalDays > 0}"
-                          class="tf-chip tf-gender male"
-                          th:title="${'Days where male plays were dominant: ' + tf.maleDays + ' of ' + tf.totalDays}"
-                          th:text="${#numbers.formatDecimal(tf.maleDays * 100.0 / tf.totalDays, 1, 2) + '% male days'}">90% male days</span>
-                    <span th:if="${tf.winningGenreName != null}" class="tf-chip tf-cat genre" title="Winning genre" th:text="${tf.winningGenreName}">Genre</span>
-                    <span th:if="${tf.winningEthnicityName != null}" class="tf-chip tf-cat ethnicity" title="Winning ethnicity" th:text="${tf.winningEthnicityName}">Ethnicity</span>
-                    <span th:if="${tf.winningLanguageName != null}" class="tf-chip tf-cat language" title="Winning language" th:text="${tf.winningLanguageName}">Language</span>
-                    <span th:if="${tf.winningCountry != null}" class="tf-chip tf-cat country" title="Winning country" th:text="${tf.winningCountry}">Country</span>
-
-                    <!-- Sort metric display (only for non-visible metrics) -->
-                    <div class="sort-metric" th:if="${sortBy != defaultSortBy and sortBy != 'random' and sortBy != 'plays' and sortBy != 'time' and sortBy != 'artists' and sortBy != 'albums' and sortBy != 'songs'}">
-                        <span class="sort-metric-label" th:switch="${sortBy}">
-                            <th:block th:case="'maleartistpct'">Male Artist %:</th:block>
-                            <th:block th:case="'malealbumpct'">Male Album %:</th:block>
-                            <th:block th:case="'malesongpct'">Male Song %:</th:block>
-                            <th:block th:case="'maleplaypct'">Male Play %:</th:block>
-                            <th:block th:case="'maletimepct'">Male Time %:</th:block>
-                            <th:block th:case="'maledays'">Male Days:</th:block>
-                        </span>
-                        <span class="sort-metric-value" th:switch="${sortBy}">
-                            <th:block th:case="'maleartistpct'" th:text="${tf.artistCount > 0 ? #numbers.formatDecimal(tf.maleArtistCount * 100.0 / tf.artistCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'malealbumpct'" th:text="${tf.albumCount > 0 ? #numbers.formatDecimal(tf.maleAlbumCount * 100.0 / tf.albumCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'malesongpct'" th:text="${tf.songCount > 0 ? #numbers.formatDecimal(tf.maleSongCount * 100.0 / tf.songCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maleplaypct'" th:text="${tf.playCount > 0 ? #numbers.formatDecimal(tf.malePlayCount * 100.0 / tf.playCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maletimepct'" th:text="${tf.timeListened > 0 ? #numbers.formatDecimal(tf.maleTimeListened * 100.0 / tf.timeListened, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maledays'" th:text="${tf.totalDays != null ? tf.maleDays + '/' + tf.totalDays + ' days' : 'N/A'}"></th:block>
-                        </span>
-                    </div>
-                    <!-- Number ones. Headphones = most played, trophy = chart #1 (only when the period has a chart) -->
-                    <span th:if="${tf.topArtistName != null or tf.topAlbumName != null or tf.topSongName != null or tf.numberOneAlbumId != null or tf.numberOneSongId != null}"
-                         class="tf-tops">
-                        <span class="tf-tops-k">#1</span>
-                        <a th:if="${tf.topArtistName != null}" class="tf-chip tf-top" th:classappend="${tf.topArtistGenderId == 2} ? 'male' : (${tf.topArtistGenderId == 1} ? 'female' : '')"
-                           th:href="@{'/artists/' + ${tf.topArtistId}}" th:title="${'Most played artist: ' + tf.topArtistName}">
-                            <span class="tf-ic tf-ic-plays" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.topArtistName}">Artist</span></a>
-
-                        <!-- Album: one chip when the chart #1 is the most played, a joined pair when they differ -->
-                        <a th:if="${tf.topAlbumName != null and !tf.chartAlbumDifferentFromTop}" class="tf-chip tf-top" th:classappend="${tf.topAlbumGenderId == 2} ? 'male' : (${tf.topAlbumGenderId == 1} ? 'female' : '')"
-                           th:href="@{'/albums/' + ${tf.topAlbumId}}"
-                           th:title="${(tf.chartAlbumSameAsTop ? 'Most played and chart #1 album: ' : 'Most played album: ') + tf.topAlbumArtistName + ' - ' + tf.topAlbumName}">
-                            <span class="tf-ic tf-ic-plays" aria-hidden="true"></span><span th:if="${tf.chartAlbumSameAsTop}" class="tf-ic tf-ic-chart" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.topAlbumArtistName + ' - ' + tf.topAlbumName}">Artist - Album</span></a>
-                        <span th:if="${tf.chartAlbumDifferentFromTop}" class="tf-pair">
-                            <a th:if="${tf.topAlbumName != null}" class="tf-chip tf-top" th:classappend="${tf.topAlbumGenderId == 2} ? 'male' : (${tf.topAlbumGenderId == 1} ? 'female' : '')"
-                               th:href="@{'/albums/' + ${tf.topAlbumId}}" th:title="${'Most played album: ' + tf.topAlbumArtistName + ' - ' + tf.topAlbumName}">
-                                <span class="tf-ic tf-ic-plays" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.topAlbumArtistName + ' - ' + tf.topAlbumName}">Artist - Album</span></a>
-                            <a class="tf-chip tf-top tf-chart" th:classappend="${tf.numberOneAlbumGenderId == 2} ? 'male' : (${tf.numberOneAlbumGenderId == 1} ? 'female' : '')"
-                               th:href="@{'/albums/' + ${tf.numberOneAlbumId}}" th:title="${'Chart #1 album: ' + tf.numberOneAlbumName}">
-                                <span class="tf-ic tf-ic-chart" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.numberOneAlbumName}">Artist - Album</span></a>
-                    </span>
-
-                        <!-- Song: same rules as the album -->
-                        <a th:if="${tf.topSongName != null and !tf.chartSongDifferentFromTop}" class="tf-chip tf-top" th:classappend="${tf.topSongGenderId == 2} ? 'male' : (${tf.topSongGenderId == 1} ? 'female' : '')"
-                           th:href="@{'/songs/' + ${tf.topSongId}}"
-                           th:title="${(tf.chartSongSameAsTop ? 'Most played and chart #1 song: ' : 'Most played song: ') + tf.topSongArtistName + ' - ' + tf.topSongName}">
-                            <span class="tf-ic tf-ic-plays" aria-hidden="true"></span><span th:if="${tf.chartSongSameAsTop}" class="tf-ic tf-ic-chart" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.topSongArtistName + ' - ' + tf.topSongName}">Artist - Song</span></a>
-                        <span th:if="${tf.chartSongDifferentFromTop}" class="tf-pair">
-                            <a th:if="${tf.topSongName != null}" class="tf-chip tf-top" th:classappend="${tf.topSongGenderId == 2} ? 'male' : (${tf.topSongGenderId == 1} ? 'female' : '')"
-                               th:href="@{'/songs/' + ${tf.topSongId}}" th:title="${'Most played song: ' + tf.topSongArtistName + ' - ' + tf.topSongName}">
-                                <span class="tf-ic tf-ic-plays" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.topSongArtistName + ' - ' + tf.topSongName}">Artist - Song</span></a>
-                            <a class="tf-chip tf-top tf-chart" th:classappend="${tf.numberOneSongGenderId == 2} ? 'male' : (${tf.numberOneSongGenderId == 1} ? 'female' : '')"
-                               th:href="@{'/songs/' + ${tf.numberOneSongId}}" th:title="${'Chart #1 song: ' + tf.numberOneSongName}">
-                                <span class="tf-ic tf-ic-chart" aria-hidden="true"></span><span class="tf-top-n" th:text="${tf.numberOneSongName}">Artist - Song</span></a>
-                    </span>
-
-                    </span>
-
-                    <span class="tf-foot-end">
-                        <span th:if="${tf.numberOneAlbumId != null or tf.numberOneSongId != null}" class="tf-legend">
-                            <span class="tf-ic tf-ic-plays" aria-hidden="true"></span>Most played
-                            <span class="tf-ic tf-ic-chart" aria-hidden="true"></span>Chart #1
-                        </span>
-
-                        <th:block th:if="${periodType == 'weeks'}">
-                            <a th:if="${tf.hasChart == true}" th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey})}" target="_blank"
-                               class="chart-status-badge finalized" title="View chart for this week">Chart</a>
-                            <a th:if="${tf.hasChart != true and tf.weekComplete != true and tf.playCount > 0}"
-                               th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey}, preview=true)}" target="_blank"
-                               class="chart-status-badge pending" title="View live preview of this week's chart">Preview</a>
-                            <a th:if="${tf.hasChart != true and tf.weekComplete == true and tf.playCount > 0}"
-                               th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey})}" target="_blank"
-                               class="chart-status-badge not-started" th:data-period-key="${tf.periodKey}"
-                               onclick="event.stopPropagation(); generateChartFromBadge(event, this);" title="Generate chart for this week">No chart</a>
-                            <span th:if="${tf.playCount == 0}" class="chart-status-badge zero-plays" title="No plays this week">No plays</span>
-                        </th:block>
-                        <th:block th:if="${periodType == 'seasons' or periodType == 'years'}"
-                                  th:with="chartUrl=${periodType == 'seasons' ? '/charts/seasonal/' : '/charts/yearly/'},
-                                           chartFinal=${periodType == 'seasons' ? tf.seasonalChartFinalized : tf.yearlyChartFinalized},
-                                           chartAny=${periodType == 'seasons' ? tf.hasSeasonalChart : tf.hasYearlyChart}">
-                            <a th:if="${chartFinal == true}" th:href="@{${chartUrl + tf.periodKey}}" target="_blank"
-                               class="chart-status-badge finalized" title="View finalized chart">Chart final</a>
-                            <a th:if="${chartAny == true and chartFinal != true}" th:href="@{${chartUrl + tf.periodKey}}" target="_blank"
-                               class="chart-status-badge draft" title="View draft chart">Chart draft</a>
-                            <a th:if="${chartAny != true}" th:href="@{${chartUrl + tf.periodKey}}" target="_blank"
-                               class="chart-status-badge not-started" title="Create chart">No chart</a>
-                        </th:block>
-                    </span>
-                </div>
-            </div>
-
-            <!-- Infinite scroll sentinel + status indicators -->
-            <div id="scrollSentinel" style="height:1px;"></div>
-            <div id="scrollEnd" hidden style="text-align:center;padding:28px 0;color:#555;font-size:0.8rem;letter-spacing:0.5px;">All timeframes loaded</div>
-        </div>
-        </div>
-
-        <div id="tableView" style="display:none;">
-            <div class="top-sort-hint" style="margin:16px 0 8px 0;">Click a sortable column header to update the current timeframe sort.</div>
-            <div class="table-scroll top-table-container" id="topTimeframesTableContainer">
-                <table class="sticky-head top-table timeframe-list-table" id="topTimeframesTable">
+            <div th:replace="~{fragments/catalog-list-table :: table-toolbar(true)}"></div>
+            <div class="table-scroll catalog-list-table-container" id="topTimeframesTableContainer">
+                <table class="sticky-head catalog-list-table" id="catalogListTable"
+                       th:with="chartCol=${periodType == 'weeks' or periodType == 'seasons' or periodType == 'years'}">
                     <thead>
-                        <tr>
-                            <th class="rank-col">#</th>
-                            <th data-sort-key="period"
-                                th:classappend="${sortBy == 'period'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Period</th>
-                            <th data-sort-key="artists" class="numeric-cell"
-                                th:classappend="${sortBy == 'artists'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Artists</th>
-                            <th data-sort-key="albums" class="numeric-cell"
-                                th:classappend="${sortBy == 'albums'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Albums</th>
-                            <th data-sort-key="songs" class="numeric-cell"
-                                th:classappend="${sortBy == 'songs'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Songs</th>
-                            <th data-sort-key="plays" class="numeric-cell"
-                                th:classappend="${sortBy == 'plays'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Plays</th>
-                            <th data-sort-key="time" class="numeric-cell"
-                                th:classappend="${sortBy == 'time'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Time</th>
-                            <th data-sort-key="maleartistpct" class="numeric-cell"
-                                th:classappend="${sortBy == 'maleartistpct'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Male Artist %</th>
-                            <th data-sort-key="malealbumpct" class="numeric-cell"
-                                th:classappend="${sortBy == 'malealbumpct'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Male Album %</th>
-                            <th data-sort-key="malesongpct" class="numeric-cell"
-                                th:classappend="${sortBy == 'malesongpct'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Male Song %</th>
-                            <th data-sort-key="maleplaypct" class="numeric-cell"
-                                th:classappend="${sortBy == 'maleplaypct'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Male Play %</th>
-                            <th data-sort-key="maletimepct" class="numeric-cell"
-                                th:classappend="${sortBy == 'maletimepct'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Male Time %</th>
-                            <th th:if="${periodType != 'days'}" data-sort-key="maledays" class="numeric-cell"
-                                th:classappend="${sortBy == 'maledays'} ? (${sortDir == 'asc'} ? 'sort-asc' : 'sort-desc') : ''">Male Days</th>
-                            <th>Winning Gender</th>
-                            <th>Winning Genre</th>
-                            <th>Winning Ethnicity</th>
-                            <th>Winning Language</th>
-                            <th>Winning Country</th>
+                        <tr class="cl-band-row">
+                            <th class="band band-blank pin-band" colspan="2" data-band-cols="rank name"></th>
+                            <th th:if="${chartCol}" class="band band-blank" colspan="2" data-band-cols="chart split"></th>
+                            <th th:unless="${chartCol}" class="band band-blank" colspan="1" data-band-cols="split"></th>
+                            <th class="band band-catalog" colspan="7" data-band-cols="artists albums songs plays primary legacy time">Totals</th>
+                            <th class="band band-male" colspan="10" data-band-cols="mcartists maleartist mcalbums malealbum mcsongs malesong mcplays maleplay mctime maletime">Male</th>
+                            <th class="band band-winning" th:colspan="${periodType != 'days' ? 6 : 5}" data-band-cols="maledays wgender wgenre wethnicity wlanguage wcountry">Winners</th>
+                        </tr>
+                        <tr class="cl-head-row">
+                            <th class="rank-col pin-rank" data-col="rank">#</th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('name', 'period', 'Period', 'Period', 'name-col pin-name', 'desc')}"></th>
+                            <th:block th:if="${chartCol}">
+                                <th th:replace="~{fragments/catalog-list-table :: col-th('chart', null, 'Chart', 'Chart Status', 'chart-col', null)}"></th>
+                            </th:block>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('split', null, 'Split', 'Gender Split', 'split-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('artists', 'artists', 'Artists', 'Artists', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('albums', 'albums', 'Albums', 'Albums', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('songs', 'songs', 'Songs', 'Songs', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('plays', 'plays', 'Plays', 'Plays', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('primary', 'primary_plays', 'Primary', 'Primary Plays', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('legacy', 'legacy_plays', 'Legacy', 'Legacy Plays', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('time', 'time', 'Time', 'Time', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcartists', 'maleartists', 'Artists', 'Male Artists', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Artists %', 'Male Artist %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcalbums', 'malealbums', 'Albums', 'Male Albums', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Albums %', 'Male Album %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcsongs', 'malesongs', 'Songs', 'Male Songs', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Songs %', 'Male Song %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcplays', 'maleplays', 'Plays', 'Male Plays', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Plays %', 'Male Play %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mctime', 'maletime', 'Time', 'Male Time', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('maletime', 'maletimepct', 'Time %', 'Male Time %', 'numeric-cell', null)}"></th>
+                            <th:block th:if="${periodType != 'days'}">
+                                <th th:replace="~{fragments/catalog-list-table :: col-th('maledays', 'maledays', 'Male Days', 'Male Days', 'numeric-cell', 'desc')}"></th>
+                            </th:block>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wgender', null, 'Gender', 'Winning Gender', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wgenre', null, 'Genre', 'Winning Genre', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wethnicity', null, 'Ethnicity', 'Winning Ethnicity', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wlanguage', null, 'Language', 'Winning Language', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wcountry', null, 'Country', 'Winning Country', '', null)}"></th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr th:if="${#lists.isEmpty(timeframes)}" class="no-data">
-                            <td th:colspan="${periodType != 'days' ? 18 : 17}">No timeframes found</td>
+                            <td th:colspan="${(periodType != 'days' ? 26 : 25) + (chartCol ? 1 : 0)}">No timeframes found</td>
                         </tr>
-                        <tr th:each="tf, iterStat : ${timeframes}"
-                            class="timeframe-list-row"
-                            th:data-date-from="${tf.listenedDateFrom}"
-                            th:data-date-to="${tf.listenedDateTo}"
-                            th:data-period-label="${tf.periodDisplayName}"
-                            onclick="handleTimeframeRowClick(this)">
-                            <td class="rank-col" th:text="${startIndex + iterStat.index}">1</td>
-                            <td class="period-cell" th:text="${tf.periodDisplayName}">Period</td>
-                            <td class="numeric-cell" th:text="${tf.artistCount}">0</td>
-                            <td class="numeric-cell" th:text="${tf.albumCount}">0</td>
-                            <td class="numeric-cell" th:text="${tf.songCount}">0</td>
-                            <td class="numeric-cell" th:text="${tf.playCount}">0</td>
-                            <td class="numeric-cell" th:text="${tf.timeListenedFormatted}">0m</td>
-                            <td class="numeric-cell" th:text="${tf.maleArtistPercentage != null ? #numbers.formatDecimal(tf.maleArtistPercentage, 1, 2) + '%' : '-'}">-</td>
-                            <td class="numeric-cell" th:text="${tf.maleAlbumPercentage != null ? #numbers.formatDecimal(tf.maleAlbumPercentage, 1, 2) + '%' : '-'}">-</td>
-                            <td class="numeric-cell" th:text="${tf.maleSongPercentage != null ? #numbers.formatDecimal(tf.maleSongPercentage, 1, 2) + '%' : '-'}">-</td>
-                            <td class="numeric-cell" th:text="${tf.malePlayPercentage != null ? #numbers.formatDecimal(tf.malePlayPercentage, 1, 2) + '%' : '-'}">-</td>
-                            <td class="numeric-cell" th:text="${tf.maleTimePercentage != null ? #numbers.formatDecimal(tf.maleTimePercentage, 1, 2) + '%' : '-'}">-</td>
-                            <td th:if="${periodType != 'days'}" class="numeric-cell" th:text="${tf.totalDays != null ? tf.maleDays + '/' + tf.totalDays : '-'}">-</td>
-                            <td>
+                        <!-- tq: this period as list filters; dq: its dates as dd/MM/yyyy for the Days list -->
+                        <tr th:each="tf, iterStat : ${timeframes}" class="catalog-list-row timeframe-list-row"
+                            th:with="tq=${'listenedDateFrom=' + tf.listenedDateFrom + '&listenedDateTo=' + tf.listenedDateTo + '&periodLabel=' + #uris.escapeQueryParam(tf.periodDisplayName)},
+                                     dq=${'dateFrom=' + #strings.substring(tf.listenedDateFrom, 8, 10) + '/' + #strings.substring(tf.listenedDateFrom, 5, 7) + '/' + #strings.substring(tf.listenedDateFrom, 0, 4) + '&dateTo=' + #strings.substring(tf.listenedDateTo, 8, 10) + '/' + #strings.substring(tf.listenedDateTo, 5, 7) + '/' + #strings.substring(tf.listenedDateTo, 0, 4)}"
+                            th:data-direct-url="@{'/' + ${periodType} + '/' + ${tf.periodKey}}">
+                            <td class="rank-col pin-rank" data-col="rank"
+                                th:classappend="${startIndex + iterStat.index <= 3} ? ${'rank-' + (startIndex + iterStat.index)} : ''"
+                                th:text="${startIndex + iterStat.index}">1</td>
+                            <!-- Perfect male periods (every share 100% male) make the name itself glow -->
+                            <td class="name-cell pin-name" data-col="name"><a class="cl-name-link" th:classappend="${tf.perfectMale == true} ? 'tf-perfect-male'"
+                                th:title="${tf.perfectMale == true} ? 'Perfect male: every artist, album, song, play and minute was male' : null"
+                                th:href="@{'/' + ${periodType} + '/' + ${tf.periodKey}}" th:text="${tf.periodDisplayName}">Period</a></td>
+                            <td th:if="${chartCol}" class="chart-col" data-col="chart">
+                                <th:block th:if="${periodType == 'weeks'}">
+                                    <a th:if="${tf.hasChart == true}" th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey})}" target="_blank"
+                                       class="chart-status-badge finalized" title="View chart for this week">Chart</a>
+                                    <a th:if="${tf.hasChart != true and tf.weekComplete != true and tf.playCount > 0}"
+                                       th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey}, preview=true)}" target="_blank"
+                                       class="chart-status-badge pending" title="View live preview of this week's chart">Preview</a>
+                                    <button th:if="${tf.hasChart != true and tf.weekComplete == true and tf.playCount > 0}" type="button"
+                                            class="chart-status-badge not-started" th:data-period-key="${tf.periodKey}"
+                                            onclick="generateChartFromBadge(this)" title="Generate the chart for this week">No chart</button>
+                                    <span th:if="${tf.playCount == 0}" class="chart-status-badge zero-plays" title="No plays this week">No plays</span>
+                                </th:block>
+                                <th:block th:if="${periodType != 'weeks'}"
+                                          th:with="chartUrl=${periodType == 'seasons' ? '/charts/seasonal/' : '/charts/yearly/'},
+                                                   chartFinal=${periodType == 'seasons' ? tf.seasonalChartFinalized : tf.yearlyChartFinalized},
+                                                   chartAny=${periodType == 'seasons' ? tf.hasSeasonalChart : tf.hasYearlyChart}">
+                                    <a th:if="${chartFinal == true}" th:href="@{${chartUrl + tf.periodKey}}" target="_blank"
+                                       class="chart-status-badge finalized" title="View finalized chart">Final</a>
+                                    <a th:if="${chartAny == true and chartFinal != true}" th:href="@{${chartUrl + tf.periodKey}}" target="_blank"
+                                       class="chart-status-badge draft" title="View draft chart">Draft</a>
+                                    <a th:if="${chartAny != true}" th:href="@{${chartUrl + tf.periodKey}}" target="_blank"
+                                       class="chart-status-badge not-started" title="Create chart">No chart</a>
+                                </th:block>
+                            </td>
+                            <td class="split-cell" data-col="split"
+                                th:attr="data-split-artists=${(tf.maleArtistCount ?: 0) + ',' + (tf.femaleArtistCount ?: 0) + ',' + (tf.otherArtistCount ?: 0)},data-split-albums=${(tf.maleAlbumCount ?: 0) + ',' + (tf.femaleAlbumCount ?: 0) + ',' + (tf.otherAlbumCount ?: 0)},data-split-songs=${(tf.maleCount ?: 0) + ',' + (tf.femaleCount ?: 0) + ',' + (tf.otherCount ?: 0)},data-split-plays=${(tf.malePlayCount ?: 0) + ',' + (tf.femalePlayCount ?: 0) + ',' + (tf.otherPlayCount ?: 0)},data-split-time=${(tf.maleTimeListened ?: 0) + ',' + (tf.femaleTimeListened ?: 0) + ',' + (tf.otherTimeListened ?: 0)}"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
+                            <!-- Counts open the list for this date range in a new tab -->
+                            <td class="numeric-cell" data-col="artists"><a class="cl-count-link" target="_blank" th:href="@{/artists(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}" th:text="${tf.artistCount}">0</a></td>
+                            <td class="numeric-cell" data-col="albums"><a class="cl-count-link" target="_blank" th:href="@{/albums(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}" th:text="${tf.albumCount}">0</a></td>
+                            <td class="numeric-cell" data-col="songs"><a class="cl-count-link" target="_blank" th:href="@{/songs(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}" th:text="${tf.songCount}">0</a></td>
+                            <td class="numeric-cell" data-col="plays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.playCount}">0</a></td>
+                            <td class="numeric-cell" data-col="primary"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&account=vatito&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.vatitoPlayCount ?: 0}">0</a></td>
+                            <td class="numeric-cell" data-col="legacy"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&account=robertlover&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.robertloverPlayCount ?: 0}">0</a></td>
+                            <td class="numeric-cell" data-col="time" th:attr="data-seconds=${tf.timeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&sortby=time&sortdir=desc&view=table'}" th:text="${tf.timeListenedFormatted}">0</a></td>
+                            <td class="numeric-cell male-count-cell" data-col="mcartists"><a class="cl-count-link" target="_blank" th:href="${'/artists?' + tq + '&gender=2&genderMode=includes&view=table'}" th:text="${tf.maleArtistCount ?: 0}">0</a></td>
+                            <td class="numeric-cell pct-cell" data-col="maleartist"
+                                th:classappend="${tf.maleArtistPercentage == null ? '' : (tf.maleArtistPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${tf.maleArtistPercentage != null ? #numbers.formatDecimal(tf.maleArtistPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcalbums"><a class="cl-count-link" target="_blank" th:href="${'/albums?' + tq + '&gender=2&genderMode=includes&view=table'}" th:text="${tf.maleAlbumCount ?: 0}">0</a></td>
+                            <td class="numeric-cell pct-cell" data-col="malealbum"
+                                th:classappend="${tf.maleAlbumPercentage == null ? '' : (tf.maleAlbumPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${tf.maleAlbumPercentage != null ? #numbers.formatDecimal(tf.maleAlbumPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcsongs"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&gender=2&genderMode=includes&view=table'}" th:text="${tf.maleCount ?: 0}">0</a></td>
+                            <td class="numeric-cell pct-cell" data-col="malesong"
+                                th:classappend="${tf.maleSongPercentage == null ? '' : (tf.maleSongPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${tf.maleSongPercentage != null ? #numbers.formatDecimal(tf.maleSongPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcplays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&gender=2&genderMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.malePlayCount ?: 0}">0</a></td>
+                            <td class="numeric-cell pct-cell" data-col="maleplay"
+                                th:classappend="${tf.malePlayPercentage == null ? '' : (tf.malePlayPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${tf.malePlayPercentage != null ? #numbers.formatDecimal(tf.malePlayPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mctime" th:attr="data-seconds=${tf.maleTimeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&gender=2&genderMode=includes&sortby=time&sortdir=desc&view=table'}" th:text="${tf.maleTimeListenedFormatted}">0</a></td>
+                            <td class="numeric-cell pct-cell" data-col="maletime"
+                                th:classappend="${tf.maleTimePercentage == null ? '' : (tf.maleTimePercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${tf.maleTimePercentage != null ? #numbers.formatDecimal(tf.maleTimePercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td th:if="${periodType != 'days'}" class="numeric-cell" data-col="maledays"><a th:if="${tf.totalDays != null}" class="cl-count-link" target="_blank"
+                                th:href="${'/days?' + dq + '&winningGender=2&winningGenderMode=includes'}" th:text="${tf.maleDays + '/' + tf.totalDays}">0/0</a><th:block th:if="${tf.totalDays == null}">-</th:block></td>
+                            <td data-col="wgender">
                                 <span th:if="${tf.winningGenderName != null}"
-                                      class="timeframe-list-chip"
-                                      th:classappend="${tf.winningGenderName != null and tf.winningGenderName.toLowerCase().contains('female')} ? ' female' : (${tf.winningGenderName != null and tf.winningGenderName.toLowerCase().contains('male')} ? ' male' : '')"
+                                      class="catalog-list-chip"
+                                      th:classappend="${tf.winningGenderName.toLowerCase().contains('female')} ? ' female' : (${tf.winningGenderName.toLowerCase().contains('male')} ? ' male' : '')"
                                       th:text="${tf.winningGenderName}">Gender</span>
-                                <span th:if="${tf.winningGenderName == null}" class="timeframe-list-empty">-</span>
+                                <span th:if="${tf.winningGenderName == null}" class="catalog-list-empty">-</span>
                             </td>
-                            <td>
-                                <span th:if="${tf.winningGenreName != null}" class="timeframe-list-chip genre" th:text="${tf.winningGenreName}">Genre</span>
-                                <span th:if="${tf.winningGenreName == null}" class="timeframe-list-empty">-</span>
+                            <td data-col="wgenre">
+                                <span th:if="${tf.winningGenreName != null}" class="catalog-list-chip genre" th:text="${tf.winningGenreName}">Genre</span>
+                                <span th:if="${tf.winningGenreName == null}" class="catalog-list-empty">-</span>
                             </td>
-                            <td>
-                                <span th:if="${tf.winningEthnicityName != null}" class="timeframe-list-chip ethnicity" th:text="${tf.winningEthnicityName}">Ethnicity</span>
-                                <span th:if="${tf.winningEthnicityName == null}" class="timeframe-list-empty">-</span>
+                            <td data-col="wethnicity">
+                                <span th:if="${tf.winningEthnicityName != null}" class="catalog-list-chip ethnicity" th:text="${tf.winningEthnicityName}">Ethnicity</span>
+                                <span th:if="${tf.winningEthnicityName == null}" class="catalog-list-empty">-</span>
                             </td>
-                            <td>
-                                <span th:if="${tf.winningLanguageName != null}" class="timeframe-list-chip language" th:text="${tf.winningLanguageName}">Language</span>
-                                <span th:if="${tf.winningLanguageName == null}" class="timeframe-list-empty">-</span>
+                            <td data-col="wlanguage">
+                                <span th:if="${tf.winningLanguageName != null}" class="catalog-list-chip language" th:text="${tf.winningLanguageName}">Language</span>
+                                <span th:if="${tf.winningLanguageName == null}" class="catalog-list-empty">-</span>
                             </td>
-                            <td>
-                                <span th:if="${tf.winningCountry != null}" class="timeframe-list-chip country" th:text="${tf.winningCountry}">Country</span>
-                                <span th:if="${tf.winningCountry == null}" class="timeframe-list-empty">-</span>
+                            <td data-col="wcountry">
+                                <span th:if="${tf.winningCountry != null}" class="catalog-list-chip country" th:text="${tf.winningCountry}">Country</span>
+                                <span th:if="${tf.winningCountry == null}" class="catalog-list-empty">-</span>
                             </td>
                         </tr>
                     </tbody>
+                    <!-- Totals cover every period matching the filters, not only the loaded rows -->
+                    <tfoot th:unless="${#lists.isEmpty(timeframes) or timeframeTotals == null}" th:with="t=${timeframeTotals}">
+                        <tr class="cl-total-row">
+                            <td class="rank-col pin-rank" data-col="rank"></td>
+                            <td class="name-cell pin-name" data-col="name" th:text="'Total of ' + ${totalCount} + ' ' + ${#strings.toLowerCase(periodTypeDisplay)}">Total</td>
+                            <td th:if="${chartCol}" class="chart-col" data-col="chart"></td>
+                            <td class="split-cell" data-col="split"
+                                th:attr="data-split-artists=${t.maleArtistCount + ',' + t.femaleArtistCount + ',' + t.otherArtistCount},data-split-albums=${t.maleAlbumCount + ',' + t.femaleAlbumCount + ',' + t.otherAlbumCount},data-split-songs=${t.maleCount + ',' + t.femaleCount + ',' + t.otherCount},data-split-plays=${t.malePlayCount + ',' + t.femalePlayCount + ',' + t.otherPlayCount},data-split-time=${t.maleTimeListened + ',' + t.femaleTimeListened + ',' + t.otherTimeListened}"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
+                            <td class="numeric-cell" data-col="artists" th:text="${t.artistCount}">0</td>
+                            <td class="numeric-cell" data-col="albums" th:text="${t.albumCount}">0</td>
+                            <td class="numeric-cell" data-col="songs" th:text="${t.songCount}">0</td>
+                            <td class="numeric-cell" data-col="plays" th:text="${t.playCount}">0</td>
+                            <td class="numeric-cell" data-col="primary" th:text="${t.vatitoPlayCount}">0</td>
+                            <td class="numeric-cell" data-col="legacy" th:text="${t.robertloverPlayCount}">0</td>
+                            <td class="numeric-cell" data-col="time" th:attr="data-seconds=${t.timeListened}" th:text="${t.timeListenedFormatted}">0m</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcartists" th:text="${t.maleArtistCount}">0</td>
+                            <td class="numeric-cell pct-cell" data-col="maleartist"
+                                th:classappend="${t.maleArtistPercentage == null ? '' : (t.maleArtistPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${t.maleArtistPercentage != null ? #numbers.formatDecimal(t.maleArtistPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcalbums" th:text="${t.maleAlbumCount}">0</td>
+                            <td class="numeric-cell pct-cell" data-col="malealbum"
+                                th:classappend="${t.maleAlbumPercentage == null ? '' : (t.maleAlbumPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${t.maleAlbumPercentage != null ? #numbers.formatDecimal(t.maleAlbumPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcsongs" th:text="${t.maleCount}">0</td>
+                            <td class="numeric-cell pct-cell" data-col="malesong"
+                                th:classappend="${t.maleSongPercentage == null ? '' : (t.maleSongPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${t.maleSongPercentage != null ? #numbers.formatDecimal(t.maleSongPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mcplays" th:text="${t.malePlayCount}">0</td>
+                            <td class="numeric-cell pct-cell" data-col="maleplay"
+                                th:classappend="${t.malePlayPercentage == null ? '' : (t.malePlayPercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${t.malePlayPercentage != null ? #numbers.formatDecimal(t.malePlayPercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td class="numeric-cell male-count-cell" data-col="mctime" th:attr="data-seconds=${t.maleTimeListened}" th:text="${t.maleTimeListenedFormatted}">0m</td>
+                            <td class="numeric-cell pct-cell" data-col="maletime"
+                                th:classappend="${t.maleTimePercentage == null ? '' : (t.maleTimePercentage >= 50 ? 'male-lean' : 'female-lean')}"
+                                th:text="${t.maleTimePercentage != null ? #numbers.formatDecimal(t.maleTimePercentage, 1, 1) + '%' : '-'}">-</td>
+                            <td th:if="${periodType != 'days'}" class="numeric-cell" data-col="maledays"></td>
+                            <td data-col="wgender"></td>
+                            <td data-col="wgenre"></td>
+                            <td data-col="wethnicity"></td>
+                            <td data-col="wlanguage"></td>
+                            <td data-col="wcountry"></td>
+                        </tr>
+                    </tfoot>
                 </table>
+                <div id="listScrollSentinel" style="height:1px;"></div>
             </div>
-            <div id="listScrollSentinel" style="height:1px;"></div>
             <div id="listScrollEnd" class="scroll-end" hidden>All timeframes loaded</div>
         </div>
         </div>
@@ -1306,96 +969,32 @@
         /*<![CDATA[*/
         const periodType = /*[[${periodType}]]*/ 'days';
         /*]]>*/
-        
-        // Table row clicks open the songs list for that date range in a new tab
-        function handleTimeframeRowClick(row) {
-            const dateFrom = row.getAttribute('data-date-from');
-            const dateTo = row.getAttribute('data-date-to');
-            const periodLabel = row.getAttribute('data-period-label');
-            const params = new URLSearchParams({
-                listenedDateFrom: dateFrom,
-                listenedDateTo: dateTo,
-                periodLabel: periodLabel || '',
-                view: 'table'
-            });
-            window.open('/songs?' + params.toString(), '_blank');
-        }
 
-        function switchTimeframeView(viewName) {
-            const normalizedView = viewName === 'table' ? 'table' : 'card';
-            const cardView = document.getElementById('cardView');
-            const tableView = document.getElementById('tableView');
-
-            if (cardView) cardView.style.display = normalizedView === 'card' ? '' : 'none';
-            if (tableView) tableView.style.display = normalizedView === 'table' ? '' : 'none';
-
-            ['card', 'table'].forEach(function(view) {
-                const button = document.getElementById('viewBtn-' + view);
-                if (button) button.classList.toggle('active', view === normalizedView);
-            });
-
-            const url = new URL(window.location.href);
-            if (normalizedView === 'table') {
-                url.searchParams.set('view', 'table');
-            } else {
-                url.searchParams.delete('view');
-            }
-            window.history.replaceState({}, '', url.toString());
-
-            if (normalizedView === 'table') {
-                window.requestTimeframeTableAutoLoad?.();
-            }
-        }
-
-        function sortTimeframeList(sortKey) {
-            const url = new URL(window.location.href);
-            const currentSort = url.searchParams.get('sortby') || 'period';
-            const currentDir = url.searchParams.get('sortdir') || 'desc';
-
-            url.searchParams.set('sortby', sortKey);
-            url.searchParams.set('sortdir', currentSort === sortKey && currentDir === 'desc' ? 'asc' : 'desc');
-            url.searchParams.set('page', '0');
-            url.searchParams.set('view', 'table');
-            window.location.href = url.toString();
-        }
-        
-        // Handler for chart generation from badge click
-        async function generateChartFromBadge(event, badge) {
-            event.preventDefault();
+        // "No chart" on a finished week: generate the chart in place, then the pill turns into a link to it
+        async function generateChartFromBadge(badge) {
             const periodKey = badge.getAttribute('data-period-key');
-            if (!periodKey) return;
-            
+            if (!periodKey || badge.disabled) return;
+            badge.disabled = true;
             badge.textContent = 'Generating';
-            badge.classList.remove('not-started');
-            badge.classList.add('pending');
-            
+            badge.className = 'chart-status-badge pending';
             try {
                 const response = await fetch('/charts/generate/' + encodeURIComponent(periodKey), {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
+                    headers: { 'Content-Type': 'application/json' }
                 });
-                
-                if (response.ok) {
-                    // Change to finalized badge
-                    badge.classList.remove('pending');
-                    badge.classList.add('finalized');
-                    badge.textContent = 'Chart';
-                    badge.title = 'View chart for this week';
-                    badge.onclick = function(e) { e.stopPropagation(); };
-                } else {
-                    const error = await response.text();
-                    showErrorToast('Failed to generate chart: ' + error);
-                    badge.classList.remove('pending');
-                    badge.classList.add('not-started');
-                    badge.textContent = 'Failed';
-                }
+                if (!response.ok) throw new Error(await response.text());
+                const link = document.createElement('a');
+                link.className = 'chart-status-badge finalized';
+                link.href = '/charts/weekly/' + encodeURIComponent(periodKey);
+                link.target = '_blank';
+                link.title = 'View chart for this week';
+                link.textContent = 'Chart';
+                badge.replaceWith(link);
             } catch (error) {
-                showErrorToast('Error generating chart: ' + error.message);
-                badge.classList.remove('pending');
-                badge.classList.add('not-started');
-                badge.textContent = 'Failed';
+                window.showErrorToast && window.showErrorToast('Failed to generate chart: ' + error.message);
+                badge.disabled = false;
+                badge.className = 'chart-status-badge not-started';
+                badge.textContent = 'No chart';
             }
         }
         
@@ -1547,14 +1146,9 @@
         
         // Handle filter modifier buttons
         document.addEventListener('DOMContentLoaded', function() {
-            const requestedView = new URLSearchParams(window.location.search).get('view');
-            switchTimeframeView(requestedView === 'table' ? 'table' : 'card');
-
-            document.querySelectorAll('#topTimeframesTable th[data-sort-key]').forEach(function(header) {
-                header.addEventListener('click', function() {
-                    sortTimeframeList(this.getAttribute('data-sort-key'));
-                });
-            });
+            // Same table behaviour as the catalog lists: sort headers, column menus and split bars
+            const timeframeTable = document.getElementById('catalogListTable');
+            if (timeframeTable) initializeCatalogListTable(timeframeTable);
 
             const modifierButtons = document.querySelectorAll('.filter-modifier');
             modifierButtons.forEach(button => {
@@ -1590,58 +1184,39 @@
     </div>
 
     <script>
+        // Infinite scroll for the timeframe table: next pages are fetched and their rows appended
         (function() {
-            const grid = document.getElementById('tfGrid');
-            if (!grid) return;
+            const tableView = document.getElementById('tableView');
+            const listTable = document.getElementById('catalogListTable');
+            const listBody = listTable ? listTable.querySelector('tbody') : null;
+            if (!tableView || !listBody) return;
 
-            let currentPage = parseInt(grid.dataset.currentPage, 10);
-            let listCurrentPage = currentPage;
-            const totalPages = parseInt(grid.dataset.totalPages, 10);
-            const sentinel = document.getElementById('scrollSentinel');
+            let listCurrentPage = parseInt(tableView.dataset.currentPage, 10);
+            const totalPages = parseInt(tableView.dataset.totalPages, 10);
             const listSentinel = document.getElementById('listScrollSentinel');
             const overlay = document.getElementById('infLoadOverlay');
             const overlayTitle = overlay ? overlay.querySelector('.inf-load-title') : null;
-            const endMsg = document.getElementById('scrollEnd');
             const listEndMsg = document.getElementById('listScrollEnd');
-            const listBody = document.querySelector('#topTimeframesTable tbody');
             const listContainer = document.getElementById('topTimeframesTableContainer');
             const loadAllButton = document.getElementById('loadAllResultsButton');
 
-            if (currentPage === 0) {
+            if (listCurrentPage === 0) {
                 document.querySelectorAll('.pagination').forEach(el => el.style.display = 'none');
             }
 
-            if (totalPages <= 1 || currentPage >= totalPages - 1) {
-                if (totalPages > 0) endMsg.hidden = false;
+            if (totalPages <= 1 || listCurrentPage >= totalPages - 1) {
                 if (totalPages > 0 && listEndMsg) listEndMsg.hidden = false;
                 return;
             }
 
-            let loading = false;
             let listLoading = false;
             let loadAllInProgress = false;
-            let listUserHasScrolled = isTableViewActive();
-            let cardLoadAllCompleted = false;
             let listLoadAllCompleted = false;
-
-            function isCardViewActive() {
-                const cardView = document.getElementById('cardView');
-                return !cardView || cardView.style.display !== 'none';
-            }
-
-            function isTableViewActive() {
-                const tableView = document.getElementById('tableView');
-                return tableView && tableView.style.display !== 'none';
-            }
 
             function updateLoadAllButton() {
                 if (!loadAllButton) return;
-                const activePage = isTableViewActive() ? listCurrentPage : currentPage;
-                const shouldHide = isTableViewActive()
-                    ? (listLoadAllCompleted || totalPages <= 1 || activePage >= totalPages - 1)
-                    : (cardLoadAllCompleted || totalPages <= 1 || activePage >= totalPages - 1);
-                setLoadAllButtonVisibility(shouldHide);
-                loadAllButton.disabled = loading || listLoading || loadAllInProgress;
+                setLoadAllButtonVisibility(listLoadAllCompleted || listCurrentPage >= totalPages - 1);
+                loadAllButton.disabled = listLoading || loadAllInProgress;
                 const progress = getVisibleResultCounts();
                 loadAllButton.textContent = loadAllInProgress
                     ? formatLoadAllText(progress.loadedCount, progress.totalCount)
@@ -1657,34 +1232,12 @@
                 loadAllButton.style.display = hidden ? 'none' : '';
             }
 
-            function hideLoadAllButtonIfFinished() {
-                if (!loadAllButton) return;
-
-                if (isTableViewActive()) {
-                    if (listCurrentPage >= totalPages - 1) {
-                        listLoadAllCompleted = true;
-                        setLoadAllButtonVisibility(true);
-                    }
-                    return;
-                }
-
-                if (currentPage >= totalPages - 1) {
-                    cardLoadAllCompleted = true;
-                    setLoadAllButtonVisibility(true);
-                }
-            }
-
             function getVisibleResultCounts() {
                 const infoEl = document.querySelector('.pagination-info span');
-                if (!infoEl) {
-                    return { loadedCount: 0, totalCount: 0 };
-                }
-
-                const match = infoEl.textContent.match(/(\d+)\s*-\s*(\d+)\s+of\s+(\d+)/i);
+                const match = infoEl ? infoEl.textContent.match(/(\d+)\s*-\s*(\d+)\s+of\s+(\d+)/i) : null;
                 if (!match) {
                     return { loadedCount: 0, totalCount: 0 };
                 }
-
                 return {
                     loadedCount: parseInt(match[2], 10) || 0,
                     totalCount: parseInt(match[3], 10) || 0
@@ -1699,49 +1252,31 @@
 
             function updateOverlayTitle() {
                 if (!overlayTitle) return;
-
                 if (loadAllInProgress) {
                     const progress = getVisibleResultCounts();
                     overlayTitle.textContent = formatLoadAllText(progress.loadedCount, progress.totalCount);
                     return;
                 }
-
                 overlayTitle.textContent = 'Loading more...';
             }
 
+            // The box scrolls internally when the table is wider than the window; otherwise the page scrolls
             function isListNearBottom() {
                 if (listContainer && listContainer.scrollHeight > listContainer.clientHeight + 4) {
                     return listContainer.scrollTop + listContainer.clientHeight >= listContainer.scrollHeight - 300;
                 }
                 if (!listSentinel) return false;
-                const sentinelRect = listSentinel.getBoundingClientRect();
-                return sentinelRect.top <= window.innerHeight + 300;
-            }
-
-            function shouldAutoLoadListPage() {
-                return isTableViewActive()
-                    && !listLoading
-                    && listCurrentPage < totalPages - 1
-                    && (listUserHasScrolled || loadAllInProgress)
-                    && isListNearBottom();
+                return listSentinel.getBoundingClientRect().top <= window.innerHeight + 300;
             }
 
             function maybeLoadNextListPage() {
-                if (shouldAutoLoadListPage()) {
+                if (!listLoading && !loadAllInProgress && listCurrentPage < totalPages - 1 && isListNearBottom()) {
                     loadNextListPage();
                 }
             }
 
-            const observer = new IntersectionObserver(function(entries) {
-                if (entries[0].isIntersecting && !loading && isCardViewActive()) {
-                    loadNextPage();
-                }
-            }, { rootMargin: '300px' });
-
-            observer.observe(sentinel);
-
             let listObserver = null;
-            if (listBody && listSentinel) {
+            if (listSentinel) {
                 listObserver = new IntersectionObserver(function(entries) {
                     if (entries[0].isIntersecting) {
                         maybeLoadNextListPage();
@@ -1750,17 +1285,9 @@
                 listObserver.observe(listSentinel);
             }
 
-            window.addEventListener('scroll', function() {
-                if (!isTableViewActive()) return;
-                listUserHasScrolled = true;
-                maybeLoadNextListPage();
-            }, { passive: true });
-
+            window.addEventListener('scroll', maybeLoadNextListPage, { passive: true });
             if (listContainer) {
-                listContainer.addEventListener('scroll', function() {
-                    listUserHasScrolled = true;
-                    maybeLoadNextListPage();
-                }, { passive: true });
+                listContainer.addEventListener('scroll', maybeLoadNextListPage, { passive: true });
             }
 
             function updateCounterText(addedCount) {
@@ -1773,41 +1300,6 @@
                 }
             }
 
-            async function loadNextPage() {
-                loading = true;
-                updateLoadAllButton();
-                overlay.classList.add('active');
-                currentPage++;
-                let addedCount = 0;
-
-                try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set('page', currentPage);
-                    const resp = await fetch(url.toString());
-                    if (!resp.ok) throw new Error('Network error');
-                    const html = await resp.text();
-                    const doc = new DOMParser().parseFromString(html, 'text/html');
-                    const newCards = doc.querySelectorAll('#tfGrid .lb-row');
-                    addedCount = newCards.length;
-                    newCards.forEach(function(card) { grid.insertBefore(card, sentinel); });
-                    updateCounterText(addedCount);
-                    updateLoadAllButton();
-                } catch (e) {
-                    currentPage--;
-                }
-
-                overlay.classList.remove('active');
-
-                if (currentPage >= totalPages - 1) {
-                    observer.disconnect();
-                    endMsg.hidden = false;
-                }
-
-                loading = false;
-                updateLoadAllButton();
-                return addedCount > 0;
-            }
-
             async function loadNextListPage() {
                 listLoading = true;
                 updateLoadAllButton();
@@ -1818,16 +1310,15 @@
                 try {
                     const url = new URL(window.location.href);
                     url.searchParams.set('page', listCurrentPage);
-                    url.searchParams.set('view', 'table');
                     const resp = await fetch(url.toString());
                     if (!resp.ok) throw new Error('Network error');
                     const html = await resp.text();
                     const doc = new DOMParser().parseFromString(html, 'text/html');
-                    const newRows = doc.querySelectorAll('#topTimeframesTable tbody .timeframe-list-row');
+                    const newRows = doc.querySelectorAll('#catalogListTable tbody .timeframe-list-row');
                     addedCount = newRows.length;
                     newRows.forEach(function(row) { listBody.appendChild(row); });
+                    if (addedCount > 0) refreshCatalogListTable(listTable);
                     updateCounterText(addedCount);
-                    updateLoadAllButton();
                 } catch (e) {
                     listCurrentPage--;
                 }
@@ -1841,57 +1332,36 @@
 
                 listLoading = false;
                 updateLoadAllButton();
-                requestAnimationFrame(maybeLoadNextListPage);
+                if (!loadAllInProgress) requestAnimationFrame(maybeLoadNextListPage);
                 return addedCount > 0;
             }
 
-            window.requestTimeframeTableAutoLoad = function() {
-                listUserHasScrolled = true;
-                requestAnimationFrame(maybeLoadNextListPage);
-            };
-
             window.loadAllInfiniteResults = async function() {
-                if (loadAllInProgress || loading || listLoading) {
+                if (loadAllInProgress || listLoading) {
                     return;
                 }
 
                 loadAllInProgress = true;
-                if (isTableViewActive()) {
-                    listLoadAllCompleted = false;
-                } else {
-                    cardLoadAllCompleted = false;
-                }
-                observer.disconnect();
+                listLoadAllCompleted = false;
                 if (listObserver) listObserver.disconnect();
                 updateLoadAllButton();
 
                 try {
-                    if (isTableViewActive()) {
-                        while (listCurrentPage < totalPages - 1) {
-                            const advanced = await loadNextListPage();
-                            if (!advanced) {
-                                break;
-                            }
-                        }
-                    } else {
-                        while (currentPage < totalPages - 1) {
-                            const advanced = await loadNextPage();
-                            if (!advanced) {
-                                break;
-                            }
+                    while (listCurrentPage < totalPages - 1) {
+                        const advanced = await loadNextListPage();
+                        if (!advanced) {
+                            break;
                         }
                     }
                 } finally {
                     loadAllInProgress = false;
+                    if (listCurrentPage >= totalPages - 1) listLoadAllCompleted = true;
                     updateLoadAllButton();
-                    hideLoadAllButtonIfFinished();
                 }
             };
 
             updateLoadAllButton();
-            if (isTableViewActive()) {
-                window.requestTimeframeTableAutoLoad();
-            }
+            requestAnimationFrame(maybeLoadNextListPage);
         })();
     </script>
 </body>

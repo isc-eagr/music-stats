@@ -15,7 +15,7 @@
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script th:src="@{/js/list-utils.js(v=2)}"></script>
+    <script th:src="@{/js/list-utils.js(v=3)}"></script>
     <script th:src="@{/js/graphs.js}"></script>
 </head>
 <body>
@@ -28,8 +28,6 @@
                     <h1 class="catalog-toolbar-title">Albums</h1>
                 </div>
                 <div class="catalog-toolbar-actions">
-                    <a th:href="@{/playground(view='graphs',source='albums')}" class="toolbar-btn"
-                       data-graphs-source="albums" onclick="return openPlaygroundGraphs(event)">Explore graphs</a>
                     <button id="loadAllResultsButton" type="button" class="toolbar-btn" hidden onclick="window.loadAllVisibleResults && window.loadAllVisibleResults()">Load all</button>
                     <button type="button" class="toolbar-btn toolbar-btn-primary" onclick="openCreateModal()">New Album</button>
                 </div>
@@ -130,6 +128,7 @@
                     </div>
                         </div>                </div>
                 
+                <label th:replace="~{fragments/list-limit :: list-limit(${listTop})}"></label>
                 <div class="catalog-toolbar-control-actions">
                     <div class="filters" id="filterPanel">
                         <div class="filter-header">
@@ -1748,7 +1747,7 @@
                     <div class="gc-fade"></div>
 
                     <a th:if="${album.country != null and @countryCodeMapper.getCode(album.country) != null}"
-                       th:href="@{/playground(country=${album.country},countryMode='includes',view='graphs',source='albums',tab='country')}"
+                       th:href="@{/albums(country=${album.country},countryMode='includes',view='table')}"
                        class="flag-overlay"
                        th:title="${album.country}">
                         <img th:src="@{https://flagcdn.com/w40/{code}.png(code=${@countryCodeMapper.getCode(album.country)})}"
@@ -1852,12 +1851,12 @@
                     <div class="card-modal-text-stats">
                         <div class="mm-ranks" th:with="rankMap=${albumRankings.get(album.id)}">
                             <p class="mm-cap">Ranks</p>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Gender', ${album.genderName}, ${rankMap != null ? rankMap.get('gender') : null}, @{/playground(gender=${album.genderId},genderMode='includes',view='graphs',source='albums',tab='general')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Genre', ${album.genreName}, ${rankMap != null ? rankMap.get('genre') : null}, @{/playground(genre=${album.genreId},genreMode='includes',view='graphs',source='albums',tab='genre')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Subgenre', ${album.subgenreName}, ${rankMap != null ? rankMap.get('subgenre') : null}, @{/playground(subgenre=${album.subgenreId},subgenreMode='includes',view='graphs',source='albums',tab='subgenre')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Ethnicity', ${album.ethnicityName}, ${rankMap != null ? rankMap.get('ethnicity') : null}, @{/playground(ethnicity=${album.ethnicityId},ethnicityMode='includes',view='graphs',source='albums',tab='ethnicity')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Country', ${album.country}, ${rankMap != null ? rankMap.get('country') : null}, @{/playground(country=${album.country},countryMode='includes',view='graphs',source='albums',tab='country')})}"></a>
-                            <a th:replace="~{fragments/catalog-card :: rank-row('Language', ${album.languageName}, ${rankMap != null ? rankMap.get('language') : null}, @{/playground(language=${album.languageId},languageMode='includes',view='graphs',source='albums',tab='language')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Gender', ${album.genderName}, ${rankMap != null ? rankMap.get('gender') : null}, @{/albums(gender=${album.genderId},genderMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Genre', ${album.genreName}, ${rankMap != null ? rankMap.get('genre') : null}, @{/albums(genre=${album.genreId},genreMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Subgenre', ${album.subgenreName}, ${rankMap != null ? rankMap.get('subgenre') : null}, @{/albums(subgenre=${album.subgenreId},subgenreMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Ethnicity', ${album.ethnicityName}, ${rankMap != null ? rankMap.get('ethnicity') : null}, @{/albums(ethnicity=${album.ethnicityId},ethnicityMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Country', ${album.country}, ${rankMap != null ? rankMap.get('country') : null}, @{/albums(country=${album.country},countryMode='includes',view='table')})}"></a>
+                            <a th:replace="~{fragments/catalog-card :: rank-row('Language', ${album.languageName}, ${rankMap != null ? rankMap.get('language') : null}, @{/albums(language=${album.languageId},languageMode='includes',view='table')})}"></a>
                         </div>
 
                         <div class="mm-main">

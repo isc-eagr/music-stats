@@ -2,9 +2,12 @@ package library.controller;
 
 import library.dto.SubGenreCardDTO;
 import library.entity.SubGenre;
+import library.service.CatalogDetailService;
+import library.service.CatalogSliceService;
 import library.service.SubGenreService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,28 +18,34 @@ import java.util.Map;
 public class SubGenreController {
     
     private final SubGenreService subGenreService;
+    private final CatalogSliceService catalogSliceService;
     
-    public SubGenreController(SubGenreService subGenreService) {
+    public SubGenreController(SubGenreService subGenreService, CatalogSliceService catalogSliceService) {
         this.subGenreService = subGenreService;
+        this.catalogSliceService = catalogSliceService;
     }
     
     @GetMapping
     public String listSubGenres(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer parentGenre,
-            @RequestParam(defaultValue = "name") String sortby,
-            @RequestParam(defaultValue = "asc") String sortdir,
+            @RequestParam(defaultValue = "plays") String sortby,
+            @RequestParam(defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
+            @RequestParam MultiValueMap<String, String> params,
             Model model) {
         
         // Get filtered and sorted subgenres
-        List<SubGenreCardDTO> subgenres = subGenreService.getSubGenres(q, parentGenre, sortby, sortdir, randomSeed);
+        // Other catalogs, gender, release and listen years narrow the list to a slice
+        CatalogSliceService.SliceView slice = catalogSliceService.view(CatalogDetailService.Dimension.SUBGENRE, "/subgenres", params);
+        List<SubGenreCardDTO> subgenres = subGenreService.getSubGenres(q, parentGenre, sortby, sortdir, randomSeed, slice.filters());
 
-        long totalCount = subGenreService.countSubGenres(q, parentGenre);
+        long totalCount = slice.filtered() ? subgenres.size() : subGenreService.countSubGenres(q, parentGenre);
         
         // Add data to model
         model.addAttribute("currentSection", "subgenres");
         model.addAttribute("subgenres", subgenres);
+        model.addAttribute("slice", slice);
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("startIndex", totalCount > 0 ? 1 : 0);
         model.addAttribute("endIndex", totalCount);
@@ -46,7 +55,6 @@ public class SubGenreController {
         model.addAttribute("selectedParentGenre", parentGenre);
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "name");
         
         // Add filter options
         model.addAttribute("genres", subGenreService.getGenres());

@@ -29,12 +29,31 @@ public class GenreService {
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
+
+    private AppConfigService appConfigService;
+
+    /** Optional, so services built by hand (tests) count every song on its own. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppConfigService(AppConfigService appConfigService) {
+        this.appConfigService = appConfigService;
+    }
+
+    /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
+    private boolean combineLinkedSongs() {
+        return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
+    }
+
     
     public List<GenreCardDTO> getGenres(String name, String sortBy, String sortDir) {
         return getGenres(name, sortBy, sortDir, null);
     }
 
     public List<GenreCardDTO> getGenres(String name, String sortBy, String sortDir, Integer randomSeed) {
+        return getGenres(name, sortBy, sortDir, randomSeed, CatalogFilters.NONE);
+    }
+
+    /** With filters, the list narrows to that slice and every card stat is recomputed inside it ({@link CatalogSliceService}). */
+    public List<GenreCardDTO> getGenres(String name, String sortBy, String sortDir, Integer randomSeed, CatalogFilters filters) {
 
         // Determine sort direction
         String sortColumn = "g.name";
@@ -85,6 +104,26 @@ public class GenreService {
                     break;
                 case "maletimepct":
                     sortColumn = "male_time_pct";
+                    break;
+                case "maleartists":
+                    sortColumn = "male_artist_count";
+                    nullsHandling = "";
+                    break;
+                case "malealbums":
+                    sortColumn = "male_album_count";
+                    nullsHandling = "";
+                    break;
+                case "malesongs":
+                    sortColumn = "male_song_count";
+                    nullsHandling = "";
+                    break;
+                case "maleplays":
+                    sortColumn = "male_play_count";
+                    nullsHandling = "";
+                    break;
+                case "maletime":
+                    sortColumn = "male_time_listened";
+                    nullsHandling = "";
                     break;
                 case "random":
                     sortColumn = RandomSortUtils.sqliteNumericExpression("g.id", randomSeed);
@@ -156,10 +195,10 @@ public class GenreService {
                     SUM(COALESCE(p.vatito_play_count, 0)) as vatito_play_count,
                     SUM(COALESCE(p.robertlover_play_count, 0)) as robertlover_play_count,
                     SUM(s.length_seconds * COALESCE(p.play_count, 1)) as time_listened,
-                    COUNT(DISTINCT s.id) as song_count,
-                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN s.id END) as male_song_count,
-                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN s.id END) as female_song_count,
-                    COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN s.id END) as other_song_count,
+                    COUNT(DISTINCT {SONG_KEY}) as song_count,
+                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN {SONG_KEY} END) as male_song_count,
+                    COUNT(DISTINCT CASE WHEN gn.name LIKE '%Female%' THEN {SONG_KEY} END) as female_song_count,
+                    COUNT(DISTINCT CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN {SONG_KEY} END) as other_song_count,
                     SUM(CASE WHEN gn.name LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN COALESCE(p.play_count, 0) ELSE 0 END) as male_play_count,
                     SUM(CASE WHEN gn.name LIKE '%Female%' THEN COALESCE(p.play_count, 0) ELSE 0 END) as female_play_count,
                     SUM(CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN COALESCE(p.play_count, 0) ELSE 0 END) as other_play_count,
@@ -168,6 +207,7 @@ public class GenreService {
                     SUM(CASE WHEN gn.name IS NOT NULL AND gn.name NOT LIKE '%Male%' AND gn.name NOT LIKE '%Female%' THEN s.length_seconds * COALESCE(p.play_count, 1) ELSE 0 END) as other_time_listened
                 FROM Song s
                 JOIN Artist ar ON s.artist_id = ar.id
+                {SONG_LINK_JOIN}
                 LEFT JOIN Album al ON s.album_id = al.id
                 LEFT JOIN Gender gn ON COALESCE(s.override_gender_id, ar.gender_id) = gn.id
                 LEFT JOIN song_play_counts p ON s.id = p.song_id
@@ -202,7 +242,7 @@ public class GenreService {
             WHERE (? IS NULL OR g.name LIKE '%' || ? || '%')
             ORDER BY """ + " " + sortColumn + " " + sortDirection + nullsHandling;
 
-        List<Object[]> results = jdbcTemplate.query(sql, (rs, rowNum) -> {
+        List<Object[]> results = jdbcTemplate.query(library.util.LinkedSongSql.apply(sql, combineLinkedSongs()), (rs, rowNum) -> {
             Object[] row = new Object[25];
             row[0] = rs.getInt("id");
             row[1] = rs.getString("name");
@@ -264,6 +304,10 @@ public class GenreService {
             genres.add(dto);
         }
 
+        if (!filters.isEmpty()) {
+            return new CatalogSliceService(jdbcTemplate, winningPeriodService)
+                    .apply(CatalogDetailService.Dimension.GENRE, filters, genres, sortBy, sortDir, randomSeed);
+        }
         winningPeriodService.populateWinningCounts(
             genres,
             GenreCardDTO::getId,
@@ -350,7 +394,7 @@ public class GenreService {
             "        s.id as song_id, " +
             "        s.name as song_name, " +
             "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
+            "        COALESCE(s.override_gender_id, ar.gender_id) as gender_id, " +
             "        SUM(p.play_count) as play_count, " +
             "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_genre_id, COALESCE(al.override_genre_id, ar.genre_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
             "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
@@ -358,7 +402,7 @@ public class GenreService {
             "    JOIN Artist ar ON s.artist_id = ar.id " +
             "    LEFT JOIN Album al ON s.album_id = al.id " +
             "    WHERE COALESCE(s.override_genre_id, COALESCE(al.override_genre_id, ar.genre_id)) IN (" + placeholders + ") " +
-            "    GROUP BY genre_id, s.id, s.name, ar.name, ar.gender_id " +
+            "    GROUP BY genre_id, s.id, s.name, ar.name, COALESCE(s.override_gender_id, ar.gender_id) " +
             ") " +
             "SELECT genre_id, song_id, song_name, artist_name, gender_id FROM song_plays WHERE rn = 1";
 

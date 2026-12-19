@@ -6,9 +6,23 @@
     th:class="${cls + (sortKey != null and sortBy == sortKey ? (sortDir == 'asc' ? ' sort-asc' : ' sort-desc') : '')}"
     th:attr="data-col=${colKey},data-col-label=${fullLabel},data-sort-key=${sortKey},data-default-dir=${defaultDir}"><span class="cl-th-inner"><span class="cl-th-label" th:text="${label}">Label</span><span th:if="${sortKey != null and sortBy == sortKey}" class="cl-sort-badge">1</span><button type="button" class="cl-menu-btn" aria-label="Column menu"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></th>
 
-<!-- Hint line plus the Columns button that lists hidden columns -->
-<div th:fragment="table-toolbar" class="catalog-list-hint-row">
+<!-- Hint line, the gender split bar controls (measure and bar length) and the Columns button that lists hidden columns -->
+<div th:fragment="table-toolbar(showSplit)" class="catalog-list-hint-row">
     <span class="catalog-list-hint">Click a header to sort. Use the arrow on a header for more options.</span>
+    <div th:if="${showSplit}" class="cl-split-controls" role="group" aria-label="Gender split bars">
+        <span class="cl-split-heading">Split</span>
+        <div class="cl-seg" role="group" aria-label="Split bar measure">
+            <button type="button" class="cl-seg-btn" data-split-measure="artists">Artists</button>
+            <button type="button" class="cl-seg-btn" data-split-measure="albums">Albums</button>
+            <button type="button" class="cl-seg-btn" data-split-measure="songs">Songs</button>
+            <button type="button" class="cl-seg-btn" data-split-measure="plays">Plays</button>
+            <button type="button" class="cl-seg-btn" data-split-measure="time">Time</button>
+        </div>
+        <div class="cl-seg" role="group" aria-label="Split bar length">
+            <button type="button" class="cl-seg-btn" data-split-scale="share" title="Each bar is the gender share within its row">Share</button>
+            <button type="button" class="cl-seg-btn" data-split-scale="volume" title="Bar length compared with the largest row">Volume</button>
+        </div>
+    </div>
     <div class="cl-columns-wrap">
         <button type="button" class="cl-columns-btn" id="catalogColumnsBtn" aria-haspopup="true" aria-expanded="false">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
@@ -19,60 +33,71 @@
     </div>
 </div>
 
-<th:block th:fragment="metric-table(items, emptyLabel, showParent, showMalePercentages, showTop, filterType, valueMode, nameSortKey, nameHeader)">
-    <div th:replace="~{fragments/catalog-list-table :: table-toolbar}"></div>
+<th:block th:fragment="metric-table(items, emptyLabel, showParent, showMalePercentages, filterType, valueMode, nameSortKey, nameHeader)">
+    <div th:replace="~{fragments/catalog-list-table :: table-toolbar(${showMalePercentages})}"></div>
     <div class="table-scroll catalog-list-table-container">
         <table class="sticky-head catalog-list-table" id="catalogListTable">
             <thead>
                 <tr class="cl-band-row">
                     <th class="band band-blank pin-band" colspan="2" data-band-cols="rank name"></th>
+                    <th th:if="${showMalePercentages}" class="band band-blank" colspan="1" data-band-cols="split"></th>
                     <th th:if="${showParent}" class="band band-blank" colspan="1" data-band-cols="parent"></th>
-                    <th class="band band-catalog" colspan="3" data-band-cols="artists albums songs">Catalog</th>
-                    <th class="band band-plays" colspan="4" data-band-cols="plays primary legacy time">Plays</th>
+                    <th class="band band-catalog" colspan="12" data-band-cols="artists shareartists albums sharealbums songs sharesongs plays shareplays primary legacy time sharetime">Totals</th>
+                    <th th:if="${showMalePercentages}" class="band band-male" colspan="10" data-band-cols="mcartists maleartist mcalbums malealbum mcsongs malesong mcplays maleplay mctime maletime">Male</th>
                     <th class="band band-winning" colspan="6" data-band-cols="wdays wweeks wmonths wseasons wyears wdecades">Winning periods</th>
-                    <th th:if="${showMalePercentages}" class="band band-male" colspan="5" data-band-cols="maleartist malealbum malesong maleplay maletime">Male share</th>
-                    <th th:if="${showTop}" class="band band-top" colspan="3" data-band-cols="topartist topalbum topsong">Number ones</th>
                 </tr>
                 <tr class="cl-head-row">
                     <th class="rank-col pin-rank" data-col="rank">#</th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('name', ${nameSortKey}, ${nameHeader}, ${nameHeader}, 'name-col pin-name', ${nameSortKey == 'name' ? 'asc' : 'desc'})}"></th>
+                    <th:block th:if="${showMalePercentages}">
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('split', null, 'Split', 'Gender Split', 'split-cell', null)}"></th>
+                    </th:block>
                     <th:block th:if="${showParent}">
                         <th th:replace="~{fragments/catalog-list-table :: col-th('parent', 'genre', 'Parent Genre', 'Parent Genre', '', 'asc')}"></th>
                     </th:block>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('artists', 'artists', 'Artists', 'Artists', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('shareartists', 'artists', 'Artists %', 'Artists % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('albums', 'albums', 'Albums', 'Albums', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('sharealbums', 'albums', 'Albums %', 'Albums % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('songs', 'songs', 'Songs', 'Songs', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('sharesongs', 'songs', 'Songs %', 'Songs % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('plays', 'plays', 'Plays', 'Plays', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('shareplays', 'plays', 'Plays %', 'Plays % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('primary', 'primary_plays', 'Primary', 'Primary Plays', 'numeric-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('legacy', 'legacy_plays', 'Legacy', 'Legacy Plays', 'numeric-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('time', 'time', 'Time', 'Time', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('sharetime', 'time', 'Time %', 'Time % of Total', 'numeric-cell share-cell', null)}"></th>
+                    <th:block th:if="${showMalePercentages}">
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcartists', 'maleartists', 'Artists', 'Male Artists', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Artists %', 'Male Artist %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcalbums', 'malealbums', 'Albums', 'Male Albums', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Albums %', 'Male Album %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcsongs', 'malesongs', 'Songs', 'Male Songs', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Songs %', 'Male Song %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcplays', 'maleplays', 'Plays', 'Male Plays', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Plays %', 'Male Play %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mctime', 'maletime', 'Time', 'Male Time', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('maletime', 'maletimepct', 'Time %', 'Male Time %', 'numeric-cell', null)}"></th>
+                    </th:block>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wdays', 'winningdays', 'Days', 'Winning Days', 'numeric-cell winning-period-cell', 'desc')}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wweeks', 'winningweeks', 'Weeks', 'Winning Weeks', 'numeric-cell winning-period-cell', 'desc')}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wmonths', 'winningmonths', 'Months', 'Winning Months', 'numeric-cell winning-period-cell', 'desc')}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wseasons', 'winningseasons', 'Seasons', 'Winning Seasons', 'numeric-cell winning-period-cell', 'desc')}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wyears', 'winningyears', 'Years', 'Winning Years', 'numeric-cell winning-period-cell', 'desc')}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wdecades', 'winningdecades', 'Decades', 'Winning Decades', 'numeric-cell winning-period-cell', 'desc')}"></th>
-                    <th:block th:if="${showMalePercentages}">
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Artist %', 'Male Artist %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Album %', 'Male Album %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Song %', 'Male Song %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Play %', 'Male Play %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('maletime', 'maletimepct', 'Time %', 'Male Time %', 'numeric-cell', null)}"></th>
-                    </th:block>
-                    <th:block th:if="${showTop}">
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('topartist', null, 'Top Artist', 'Top Artist', 'top-col', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('topalbum', null, 'Top Album', 'Top Album', 'top-col', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('topsong', null, 'Top Song', 'Top Song', 'top-col', null)}"></th>
-                    </th:block>
                 </tr>
             </thead>
             <tbody>
                 <tr th:if="${#lists.isEmpty(items)}" class="no-data">
-                    <td th:colspan="${2 + (showParent ? 1 : 0) + 13 + (showMalePercentages ? 5 : 0) + (showTop ? 3 : 0)}"
+                    <td th:colspan="${2 + (showParent ? 1 : 0) + 18 + (showMalePercentages ? 11 : 0)}"
                         th:text="'No ' + ${emptyLabel} + ' found'">No records found</td>
                 </tr>
+                <!-- lq: this item (plus the page's slice) as list filters; wp: the timeframe filter for periods it won -->
                 <tr th:each="item, iterStat : ${items}"
                     class="catalog-list-row"
+                    th:with="lq=${filterType + '=' + #uris.escapeQueryParam(valueMode == 'name' ? item.name : '' + item.id) + '&' + filterType + 'Mode=includes' + (slice != null ? slice.listSuffix : '')},
+                             wp=${filterType == 'genre' ? 'winningGenre' : (filterType == 'language' ? 'winningLanguage' : (filterType == 'ethnicity' ? 'winningEthnicity' : (filterType == 'country' ? 'winningCountry' : (filterType == 'gender' ? 'winningGender' : null))))},
+                             wq=${wp == null ? null : wp + '=' + #uris.escapeQueryParam(valueMode == 'name' ? item.name : '' + item.id) + '&' + wp + 'Mode=includes'}"
                     th:attr="data-filter-type=${filterType},data-filter-value=${valueMode == 'name' ? item.name : item.id},data-value-mode=${valueMode}">
                     <td class="rank-col pin-rank" data-col="rank"
                         th:classappend="${startIndex + iterStat.index <= 3} ? ${'rank-' + (startIndex + iterStat.index)} : ''"
@@ -80,175 +105,201 @@
                     <td class="name-cell pin-name" data-col="name"
                         th:with="detailBase=${filterType == 'genre' ? 'genres' : (filterType == 'subgenre' ? 'subgenres' : (filterType == 'language' ? 'languages' : (filterType == 'ethnicity' ? 'ethnicities' : (filterType == 'country' ? 'countries' : null))))}">
                         <a th:if="${detailBase != null}" class="cl-name-link" th:text="${item.name}"
-                           th:href="@{/{base}/{key}(base=${detailBase},key=${valueMode == 'name' ? item.name : item.id})}">Name</a>
+                           th:with="plain=@{/{base}/{key}(base=${detailBase},key=${valueMode == 'name' ? item.name : item.id})}"
+                           th:href="${slice != null ? slice.detail(plain) : plain}">Name</a>
                         <span th:if="${detailBase == null}" th:text="${item.name}">Name</span>
                     </td>
+                    <td th:if="${showMalePercentages}" class="split-cell" data-col="split"
+                        th:attr="data-split-artists=${(item.maleArtistCount ?: 0) + ',' + (item.femaleArtistCount ?: 0) + ',' + (item.otherArtistCount ?: 0)},data-split-albums=${(item.maleAlbumCount ?: 0) + ',' + (item.femaleAlbumCount ?: 0) + ',' + (item.otherAlbumCount ?: 0)},data-split-songs=${(item.maleCount ?: 0) + ',' + (item.femaleCount ?: 0) + ',' + (item.otherCount ?: 0)},data-split-plays=${(item.malePlayCount ?: 0) + ',' + (item.femalePlayCount ?: 0) + ',' + (item.otherPlayCount ?: 0)},data-split-time=${(item.maleTimeListened ?: 0) + ',' + (item.femaleTimeListened ?: 0) + ',' + (item.otherTimeListened ?: 0)}"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
                     <td th:if="${showParent}" data-col="parent">
                         <span th:if="${item.parentGenreName != null}" class="catalog-list-chip" th:text="${item.parentGenreName}">Parent</span>
                         <span th:if="${item.parentGenreName == null}" class="catalog-list-empty">-</span>
                     </td>
-                    <td class="numeric-cell" data-col="artists" th:text="${item.artistCount}">0</td>
-                    <td class="numeric-cell" data-col="albums" th:text="${item.albumCount}">0</td>
-                    <td class="numeric-cell" data-col="songs" th:text="${item.songCount}">0</td>
-                    <td class="numeric-cell" data-col="plays" th:text="${item.playCount}">0</td>
-                    <td class="numeric-cell" data-col="primary" th:text="${item.vatitoPlayCount}">0</td>
-                    <td class="numeric-cell" data-col="legacy" th:text="${item.robertloverPlayCount}">0</td>
-                    <td class="numeric-cell" data-col="time" th:attr="data-seconds=${item.timeListened ?: 0}" th:text="${item.timeListenedFormatted}">0m</td>
-                    <td class="numeric-cell winning-period-cell" data-col="wdays" th:classappend="${item.winningDaysCount == 0} ? 'is-zero' : ''" th:text="${item.winningDaysCount}">0</td>
-                    <td class="numeric-cell winning-period-cell" data-col="wweeks" th:classappend="${item.winningWeeksCount == 0} ? 'is-zero' : ''" th:text="${item.winningWeeksCount}">0</td>
-                    <td class="numeric-cell winning-period-cell" data-col="wmonths" th:classappend="${item.winningMonthsCount == 0} ? 'is-zero' : ''" th:text="${item.winningMonthsCount}">0</td>
-                    <td class="numeric-cell winning-period-cell" data-col="wseasons" th:classappend="${item.winningSeasonsCount == 0} ? 'is-zero' : ''" th:text="${item.winningSeasonsCount}">0</td>
-                    <td class="numeric-cell winning-period-cell" data-col="wyears" th:classappend="${item.winningYearsCount == 0} ? 'is-zero' : ''" th:text="${item.winningYearsCount}">0</td>
-                    <td class="numeric-cell winning-period-cell" data-col="wdecades" th:classappend="${item.winningDecadesCount == 0} ? 'is-zero' : ''" th:text="${item.winningDecadesCount}">0</td>
+                    <td class="numeric-cell" data-col="artists"><a class="cl-count-link" target="_blank" th:href="${'/artists?' + lq + '&view=table'}" th:text="${item.artistCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="shareartists" data-share-of="artists">-</td>
+                    <td class="numeric-cell" data-col="albums"><a class="cl-count-link" target="_blank" th:href="${'/albums?' + lq + '&view=table'}" th:text="${item.albumCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="sharealbums" data-share-of="albums">-</td>
+                    <td class="numeric-cell" data-col="songs"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&view=table'}" th:text="${item.songCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="sharesongs" data-share-of="songs">-</td>
+                    <td class="numeric-cell" data-col="plays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&sortby=plays&sortdir=desc&view=table'}" th:text="${item.playCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="shareplays" data-share-of="plays">-</td>
+                    <td class="numeric-cell" data-col="primary"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&account=vatito&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${item.vatitoPlayCount}">0</a></td>
+                    <td class="numeric-cell" data-col="legacy"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&account=robertlover&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${item.robertloverPlayCount}">0</a></td>
+                    <td class="numeric-cell" data-col="time" th:attr="data-seconds=${item.timeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&sortby=time&sortdir=desc&view=table'}" th:text="${item.timeListenedFormatted}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="sharetime" data-share-of="time">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcartists"><a class="cl-count-link" target="_blank" th:href="${'/artists?' + lq + '&gender=2&genderMode=includes&view=table'}" th:text="${item.maleArtistCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="maleartist"
                         th:classappend="${item.maleArtistPercentage == null ? '' : (item.maleArtistPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleArtistCount ?: 0},data-t=${(item.maleArtistCount ?: 0) + (item.femaleArtistCount ?: 0) + (item.otherArtistCount ?: 0)}"
                         th:text="${item.maleArtistPercentage != null ? #numbers.formatDecimal(item.maleArtistPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcalbums"><a class="cl-count-link" target="_blank" th:href="${'/albums?' + lq + '&gender=2&genderMode=includes&view=table'}" th:text="${item.maleAlbumCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="malealbum"
                         th:classappend="${item.maleAlbumPercentage == null ? '' : (item.maleAlbumPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleAlbumCount ?: 0},data-t=${(item.maleAlbumCount ?: 0) + (item.femaleAlbumCount ?: 0) + (item.otherAlbumCount ?: 0)}"
                         th:text="${item.maleAlbumPercentage != null ? #numbers.formatDecimal(item.maleAlbumPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcsongs"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&gender=2&genderMode=includes&view=table'}" th:text="${item.maleCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="malesong"
                         th:classappend="${item.maleSongPercentage == null ? '' : (item.maleSongPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleCount ?: 0},data-t=${(item.maleCount ?: 0) + (item.femaleCount ?: 0) + (item.otherCount ?: 0)}"
                         th:text="${item.maleSongPercentage != null ? #numbers.formatDecimal(item.maleSongPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcplays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&gender=2&genderMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${item.malePlayCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="maleplay"
                         th:classappend="${item.malePlayPercentage == null ? '' : (item.malePlayPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.malePlayCount ?: 0},data-t=${(item.malePlayCount ?: 0) + (item.femalePlayCount ?: 0) + (item.otherPlayCount ?: 0)}"
                         th:text="${item.malePlayPercentage != null ? #numbers.formatDecimal(item.malePlayPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mctime" th:attr="data-seconds=${item.maleTimeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&gender=2&genderMode=includes&sortby=time&sortdir=desc&view=table'}" th:text="${item.maleTimeListenedFormatted}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="maletime"
                         th:classappend="${item.maleTimePercentage == null ? '' : (item.maleTimePercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleTimeListened ?: 0},data-t=${(item.maleTimeListened ?: 0) + (item.femaleTimeListened ?: 0) + (item.otherTimeListened ?: 0)}"
                         th:text="${item.maleTimePercentage != null ? #numbers.formatDecimal(item.maleTimePercentage, 1, 1) + '%' : '-'}">-</td>
-                    <td th:if="${showTop}" class="top-col" data-col="topartist">
-                        <a th:if="${item.topArtistName != null}" class="cl-top-link"
-                           th:classappend="${item.topArtistGenderId == 2} ? 'g-male' : (${item.topArtistGenderId == 1} ? 'g-female' : '')"
-                           th:href="@{'/artists/' + ${item.topArtistId}}" th:text="${item.topArtistName}">Artist</a>
-                        <span th:if="${item.topArtistName == null}" class="catalog-list-empty">-</span>
-                    </td>
-                    <td th:if="${showTop}" class="top-col" data-col="topalbum">
-                        <a th:if="${item.topAlbumName != null}" class="cl-top-link"
-                           th:classappend="${item.topAlbumGenderId == 2} ? 'g-male' : (${item.topAlbumGenderId == 1} ? 'g-female' : '')"
-                           th:href="@{'/albums/' + ${item.topAlbumId}}" th:text="${item.topAlbumArtistName + ' - ' + item.topAlbumName}">Album</a>
-                        <span th:if="${item.topAlbumName == null}" class="catalog-list-empty">-</span>
-                    </td>
-                    <td th:if="${showTop}" class="top-col" data-col="topsong">
-                        <a th:if="${item.topSongName != null}" class="cl-top-link"
-                           th:classappend="${item.topSongGenderId == 2} ? 'g-male' : (${item.topSongGenderId == 1} ? 'g-female' : '')"
-                           th:href="@{'/songs/' + ${item.topSongId}}" th:text="${item.topSongArtistName + ' - ' + item.topSongName}">Song</a>
-                        <span th:if="${item.topSongName == null}" class="catalog-list-empty">-</span>
-                    </td>
+                    <td class="numeric-cell winning-period-cell" data-col="wdays" th:classappend="${item.winningDaysCount == 0} ? 'is-zero' : ''"><a th:if="${wq != null}" class="cl-count-link" target="_blank" th:href="${'/days?' + wq}" th:text="${item.winningDaysCount}">0</a><th:block th:if="${wq == null}" th:text="${item.winningDaysCount}">0</th:block></td>
+                    <td class="numeric-cell winning-period-cell" data-col="wweeks" th:classappend="${item.winningWeeksCount == 0} ? 'is-zero' : ''"><a th:if="${wq != null}" class="cl-count-link" target="_blank" th:href="${'/weeks?' + wq}" th:text="${item.winningWeeksCount}">0</a><th:block th:if="${wq == null}" th:text="${item.winningWeeksCount}">0</th:block></td>
+                    <td class="numeric-cell winning-period-cell" data-col="wmonths" th:classappend="${item.winningMonthsCount == 0} ? 'is-zero' : ''"><a th:if="${wq != null}" class="cl-count-link" target="_blank" th:href="${'/months?' + wq}" th:text="${item.winningMonthsCount}">0</a><th:block th:if="${wq == null}" th:text="${item.winningMonthsCount}">0</th:block></td>
+                    <td class="numeric-cell winning-period-cell" data-col="wseasons" th:classappend="${item.winningSeasonsCount == 0} ? 'is-zero' : ''"><a th:if="${wq != null}" class="cl-count-link" target="_blank" th:href="${'/seasons?' + wq}" th:text="${item.winningSeasonsCount}">0</a><th:block th:if="${wq == null}" th:text="${item.winningSeasonsCount}">0</th:block></td>
+                    <td class="numeric-cell winning-period-cell" data-col="wyears" th:classappend="${item.winningYearsCount == 0} ? 'is-zero' : ''"><a th:if="${wq != null}" class="cl-count-link" target="_blank" th:href="${'/years?' + wq}" th:text="${item.winningYearsCount}">0</a><th:block th:if="${wq == null}" th:text="${item.winningYearsCount}">0</th:block></td>
+                    <td class="numeric-cell winning-period-cell" data-col="wdecades" th:classappend="${item.winningDecadesCount == 0} ? 'is-zero' : ''"><a th:if="${wq != null}" class="cl-count-link" target="_blank" th:href="${'/decades?' + wq}" th:text="${item.winningDecadesCount}">0</a><th:block th:if="${wq == null}" th:text="${item.winningDecadesCount}">0</th:block></td>
                 </tr>
             </tbody>
             <tfoot th:unless="${#lists.isEmpty(items)}">
                 <tr class="cl-total-row">
                     <td class="rank-col pin-rank" data-col="rank"></td>
                     <td class="name-cell pin-name" data-col="name" th:text="'Total of ' + ${#lists.size(items)} + ' ' + ${emptyLabel}">Total</td>
+                    <th:block th:if="${showMalePercentages}">
+                        <td class="split-cell" data-col="split" data-split-total="true"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
+                    </th:block>
                     <td th:if="${showParent}" data-col="parent"></td>
                     <td class="numeric-cell" data-col="artists" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="shareartists" data-share-of="artists"></td>
                     <td class="numeric-cell" data-col="albums" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="sharealbums" data-share-of="albums"></td>
                     <td class="numeric-cell" data-col="songs" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="sharesongs" data-share-of="songs"></td>
                     <td class="numeric-cell" data-col="plays" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="shareplays" data-share-of="plays"></td>
                     <td class="numeric-cell" data-col="primary" data-total="sum"></td>
                     <td class="numeric-cell" data-col="legacy" data-total="sum"></td>
                     <td class="numeric-cell" data-col="time" data-total="time"></td>
+                    <td class="numeric-cell share-cell" data-col="sharetime" data-share-of="time"></td>
+                    <th:block th:if="${showMalePercentages}">
+                        <td class="numeric-cell male-count-cell" data-col="mcartists" data-total="sum"></td>
+                        <td class="numeric-cell pct-cell" data-col="maleartist" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mcalbums" data-total="sum"></td>
+                        <td class="numeric-cell pct-cell" data-col="malealbum" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mcsongs" data-total="sum"></td>
+                        <td class="numeric-cell pct-cell" data-col="malesong" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mcplays" data-total="sum"></td>
+                        <td class="numeric-cell pct-cell" data-col="maleplay" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mctime" data-total="time"></td>
+                        <td class="numeric-cell pct-cell" data-col="maletime" data-total="pct"></td>
+                    </th:block>
                     <td class="numeric-cell" data-col="wdays" data-total="sum"></td>
                     <td class="numeric-cell" data-col="wweeks" data-total="sum"></td>
                     <td class="numeric-cell" data-col="wmonths" data-total="sum"></td>
                     <td class="numeric-cell" data-col="wseasons" data-total="sum"></td>
                     <td class="numeric-cell" data-col="wyears" data-total="sum"></td>
                     <td class="numeric-cell" data-col="wdecades" data-total="sum"></td>
-                    <th:block th:if="${showMalePercentages}">
-                        <td class="numeric-cell pct-cell" data-col="maleartist" data-total="pct"></td>
-                        <td class="numeric-cell pct-cell" data-col="malealbum" data-total="pct"></td>
-                        <td class="numeric-cell pct-cell" data-col="malesong" data-total="pct"></td>
-                        <td class="numeric-cell pct-cell" data-col="maleplay" data-total="pct"></td>
-                        <td class="numeric-cell pct-cell" data-col="maletime" data-total="pct"></td>
-                    </th:block>
-                    <th:block th:if="${showTop}">
-                        <td class="top-col" data-col="topartist"></td>
-                        <td class="top-col" data-col="topalbum"></td>
-                        <td class="top-col" data-col="topsong"></td>
-                    </th:block>
                 </tr>
             </tfoot>
         </table>
     </div>
 </th:block>
 
-<th:block th:fragment="year-table(items, emptyLabel, showMalePercentages, showTop)">
-    <div th:replace="~{fragments/catalog-list-table :: table-toolbar}"></div>
+<th:block th:fragment="year-table(items, emptyLabel, showMalePercentages)">
+    <div th:replace="~{fragments/catalog-list-table :: table-toolbar(${showMalePercentages})}"></div>
     <div class="table-scroll catalog-list-table-container">
         <table class="sticky-head catalog-list-table" id="catalogListTable">
             <thead>
                 <tr class="cl-band-row">
                     <th class="band band-blank pin-band" colspan="2" data-band-cols="rank name"></th>
-                    <th class="band band-catalog" colspan="3" data-band-cols="artists albums songs">Catalog</th>
-                    <th class="band band-plays" colspan="4" data-band-cols="plays primary legacy time">Plays</th>
-                    <th th:if="${showMalePercentages}" class="band band-male" colspan="5" data-band-cols="maleartist malealbum malesong maleplay maletime">Male share</th>
+                    <th th:if="${showMalePercentages}" class="band band-blank" colspan="1" data-band-cols="split"></th>
+                    <th class="band band-catalog" colspan="12" data-band-cols="artists shareartists albums sharealbums songs sharesongs plays shareplays primary legacy time sharetime">Totals</th>
+                    <th th:if="${showMalePercentages}" class="band band-male" colspan="10" data-band-cols="mcartists maleartist mcalbums malealbum mcsongs malesong mcplays maleplay mctime maletime">Male</th>
                     <th class="band band-winning" colspan="2" data-band-cols="wgender wgenre">Winners</th>
-                    <th th:if="${showTop}" class="band band-top" colspan="3" data-band-cols="topartist topalbum topsong">Number ones</th>
                 </tr>
                 <tr class="cl-head-row">
                     <th class="rank-col pin-rank" data-col="rank">#</th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('name', 'year', 'Year', 'Year', 'name-col pin-name', 'desc')}"></th>
+                    <th:block th:if="${showMalePercentages}">
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('split', null, 'Split', 'Gender Split', 'split-cell', null)}"></th>
+                    </th:block>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('artists', 'artists', 'Artists', 'Artists', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('shareartists', 'artists', 'Artists %', 'Artists % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('albums', 'albums', 'Albums', 'Albums', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('sharealbums', 'albums', 'Albums %', 'Albums % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('songs', 'songs', 'Songs', 'Songs', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('sharesongs', 'songs', 'Songs %', 'Songs % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('plays', 'plays', 'Plays', 'Plays', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('shareplays', 'plays', 'Plays %', 'Plays % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('primary', 'primary_plays', 'Primary', 'Primary Plays', 'numeric-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('legacy', 'legacy_plays', 'Legacy', 'Legacy Plays', 'numeric-cell', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('time', 'time', 'Time', 'Time', 'numeric-cell', null)}"></th>
+                    <th th:replace="~{fragments/catalog-list-table :: col-th('sharetime', 'time', 'Time %', 'Time % of Total', 'numeric-cell share-cell', null)}"></th>
                     <th:block th:if="${showMalePercentages}">
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Artist %', 'Male Artist %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Album %', 'Male Album %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Song %', 'Male Song %', 'numeric-cell', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Play %', 'Male Play %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcartists', 'maleartists', 'Artists', 'Male Artists', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Artists %', 'Male Artist %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcalbums', 'malealbums', 'Albums', 'Male Albums', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Albums %', 'Male Album %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcsongs', 'malesongs', 'Songs', 'Male Songs', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Songs %', 'Male Song %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mcplays', 'maleplays', 'Plays', 'Male Plays', 'numeric-cell male-count-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Plays %', 'Male Play %', 'numeric-cell', null)}"></th>
+                        <th th:replace="~{fragments/catalog-list-table :: col-th('mctime', 'maletime', 'Time', 'Male Time', 'numeric-cell male-count-cell', null)}"></th>
                         <th th:replace="~{fragments/catalog-list-table :: col-th('maletime', 'maletimepct', 'Time %', 'Male Time %', 'numeric-cell', null)}"></th>
                     </th:block>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wgender', null, 'Gender', 'Winning Gender', '', null)}"></th>
                     <th th:replace="~{fragments/catalog-list-table :: col-th('wgenre', null, 'Genre', 'Winning Genre', '', null)}"></th>
-                    <th:block th:if="${showTop}">
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('topartist', null, 'Top Artist', 'Top Artist', 'top-col', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('topalbum', null, 'Top Album', 'Top Album', 'top-col', null)}"></th>
-                        <th th:replace="~{fragments/catalog-list-table :: col-th('topsong', null, 'Top Song', 'Top Song', 'top-col', null)}"></th>
-                    </th:block>
                 </tr>
             </thead>
             <tbody>
                 <tr th:if="${#lists.isEmpty(items)}" class="no-data">
-                    <td th:colspan="${2 + 7 + (showMalePercentages ? 5 : 0) + 2 + (showTop ? 3 : 0)}"
+                    <td th:colspan="${2 + 12 + (showMalePercentages ? 11 : 0) + 2}"
                         th:text="'No ' + ${emptyLabel} + ' found'">No records found</td>
                 </tr>
+                <!-- data-bars feeds the gender bars per year above the table: plays | time | artists | albums | songs, each male female other -->
+                <!-- lq: this year as list filters (listened in it, or released in it) -->
                 <tr th:each="item, iterStat : ${items}" class="catalog-list-row"
+                    th:with="lq=${yearType == 'listen' ? 'listenedDateFrom=' + item.year + '-01-01&listenedDateTo=' + item.year + '-12-31' : 'releaseDateMode=between&releaseDateFrom=01/01/' + item.year + '&releaseDateTo=31/12/' + item.year}"
+                    th:data-bars="${item.malePlayCount + ' ' + item.femalePlayCount + ' ' + item.otherPlayCount + '|' + item.maleTimeListened + ' ' + item.femaleTimeListened + ' ' + item.otherTimeListened + '|' + item.maleArtistCount + ' ' + item.femaleArtistCount + ' ' + item.otherArtistCount + '|' + item.maleAlbumCount + ' ' + item.femaleAlbumCount + ' ' + item.otherAlbumCount + '|' + item.maleCount + ' ' + item.femaleCount + ' ' + item.otherCount}"
                     th:attr="data-year=${item.year},data-direct-url=${yearType == 'listen' ? '/songs?accountMode=includes&amp;listenedDateFrom=' + item.year + '-01-01&amp;listenedDateTo=' + item.year + '-12-31' : '/songs?releaseDateMode=between&amp;releaseDateFrom=01/01/' + item.year + '&amp;releaseDateTo=31/12/' + item.year}">
                     <td class="rank-col pin-rank" data-col="rank"
                         th:classappend="${startIndex + iterStat.index <= 3} ? ${'rank-' + (startIndex + iterStat.index)} : ''"
                         th:text="${startIndex + iterStat.index}">1</td>
                     <td class="name-cell pin-name" data-col="name" th:text="${item.year}">2024</td>
-                    <td class="numeric-cell" data-col="artists" th:text="${item.artistCount}">0</td>
-                    <td class="numeric-cell" data-col="albums" th:text="${item.albumCount}">0</td>
-                    <td class="numeric-cell" data-col="songs" th:text="${item.songCount}">0</td>
-                    <td class="numeric-cell" data-col="plays" th:text="${item.playCount}">0</td>
-                    <td class="numeric-cell" data-col="primary" th:text="${item.vatitoPlayCount}">0</td>
-                    <td class="numeric-cell" data-col="legacy" th:text="${item.robertloverPlayCount}">0</td>
-                    <td class="numeric-cell" data-col="time" th:attr="data-seconds=${item.timeListened ?: 0}" th:text="${item.timeListenedFormatted}">0m</td>
+                    <td th:if="${showMalePercentages}" class="split-cell" data-col="split"
+                        th:attr="data-split-artists=${(item.maleArtistCount ?: 0) + ',' + (item.femaleArtistCount ?: 0) + ',' + (item.otherArtistCount ?: 0)},data-split-albums=${(item.maleAlbumCount ?: 0) + ',' + (item.femaleAlbumCount ?: 0) + ',' + (item.otherAlbumCount ?: 0)},data-split-songs=${(item.maleCount ?: 0) + ',' + (item.femaleCount ?: 0) + ',' + (item.otherCount ?: 0)},data-split-plays=${(item.malePlayCount ?: 0) + ',' + (item.femalePlayCount ?: 0) + ',' + (item.otherPlayCount ?: 0)},data-split-time=${(item.maleTimeListened ?: 0) + ',' + (item.femaleTimeListened ?: 0) + ',' + (item.otherTimeListened ?: 0)}"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
+                    <td class="numeric-cell" data-col="artists"><a class="cl-count-link" target="_blank" th:href="${yearType == 'listen' ? '/artists?' + lq + '&view=table' : '/songs?' + lq + '&view=table'}" th:text="${item.artistCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="shareartists" data-share-of="artists">-</td>
+                    <td class="numeric-cell" data-col="albums"><a class="cl-count-link" target="_blank" th:href="${'/albums?' + lq + '&view=table'}" th:text="${item.albumCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="sharealbums" data-share-of="albums">-</td>
+                    <td class="numeric-cell" data-col="songs"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&view=table'}" th:text="${item.songCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="sharesongs" data-share-of="songs">-</td>
+                    <td class="numeric-cell" data-col="plays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&sortby=plays&sortdir=desc&view=table'}" th:text="${item.playCount}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="shareplays" data-share-of="plays">-</td>
+                    <td class="numeric-cell" data-col="primary"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&account=vatito&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${item.vatitoPlayCount}">0</a></td>
+                    <td class="numeric-cell" data-col="legacy"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&account=robertlover&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${item.robertloverPlayCount}">0</a></td>
+                    <td class="numeric-cell" data-col="time" th:attr="data-seconds=${item.timeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&sortby=time&sortdir=desc&view=table'}" th:text="${item.timeListenedFormatted}">0</a></td>
+                    <td class="numeric-cell share-cell" data-col="sharetime" data-share-of="time">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcartists"><a class="cl-count-link" target="_blank" th:href="${yearType == 'listen' ? '/artists?' + lq + '&gender=2&genderMode=includes&view=table' : '/songs?' + lq + '&gender=2&genderMode=includes&view=table'}" th:text="${item.maleArtistCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="maleartist"
                         th:classappend="${item.maleArtistPercentage == null ? '' : (item.maleArtistPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleArtistCount ?: 0},data-t=${(item.maleArtistCount ?: 0) + (item.femaleArtistCount ?: 0) + (item.otherArtistCount ?: 0)}"
                         th:text="${item.maleArtistPercentage != null ? #numbers.formatDecimal(item.maleArtistPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcalbums"><a class="cl-count-link" target="_blank" th:href="${'/albums?' + lq + '&gender=2&genderMode=includes&view=table'}" th:text="${item.maleAlbumCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="malealbum"
                         th:classappend="${item.maleAlbumPercentage == null ? '' : (item.maleAlbumPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleAlbumCount ?: 0},data-t=${(item.maleAlbumCount ?: 0) + (item.femaleAlbumCount ?: 0) + (item.otherAlbumCount ?: 0)}"
                         th:text="${item.maleAlbumPercentage != null ? #numbers.formatDecimal(item.maleAlbumPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcsongs"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&gender=2&genderMode=includes&view=table'}" th:text="${item.maleCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="malesong"
                         th:classappend="${item.maleSongPercentage == null ? '' : (item.maleSongPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleCount ?: 0},data-t=${(item.maleCount ?: 0) + (item.femaleCount ?: 0) + (item.otherCount ?: 0)}"
                         th:text="${item.maleSongPercentage != null ? #numbers.formatDecimal(item.maleSongPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mcplays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&gender=2&genderMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${item.malePlayCount ?: 0}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="maleplay"
                         th:classappend="${item.malePlayPercentage == null ? '' : (item.malePlayPercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.malePlayCount ?: 0},data-t=${(item.malePlayCount ?: 0) + (item.femalePlayCount ?: 0) + (item.otherPlayCount ?: 0)}"
                         th:text="${item.malePlayPercentage != null ? #numbers.formatDecimal(item.malePlayPercentage, 1, 1) + '%' : '-'}">-</td>
+                    <td th:if="${showMalePercentages}" class="numeric-cell male-count-cell" data-col="mctime" th:attr="data-seconds=${item.maleTimeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + lq + '&gender=2&genderMode=includes&sortby=time&sortdir=desc&view=table'}" th:text="${item.maleTimeListenedFormatted}">0</a></td>
                     <td th:if="${showMalePercentages}" class="numeric-cell pct-cell" data-col="maletime"
                         th:classappend="${item.maleTimePercentage == null ? '' : (item.maleTimePercentage >= 50 ? 'male-lean' : 'female-lean')}"
                         th:attr="data-m=${item.maleTimeListened ?: 0},data-t=${(item.maleTimeListened ?: 0) + (item.femaleTimeListened ?: 0) + (item.otherTimeListened ?: 0)}"
@@ -264,51 +315,41 @@
                         <span th:if="${item.winningGenreName != null}" class="catalog-list-chip genre" th:text="${item.winningGenreName}">Genre</span>
                         <span th:if="${item.winningGenreName == null}" class="catalog-list-empty">-</span>
                     </td>
-                    <td th:if="${showTop}" class="top-col" data-col="topartist">
-                        <a th:if="${item.topArtistName != null}" class="cl-top-link"
-                           th:classappend="${item.topArtistGenderId == 2} ? 'g-male' : (${item.topArtistGenderId == 1} ? 'g-female' : '')"
-                           th:href="@{'/artists/' + ${item.topArtistId}}" th:text="${item.topArtistName}">Artist</a>
-                        <span th:if="${item.topArtistName == null}" class="catalog-list-empty">-</span>
-                    </td>
-                    <td th:if="${showTop}" class="top-col" data-col="topalbum">
-                        <a th:if="${item.topAlbumName != null}" class="cl-top-link"
-                           th:classappend="${item.topAlbumGenderId == 2} ? 'g-male' : (${item.topAlbumGenderId == 1} ? 'g-female' : '')"
-                           th:href="@{'/albums/' + ${item.topAlbumId}}" th:text="${item.topAlbumArtistName + ' - ' + item.topAlbumName}">Album</a>
-                        <span th:if="${item.topAlbumName == null}" class="catalog-list-empty">-</span>
-                    </td>
-                    <td th:if="${showTop}" class="top-col" data-col="topsong">
-                        <a th:if="${item.topSongName != null}" class="cl-top-link"
-                           th:classappend="${item.topSongGenderId == 2} ? 'g-male' : (${item.topSongGenderId == 1} ? 'g-female' : '')"
-                           th:href="@{'/songs/' + ${item.topSongId}}" th:text="${item.topSongArtistName + ' - ' + item.topSongName}">Song</a>
-                        <span th:if="${item.topSongName == null}" class="catalog-list-empty">-</span>
-                    </td>
                 </tr>
             </tbody>
             <tfoot th:unless="${#lists.isEmpty(items)}">
                 <tr class="cl-total-row">
                     <td class="rank-col pin-rank" data-col="rank"></td>
                     <td class="name-cell pin-name" data-col="name" th:text="'Total of ' + ${#lists.size(items)} + ' ' + ${emptyLabel}">Total</td>
+                    <th:block th:if="${showMalePercentages}">
+                        <td class="split-cell" data-col="split" data-split-total="true"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
+                    </th:block>
                     <td class="numeric-cell" data-col="artists" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="shareartists" data-share-of="artists"></td>
                     <td class="numeric-cell" data-col="albums" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="sharealbums" data-share-of="albums"></td>
                     <td class="numeric-cell" data-col="songs" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="sharesongs" data-share-of="songs"></td>
                     <td class="numeric-cell" data-col="plays" data-total="sum"></td>
+                    <td class="numeric-cell share-cell" data-col="shareplays" data-share-of="plays"></td>
                     <td class="numeric-cell" data-col="primary" data-total="sum"></td>
                     <td class="numeric-cell" data-col="legacy" data-total="sum"></td>
                     <td class="numeric-cell" data-col="time" data-total="time"></td>
+                    <td class="numeric-cell share-cell" data-col="sharetime" data-share-of="time"></td>
                     <th:block th:if="${showMalePercentages}">
+                        <td class="numeric-cell male-count-cell" data-col="mcartists" data-total="sum"></td>
                         <td class="numeric-cell pct-cell" data-col="maleartist" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mcalbums" data-total="sum"></td>
                         <td class="numeric-cell pct-cell" data-col="malealbum" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mcsongs" data-total="sum"></td>
                         <td class="numeric-cell pct-cell" data-col="malesong" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mcplays" data-total="sum"></td>
                         <td class="numeric-cell pct-cell" data-col="maleplay" data-total="pct"></td>
+                        <td class="numeric-cell male-count-cell" data-col="mctime" data-total="time"></td>
                         <td class="numeric-cell pct-cell" data-col="maletime" data-total="pct"></td>
                     </th:block>
                     <td data-col="wgender"></td>
                     <td data-col="wgenre"></td>
-                    <th:block th:if="${showTop}">
-                        <td class="top-col" data-col="topartist"></td>
-                        <td class="top-col" data-col="topalbum"></td>
-                        <td class="top-col" data-col="topsong"></td>
-                    </th:block>
                 </tr>
             </tfoot>
         </table>

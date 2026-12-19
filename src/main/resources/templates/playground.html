@@ -6,13 +6,10 @@
     <title>Playground - Music Stats</title>
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <link rel="stylesheet" th:href="@{/css/playground.css}">
-    <link th:if="${view == 'graphs'}" rel="stylesheet" th:href="@{/css/playground-graphs.css}">
-    <link th:if="${view == 'graphs'}" rel="stylesheet" th:href="@{/css/playground-graph-filters.css}">
-    <link th:if="${view == 'graphs'}" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <link th:if="${view == 'male'}" rel="stylesheet" th:href="@{/css/playground-male-facts.css}">
     <th:block th:if="${view == 'reigns'}">
         <link rel="stylesheet" th:href="@{/css/detail-general.css(v=12)}">
-        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=8)}">
+        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=12)}">
         <link rel="stylesheet" th:href="@{/css/reigns.css(v=8)}">
         <script defer th:src="@{/js/detail-sort.js(v=2)}"></script>
     </th:block>
@@ -32,9 +29,6 @@
         <a role="tab" th:href="@{/playground(view='activity',year=${selectedYear})}"
            th:classappend="${view == 'activity'} ? 'active' : ''"
            aria-controls="activity-panel" th:attr="aria-selected=${view == 'activity'}">Year activity</a>
-        <a role="tab" th:href="@{/playground(view='graphs')}"
-           th:classappend="${view == 'graphs'} ? 'active' : ''"
-           aria-controls="graphs-panel" th:attr="aria-selected=${view == 'graphs'}">Library graphs</a>
         <a role="tab" th:href="@{/playground(view='male')}"
            th:classappend="${view == 'male'} ? 'active' : ''"
            aria-controls="male-panel" th:attr="aria-selected=${view == 'male'}">Male fun facts</a>
@@ -45,10 +39,6 @@
 
     <section id="reigns-panel" th:if="${view == 'reigns'}" class="playground-view" role="tabpanel" aria-label="Reigns">
         <th:block th:replace="~{fragments/reigns-view :: reigns-view}"></th:block>
-    </section>
-
-    <section id="graphs-panel" th:if="${view == 'graphs'}" class="playground-view" role="tabpanel" aria-label="Library graphs">
-        <th:block th:replace="~{fragments/graphs-view :: graphs-view}"></th:block>
     </section>
 
     <section id="male-panel" th:if="${view == 'male'}" class="playground-view" role="tabpanel" aria-label="Male fun facts">
@@ -201,11 +191,8 @@
     </section>
 </main>
 <script th:if="${view == 'activity'}" src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" defer></script>
-<script th:if="${view == 'activity'}" th:src="@{/js/share-chart-core.js(v=2)}" defer></script>
+<script th:if="${view == 'activity'}" th:src="@{/js/share-chart-core.js(v=3)}" defer></script>
 <script th:if="${view == 'activity'}" th:src="@{/js/breakdown-history.js}" defer></script>
-<script th:if="${view == 'graphs'}" src="https://cdn.jsdelivr.net/npm/flatpickr" defer></script>
-<script th:if="${view == 'graphs'}" th:src="@{/js/playground-graphs.js}" defer></script>
-<script th:if="${view == 'graphs'}" th:src="@{/js/playground-graph-filters.js}" defer></script>
 <script>
     document.querySelectorAll('.heatmap-panel').forEach(panel => {
         const detail = panel.querySelector('.heatmap-detail');

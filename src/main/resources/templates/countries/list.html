@@ -7,9 +7,10 @@
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
+    <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=2)}">
     <th:block th:replace="~{fragments/share-history :: styles}"></th:block>
-    <th:block th:replace="~{fragments/catalog-row :: row-styles}"></th:block>
-    <script th:src="@{/js/list-utils.js(v=2)}"></script>
+    <script th:src="@{/js/list-utils.js(v=3)}"></script>
+    <script th:src="@{/js/catalog-slice.js(v=1)}" defer></script>
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -21,20 +22,12 @@
                 </div>
             </div>
 
-            <nav class="page-nav" aria-label="Country list menu">
-                <div class="page-nav-row">
-                    <span class="page-nav-label">View</span>
-                    <div class="page-nav-group" id="catalogViewToggle" role="tablist" aria-label="Country views">
-                        <button type="button" class="page-nav-tab active" id="viewBtn-card" onclick="switchCatalogView('card')">Cards</button>
-                        <button type="button" class="page-nav-tab" id="viewBtn-table" onclick="switchCatalogView('table')">Table</button>
-                    </div>
-                </div>
-            </nav>
             <div class="controls catalog-toolbar-controls">
                 <div class="catalog-toolbar-search-row">
                     <div class="search-bar">
                         <form method="get" action="/countries" id="countrySearchForm" class="catalog-toolbar-search-form">
                             <input type="text" autocomplete="off" name="q" th:value="${searchQuery}" placeholder="Search countries..." oninput="this.form.submit()" id="searchInput">
+                            <input type="hidden" th:each="fp : ${slice.filters.pageParams()}" th:name="${fp.name}" th:value="${fp.value}">
                         </form>
                     </div>
                     <div th:replace="~{fragments/saved-filters :: saved-filters}"></div>
@@ -53,6 +46,11 @@
                                 <option value="maleplaypct" th:selected="${sortBy == 'maleplaypct'}">Male Play %</option>
                                 <option value="malesongpct" th:selected="${sortBy == 'malesongpct'}">Male Song %</option>
                                 <option value="maletimepct" th:selected="${sortBy == 'maletimepct'}">Male Time %</option>
+                                <option value="maleartists" th:selected="${sortBy == 'maleartists'}">Male Artist Count</option>
+                                <option value="malealbums" th:selected="${sortBy == 'malealbums'}">Male Album Count</option>
+                                <option value="malesongs" th:selected="${sortBy == 'malesongs'}">Male Song Count</option>
+                                <option value="maleplays" th:selected="${sortBy == 'maleplays'}">Male Play Count</option>
+                                <option value="maletime" th:selected="${sortBy == 'maletime'}">Male Time Listened</option>
                                 <option value="winningdays" th:selected="${sortBy == 'winningdays'}">Winning Days</option>
                                 <option value="winningweeks" th:selected="${sortBy == 'winningweeks'}">Winning Weeks</option>
                                 <option value="winningmonths" th:selected="${sortBy == 'winningmonths'}">Winning Months</option>
@@ -77,6 +75,9 @@
             </div>
         </div>
         
+        <!-- Other catalogs, gender, release and listen years: the list shows that slice only -->
+        <div th:replace="~{fragments/catalog-slice :: strip(${slice.chips}, ${slice.groups}, ${slice.filtered}, ${slice.clearHref})}"></div>
+
         <!-- Active Filters Chips -->
         <div class="active-filters" id="activeFilters">
             <div class="filter-chip" th:if="${searchQuery != null and !searchQuery.isEmpty()}">
@@ -92,54 +93,16 @@
         </div>
         
         <!-- Pagination info -->
-        <section th:replace="~{fragments/share-history :: panel('countries', 'plays,time,artists,albums,songs', 'data-id', 'data-filter-value')}"></section>
+        <th:block th:unless="${slice.filtered}">
+            <section th:replace="~{fragments/share-history :: panel('countries', 'plays,time,artists,albums,songs', 'data-filter-value')}"></section>
+        </th:block>
 
         <div class="pagination-info">
             <span th:text="${startIndex} + ' - ' + ${endIndex} + ' of ' + ${totalCount}"></span>
         </div>
         
-        <div id="cardView">
-        <!-- Country cards grid -->
-        <div class="lb-list">
-            <div th:each="country, iterStat : ${countries}" class="lb-row gc lb-static" th:attr="data-id=${country.name}"
-                 th:classappend="${country.malePlayCount > country.femalePlayCount} ? 'gender-male' : (${country.femalePlayCount > country.malePlayCount} ? 'gender-female' : '')">
-                <span class="lb-rank" th:text="${iterStat.count}">1</span>
-                <div class="lb-name">
-                    <div class="lb-thumb" th:if="${@countryCodeMapper.getCode(country.name) != null}" th:with="flagCode=${@countryCodeMapper.getCode(country.name)}">
-                        <img th:src="@{https://flagcdn.com/w80/{code}.png(code=${flagCode})}" th:alt="${country.name}">
-                    </div>
-                    <div class="lb-title">
-                        <h3 class="lb-h" th:title="${country.name}"><a th:href="@{/countries/{name}(name=${country.name})}" th:text="${country.name}">Name</a></h3>
-                    </div>
-                </div>
-                <div th:replace="~{fragments/catalog-row :: mix(${country}, ${sortBy}, @{/artists(country=${country.name}, countryMode='includes', view='table')}, @{/albums(country=${country.name}, countryMode='includes', view='table')}, @{/songs(country=${country.name}, countryMode='includes', view='table')})}"></div>
-                <div class="lb-foot">
-                    <div class="sort-metric" th:if="${sortBy != defaultSortBy and sortBy != 'random' and sortBy != 'plays' and sortBy != 'primary_plays' and sortBy != 'legacy_plays' and sortBy != 'time' and sortBy != 'artists' and sortBy != 'albums' and sortBy != 'songs' and !#strings.startsWith(sortBy, 'winning')}">
-                        <span class="sort-metric-label" th:switch="${sortBy}">
-                            <th:block th:case="'maleartistpct'">Male Artist %</th:block>
-                            <th:block th:case="'malealbumpct'">Male Album %</th:block>
-                            <th:block th:case="'malesongpct'">Male Song %</th:block>
-                            <th:block th:case="'maleplaypct'">Male Play %</th:block>
-                            <th:block th:case="'maletimepct'">Male Time %</th:block>
-                        </span>
-                        <span class="sort-metric-value" th:switch="${sortBy}">
-                            <th:block th:case="'maleartistpct'" th:text="${country.artistCount > 0 ? #numbers.formatDecimal(country.maleArtistCount * 100.0 / country.artistCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'malealbumpct'" th:text="${country.albumCount > 0 ? #numbers.formatDecimal(country.maleAlbumCount * 100.0 / country.albumCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'malesongpct'" th:text="${country.songCount > 0 ? #numbers.formatDecimal(country.maleSongCount * 100.0 / country.songCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maleplaypct'" th:text="${country.playCount > 0 ? #numbers.formatDecimal(country.malePlayCount * 100.0 / country.playCount, 1, 2) + '%' : 'N/A'}"></th:block>
-                            <th:block th:case="'maletimepct'" th:text="${country.timeListened > 0 ? #numbers.formatDecimal(country.maleTimeListened * 100.0 / country.timeListened, 1, 2) + '%' : 'N/A'}"></th:block>
-                        </span>
-                    </div>
-                    <span th:replace="~{fragments/catalog-row :: wins(${country}, ${sortBy})}"></span>
-                    <div th:replace="~{fragments/catalog-row :: tops(${country})}"></div>
-                    <span th:replace="~{fragments/catalog-row :: accounts(${country})}"></span>
-                </div>
-            </div>
-        </div>
-        </div>
-
-        <div id="tableView" style="display:none;">
-            <th:block th:replace="~{fragments/catalog-list-table :: metric-table(${countries}, 'countries', false, true, true, 'country', 'name', 'name', 'Country')}"></th:block>
+        <div id="tableView" data-catalog-list>
+            <th:block th:replace="~{fragments/catalog-list-table :: metric-table(${countries}, 'countries', false, true, 'country', 'name', 'name', 'Country')}"></th:block>
         </div>
         
         <!-- Pagination controls (bottom) -->

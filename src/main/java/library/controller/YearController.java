@@ -20,7 +20,7 @@ public class YearController {
 
     @GetMapping("/listen-years")
     public String listListenYears(
-            @RequestParam(required = false, defaultValue = "year") String sortby,
+            @RequestParam(required = false, defaultValue = "plays") String sortby,
             @RequestParam(required = false, defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
             Model model) {
@@ -34,7 +34,6 @@ public class YearController {
         model.addAttribute("currentSection", "listen-years");
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "year");
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("startIndex", totalCount > 0 ? 1 : 0);
         model.addAttribute("endIndex", totalCount);
@@ -44,7 +43,7 @@ public class YearController {
 
     @GetMapping("/release-years")
     public String listReleaseYears(
-            @RequestParam(required = false, defaultValue = "year") String sortby,
+            @RequestParam(required = false, defaultValue = "plays") String sortby,
             @RequestParam(required = false, defaultValue = "desc") String sortdir,
             @RequestParam(required = false) Integer randomSeed,
             Model model) {
@@ -58,7 +57,6 @@ public class YearController {
         model.addAttribute("currentSection", "release-years");
         model.addAttribute("sortBy", sortby);
         model.addAttribute("sortDir", sortdir);
-        model.addAttribute("defaultSortBy", "year");
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("startIndex", totalCount > 0 ? 1 : 0);
         model.addAttribute("endIndex", totalCount);
