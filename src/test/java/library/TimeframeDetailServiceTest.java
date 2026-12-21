@@ -2,6 +2,8 @@ package library;
 
 import library.service.CatalogDetailService;
 import library.service.CatalogDetailService.HeroBar;
+import library.service.CatalogDetailService.MixCell;
+import library.service.CatalogDetailService.MixRow;
 import library.service.TimeframeDetailService;
 import library.service.TimeframeDetailService.Detail;
 import library.service.TimeframePeriod;
@@ -13,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -176,18 +179,154 @@ class TimeframeDetailServiceTest {
         assertThat(playsSplit.femaleShare()).isEqualTo("28.57");
         assertThat(playsSplit.title()).isEqualTo("10 male · 71.43% · 4 female · 28.57%");
         assertThat(d.bars().get(0).split().maleHref()).endsWith("&view=table&genderMode=includes&gender=2");
-        assertThat(d.genres()).allSatisfy(r -> assertThat(r.male()).matches("\\d+\\.\\d{2}"));
-        assertThat(d.genres()).allSatisfy(r -> assertThat(r.maleCount()).isNotNull());
-        assertThat(d.mixes()).flatExtracting(CatalogDetailService.MixCard::rows).allSatisfy(r -> {
-            assertThat(r.share()).matches("\\d+\\.\\d{2}");
-            assertThat(r.male()).matches("\\d+\\.\\d{2}");
-            assertThat(r.plays()).isNotNull();
-            assertThat(r.maleCount()).isNotNull();
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Genres", "Languages", "Ethnicities", "Countries");
+        assertThat(d.mix()).flatExtracting(CatalogDetailService.MixTab::rows).flatExtracting(MixRow::cells).allSatisfy(c -> {
+            assertThat(c.share()).matches("\\d+\\.\\d{2}");
+            assertThat(c.malePct()).matches("\\d+\\.\\d{2}");
+            assertThat(List.of(c.value(), c.male())).doesNotContainNull();
         });
-        assertThat(d.genres()).extracting(CatalogDetailService.BreakdownRow::name).containsExactly("Reggaeton", "Pop", "Not set");
-        assertThat(d.genres().get(0).href()).isEqualTo(
-                "/songs?listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&periodLabel=2024&genre=1&genreMode=includes&view=table");
-        assertThat(d.mixes()).extracting(CatalogDetailService.MixCard::title).containsExactly("Languages", "Ethnicities", "Countries");
+        var genres = d.mix().get(0).rows();
+        assertThat(genres).extracting(MixRow::name).containsExactly("Reggaeton", "Pop", "Not set");
+        assertThat(genres.get(0).href()).isEqualTo("/genres/1");
+        String reggaeton = "listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&periodLabel=2024&genre=1&genreMode=includes";
+        assertThat(cell(genres.get(0), "artists").href()).isEqualTo("/artists?" + reggaeton + "&view=table");
+        assertThat(cell(genres.get(0), "albums").href()).isEqualTo("/albums?" + reggaeton + "&view=table");
+        assertThat(cell(genres.get(0), "plays").href()).isEqualTo("/songs?" + reggaeton + "&sortby=plays&sortdir=desc&view=table");
+        assertThat(cell(genres.get(0), "plays").maleHref())
+                .isEqualTo("/songs?" + reggaeton + "&gender=2&genderMode=includes&sortby=plays&sortdir=desc&view=table");
+        assertThat(genres).extracting(r -> cell(r, "plays").raw()).containsExactly(11L, 2L, 1L);
+        assertThat(cell(genres.get(0), "plays").maleRaw()).isEqualTo(9);
+        assertThat(cell(genres.get(0), "plays").maleShare()).isEqualTo(81.82);
+        assertThat(cell(genres.get(0), "time").raw()).isEqualTo(9 * 180 + 2 * 200);
+        assertThat(cell(genres.get(1), "plays").maleShare()).isZero();
+        // Artists, albums and songs count each one once per row, as the hero boxes do for the whole period
+        assertThat(genres).allSatisfy(r -> assertThat(cell(r, "songs").raw()).isBetween(1L, cell(r, "plays").raw()));
+        assertThat(cell(genres.get(0), "artists").raw()).isLessThanOrEqualTo(Long.parseLong(d.bars().get(0).value()));
+    }
+
+    @Test
+    void newArtistsCountsEveryDiscoveryNotJustTheListedOnes() {
+        for (int i = 0; i < 55; i++) {
+            jdbc.update("INSERT INTO Artist VALUES (?, ?, ?, NULL, NULL, NULL, NULL, NULL)", 1000 + i, "New " + i, i < 40 ? 2 : 1);
+            jdbc.update("INSERT INTO Song VALUES (?, ?, NULL, ?, 180, NULL, NULL, NULL, NULL, NULL, NULL)", 5000 + i, 1000 + i, "Song " + i);
+            play("2022-05-" + String.format("%02d", 1 + i % 28) + " 10:" + String.format("%02d", i), 5000 + i);
+        }
+        Detail d = build("years", "2022", TODAY).orElseThrow();
+        assertThat(d.discoveries().artists()).hasSize(50);
+        assertThat(d.discoveries().note()).startsWith("55 artists first played · 40 male · 15 female");
+        HeroBar fresh = d.bars().get(5);
+        assertThat(fresh.label()).isEqualTo("New artists");
+        assertThat(fresh.value()).isEqualTo("55");
+        assertThat(fresh.split().title()).isEqualTo("40 male · 72.73% · 15 female · 27.27%");
+    }
+
+    @Test
+    void mixComparesEachShareWithTheComparisonPeriod() {
+        Detail d = build("years", "2024", TODAY).orElseThrow();
+        assertThat(d.mixCompare()).isEqualTo("vs 2023");
+        // 2023 had one Reggaeton play and one without a genre: 78.57% - 50%, 14.29% - 0%, 7.14% - 50%
+        var genres = d.mix().get(0).rows();
+        assertThat(genres).extracting(r -> cell(r, "plays").delta()).containsExactly("+28.57", "+14.29", "\u221242.86");
+        assertThat(genres).extracting(r -> cell(r, "plays").tone()).containsExactly("up", "up", "down");
+        assertThat(cell(genres.get(2), "plays").deltaPts()).isEqualTo(-42.86);
+        // Every measure moves against the same period, not just plays
+        assertThat(genres).flatExtracting(MixRow::cells).allSatisfy(c -> assertThat(c.delta()).isNotNull());
+        // Countries go by name; Colombia and the United States were not played in 2023
+        var countries = d.mix().get(3).rows();
+        assertThat(countries.get(0).name()).isEqualTo("Puerto Rico");
+        assertThat(cell(countries.get(0), "plays").delta()).isEqualTo("+14.29");
+        // Nothing to compare with: no delta at all
+        Detail first = build("years", "2023", TODAY).orElseThrow();
+        assertThat(first.mix()).flatExtracting(CatalogDetailService.MixTab::rows).flatExtracting(MixRow::cells)
+                .allSatisfy(c -> assertThat(c.delta()).isNull());
+        // In progress: compared with the same stretch of the previous period
+        assertThat(build("years", "2025", LocalDate.of(2025, 2, 1)).orElseThrow().mixCompare()).isEqualTo("vs 2024 to date");
+    }
+
+    @Test
+    void riverSplitsEverySliceByTheTopValuesOfEachCatalog() {
+        Detail d = build("years", "2024", TODAY).orElseThrow();
+        // A river per Across step, catalog and measure
+        assertThat(d.rivers()).hasSize(2 * 4 * 5);
+        assertThat(d.rivers().stream().filter(r -> r.measure().equals("plays")).map(r -> r.step() + "/" + r.dim())).containsExactly(
+                "months/genre", "months/language", "months/ethnicity", "months/country", "weeks/genre", "weeks/language",
+                "weeks/ethnicity", "weeks/country");
+        var genres = river(d, "months", "genre", "plays");
+        // The unset genre folds into Other; months without plays fill the No plays band
+        assertThat(genres.bands()).extracting(TimeframeDetailService.RiverBand::name).containsExactly("Reggaeton", "Pop", "Other", "No plays");
+        assertThat(genres.bands()).extracting(TimeframeDetailService.RiverBand::share).containsExactly("78.57%", "14.29%", "7.14%", "");
+        assertThat(genres.bands()).allSatisfy(b -> assertThat(b.path()).startsWith("M0.0,").doesNotContain("-0.0").endsWith(" Z"));
+        assertThat(genres.slices()).hasSize(12);
+        var march = genres.slices().get(2);
+        assertThat(march.href()).isEqualTo("/months/2024-03");
+        assertThat(march.title()).endsWith(": 14 plays · Reggaeton 78.57% · Pop 14.29% · Other 7.14%");
+        assertThat(march.name()).isEqualTo("March 2024");
+        assertThat(march.total()).isEqualTo("14 plays");
+        // Each band carries its share per slice for the hover tip; an empty month is all No plays
+        assertThat(genres.bands().get(0).values().split(",")).hasSize(12);
+        assertThat(genres.bands().get(0).values().split(",")[2]).isEqualTo("78.57");
+        assertThat(genres.bands().get(3).values()).startsWith("100.00,");
+        // Five named bands at most, in muted colours with no gender blue or pink
+        assertThat(genres.bands()).extracting(TimeframeDetailService.RiverBand::color).startsWith("#1d6e63", "#278a7c");
+        assertThat(genres.slices().get(0).href()).isNull();
+        assertThat(genres.slices()).extracting(TimeframeDetailService.RiverSlice::label).doesNotContain("");
+        // Weeks only label every few slices so the axis stays readable
+        assertThat(river(d, "weeks", "genre", "plays").slices()).extracting(TimeframeDetailService.RiverSlice::label).contains("");
+        // A day's river goes by hour, as its Across card
+        Detail day = build("days", "2024-03-02", TODAY).orElseThrow();
+        assertThat(day.rivers()).extracting(TimeframeDetailService.River::step).containsOnly("hours");
+        assertThat(river(day, "hours", "genre", "plays").slices()).hasSize(24);
+        assertThat(river(day, "hours", "genre", "plays").bands()).extracting(TimeframeDetailService.RiverBand::name).containsExactly("Pop", "Reggaeton", "No plays");
+    }
+
+    @Test
+    void acrossAndRiverCountEveryMeasure() {
+        Detail d = build("years", "2024", TODAY).orElseThrow();
+        // March 2024: Bad Bunny (male, 9 plays of 8 songs on one album), Karol G (2 plays, album), Selena (2, no album),
+        // Old Band (male, 1, no album)
+        var march = d.steps().get(0).pills().get(2);
+        assertThat(march.values()).extracting(TimeframeDetailService.PillValue::measure)
+                .containsExactly("artists", "albums", "songs", "plays", "time");
+        assertThat(march.values()).extracting(TimeframeDetailService.PillValue::value).startsWith("4", "2", "11", "14");
+        assertThat(value(march, "artists").male()).isEqualTo("50.00");
+        assertThat(value(march, "artists").maleCount()).isEqualTo("2");
+        assertThat(value(march, "albums").male()).isEqualTo("50.00");
+        assertThat(value(march, "songs").maleCount()).isEqualTo("9");
+        assertThat(value(march, "artists").best()).isTrue();
+        assertThat(march.title()).startsWith("March 2024: 4 artists · 2 albums · 11 songs · 14 plays · ");
+        assertThat(d.steps().get(0).streams()).extracting(TimeframeDetailService.MeasureStream::measure)
+                .containsExactly("artists", "albums", "songs", "plays", "time");
+
+        // Artists go by the artist's own genre: Bad Bunny and Karol G Reggaeton, Selena Pop, Old Band unset
+        var artists = river(d, "months", "genre", "artists");
+        assertThat(artists.bands()).extracting(TimeframeDetailService.RiverBand::name).containsExactly("Reggaeton", "Pop", "Other", "No plays");
+        assertThat(artists.bands()).extracting(TimeframeDetailService.RiverBand::share).containsExactly("50.00%", "25.00%", "25.00%", "");
+        assertThat(artists.slices().get(2).total()).isEqualTo("4 artists");
+        assertThat(artists.slices().get(2).title()).isEqualTo("March 2024: 4 artists · Reggaeton 50.00% · Pop 25.00% · Other 25.00%");
+        // Albums: a month with plays but no album would fill No albums; March has two Reggaeton albums
+        var albums = river(d, "months", "genre", "albums");
+        assertThat(albums.bands()).extracting(TimeframeDetailService.RiverBand::name).containsExactly("Reggaeton", "No albums");
+        assertThat(albums.bands().get(1).empty()).isTrue();
+        assertThat(albums.slices().get(2).href()).isEqualTo("/months/2024-03");
+        var songs = river(d, "months", "genre", "songs");
+        assertThat(songs.slices().get(2).total()).isEqualTo("11 songs");
+        var time = river(d, "months", "genre", "time");
+        assertThat(time.slices().get(2).total()).endsWith(" listened");
+        assertThat(time.bands().get(0).share()).isEqualTo("78.91%");
+    }
+
+    private static TimeframeDetailService.River river(Detail d, String step, String dim, String measure) {
+        return d.rivers().stream().filter(r -> r.step().equals(step) && r.dim().equals(dim) && r.measure().equals(measure))
+                .findFirst().orElseThrow();
+    }
+
+    private static TimeframeDetailService.PillValue value(TimeframeDetailService.Pill p, String measure) {
+        return p.values().stream().filter(v -> v.measure().equals(measure)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void yearTalliesAndSteps() {
+        Detail d = build("years", "2024", TODAY).orElseThrow();
 
         assertThat(d.tallies()).extracting(TimeframeDetailService.Tally::label).containsExactly("Months", "Weeks", "Days");
         var days = d.tallies().get(2);
@@ -196,10 +335,11 @@ class TimeframeDetailServiceTest {
         assertThat(days.note()).isEqualTo("female: 02/03");
         assertThat(d.steps()).extracting(TimeframeDetailService.Step::id).containsExactly("months", "weeks");
         assertThat(d.steps().get(0).pills()).hasSize(12);
-        assertThat(d.steps().get(0).pills().get(2).best()).isTrue();
+        assertThat(value(d.steps().get(0).pills().get(2), "plays").best()).isTrue();
         assertThat(d.steps().get(0).pills().get(2).href()).isEqualTo("/months/2024-03");
         assertThat(d.steps().get(0).pills().get(0).href()).isNull();
-        assertThat(d.steps().get(0).pills()).allSatisfy(p -> assertThat(p.male()).matches("\\d+\\.\\d{2}"));
+        assertThat(d.steps().get(0).pills().get(2).values()).allSatisfy(v -> assertThat(v.male()).matches("\\d+\\.\\d{2}"));
+        assertThat(value(d.steps().get(0).pills().get(0), "plays").male()).isEmpty();
         assertThat(d.byMale()).allSatisfy(p -> assertThat(p.male()).matches("\\d+\\.\\d{2}"));
         assertThat(d.byMale().get(1).male()).isEqualTo("71.43");
         assertThat(d.byMale().get(1).maleCount()).isEqualTo("10");
@@ -277,6 +417,63 @@ class TimeframeDetailServiceTest {
     }
 
     @Test
+    void numberOnesByMonthOnYearsAndByYearlyChartOnDecades() {
+        // A year: one column per month, the most played album and song; the first played wins a tie
+        Detail year = build("years", "2024", TODAY).orElseThrow();
+        assertThat(year.numberOnes()).hasSize(12);
+        var march = year.numberOnes().get(2);
+        assertThat(march.href()).isEqualTo("/months/2024-03");
+        assertThat(march.album().name()).isEqualTo("Un Verano");
+        assertThat(march.album().plays()).isEqualTo("9");
+        assertThat(march.album().img()).isEqualTo("/albums/10/image?thumbnail=true");
+        assertThat(march.song().name()).isEqualTo("Track 1");
+        assertThat(march.song().artist()).isEqualTo("Bad Bunny");
+        assertThat(march.song().plays()).isEqualTo("2");
+        assertThat(march.song().gender()).isEqualTo("m");
+        assertThat(march.chartHref()).isNull();
+        assertThat(march.playsSong()).isNull();
+        assertThat(year.numberOnes().get(0).song()).isNull();
+        assertThat(year.numberOnesNote()).isEqualTo("1 of 1 song #1s male · 1 of 1 album #1s male");
+
+        // A decade: yearly chart #1s up to the current year with their plays that year, the most played for reference;
+        // draft when not finalized
+        jdbc.execute("INSERT INTO Chart VALUES (2, 'album', '2025', '2025-01-01', '2025-12-31', 'yearly', 0)");
+        jdbc.execute("INSERT INTO ChartEntry VALUES (2, 2, 1, NULL, 20, 4)");
+        Detail decade = build("decades", "2020s", TODAY).orElseThrow();
+        assertThat(decade.numberOnes()).extracting(TimeframeDetailService.NumberOne::label)
+                .containsExactly("2020", "2021", "2022", "2023", "2024", "2025", "2026");
+        var y2024 = decade.numberOnes().get(4);
+        assertThat(y2024.chartHref()).isEqualTo("/charts/yearly/2024");
+        assertThat(y2024.draft()).isFalse();
+        assertThat(y2024.song().name()).isEqualTo("Track 1");
+        assertThat(y2024.song().plays()).describedAs("plays that year, not the chart's stored count").isEqualTo("2");
+        assertThat(y2024.album()).isNull();
+        assertThat(y2024.playsSong().id()).isEqualTo(y2024.song().id());
+        assertThat(y2024.playsAlbum().name()).isEqualTo("Un Verano");
+        var y2025 = decade.numberOnes().get(5);
+        assertThat(y2025.draft()).isTrue();
+        assertThat(y2025.album().name()).isEqualTo("Bichota");
+        assertThat(y2025.album().gender()).isEqualTo("f");
+        assertThat(y2025.song()).isNull();
+        assertThat(y2025.playsSong().name()).isEqualTo("Bidi Bidi");
+        assertThat(decade.numberOnes().get(3).chartHref()).isNull();
+        assertThat(decade.numberOnesNote()).isEqualTo("1 of 1 song #1s male · 0 of 1 album #1s male");
+
+        // Other period types have no strip
+        assertThat(build("months", "2024-03", TODAY).orElseThrow().numberOnes()).isEmpty();
+
+        Document yearPage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", year));
+        assertThat(yearPage.select(".tf-n1 .tf-n1-col")).hasSize(12);
+        assertThat(yearPage.select(".tf-n1 a.tf-n1-it")).hasSize(2);
+        assertThat(yearPage.select(".tf-n1 .tf-n1-it.is-empty")).hasSize(22);
+        assertThat(yearPage.select(".tf-n1 .tf-n1-ref")).isEmpty();
+        Document decadePage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", decade));
+        assertThat(decadePage.select(".tf-n1 .tf-n1-chart").eachText()).containsExactly("Chart", "Chart (draft)");
+        assertThat(decadePage.select(".tf-n1 .tf-n1-ref")).hasSize(7);
+        assertThat(decadePage.select(".tf-n1 .tf-n1-mini > span:last-child > span").eachText()).contains("Same as chart");
+    }
+
+    @Test
     void dayPageAdaptsEverySection() {
         Detail d = build("days", "2024-03-01", TODAY).orElseThrow();
         assertThat(d.plays()).isEqualTo(9);
@@ -341,12 +538,52 @@ class TimeframeDetailServiceTest {
         assertThat(year.select(".cd-standing .cd-stand b").eachText()).containsExactly("#1", "#2");
         assertThat(year.select(".cd-standing .cd-stand.is-top")).hasSize(2);
         assertThat(year.select(".tf-top a.tf-chart").attr("href")).isEqualTo("/charts/yearly/2024");
-        assertThat(year.select(".tf-page > *").eachAttr("class")).containsSubsequence("cd-mixes",
-                "dt-card cd-card tf-won", "dt-card cd-card tf-across", "tf-two", "dt-card cd-card tf-top",
+        assertThat(year.select(".tf-page > *").eachAttr("class")).containsSubsequence("dt-card cd-card cd-mix",
+                "dt-card cd-card tf-across", "dt-card cd-card tf-river", "dt-card cd-card tf-won", "tf-two", "dt-card cd-card tf-top",
                 "dt-card cd-card tf-disc", "tf-two", "dt-card cd-card cd-peers", "dt-card cd-card cd-when");
-        assertThat(year.select(".cd-mix")).describedAs("the genre breakdown plus three mix cards").hasSize(4);
-        assertThat(year.select(".cd-mixes > section").first().hasClass("cd-break")).isTrue();
-        assertThat(year.select("[data-tf-stream]")).hasSize(4);
+        assertThat(year.select(".cd-mix")).describedAs("The Mix replaced the four breakdown cards").hasSize(1);
+        assertThat(year.select(".cd-mix [data-cd-mix-tab]").eachText()).containsExactly("Genres", "Languages", "Ethnicities", "Countries");
+        // Every measure has its own share change column
+        assertThat(year.select("[data-cd-mix-panel=genre] thead th:contains(vs 2023)").eachAttr("data-m"))
+                .containsExactly("artists", "albums", "songs", "plays", "time");
+        assertThat(year.select(".cd-hero .cd-bar").eachAttr("data-bar")).contains("plays", "time");
+        assertThat(year.select(".cd-mix .table-scroll > table.sticky-head")).hasSize(4);
+        assertThat(year.select("[data-cd-mix-panel=genre]").hasAttr("hidden")).isFalse();
+        assertThat(year.select("[data-cd-mix-panel=country]").hasAttr("hidden")).isTrue();
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr")).hasSize(3);
+        // Five columns per measure: value, share, male, male share and the share change
+        assertThat(year.select("[data-cd-mix-panel=genre] thead th")).hasSize(26);
+        assertThat(year.select("[data-cd-mix-panel=genre] thead th[data-m=plays]").eachText())
+                .containsExactly("Plays", "Plays share", "Male plays", "Male plays %", "Plays share vs 2023");
+        assertThat(year.select("[data-cd-mix-panel=genre] thead th[data-m=time]").last().text()).isEqualTo("Time share vs 2023");
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=plays]").eachText())
+                .containsExactly("11", "78.57%", "9", "81.82%", "+28.57%");
+        // The name opens the genre page; the count and the male count open their own lists
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().selectFirst("td.cd-mn > a").attr("href")).isEqualTo("/genres/1");
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=artists] a.cd-mix-n").eachAttr("href"))
+                .hasSize(2).allMatch(h -> h.startsWith("/artists?")).anyMatch(h -> h.contains("&gender=2&genderMode=includes"));
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=time]").eachText())
+                .startsWith("33m", "78.91%", "27m", "80.20%");
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr.is-unset td[data-m=plays]").last().hasClass("is-down")).isTrue();
+        assertThat(year.select(".tf-river [data-tf-river-dim]")).hasSize(4);
+        assertThat(year.select(".tf-river [data-tf-river-step]").eachText()).containsExactly("Months", "Weeks");
+        assertThat(year.select(".tf-river [data-tf-river-measure]").eachText()).containsExactly("Artists", "Albums", "Songs", "Plays", "Time");
+        assertThat(year.select(".tf-river [data-tf-river-measure].is-on").text()).isEqualTo("Plays");
+        assertThat(year.select("[data-tf-rv]")).hasSize(40);
+        assertThat(year.select("[data-tf-rv]:not([hidden])").eachAttr("data-tf-rv")).containsExactly("genre-months-plays");
+        assertThat(year.select("[data-tf-rv=genre-months-plays] .tf-rv-svg path")).hasSize(4);
+        assertThat(year.select("[data-tf-rv=genre-months-plays] .tf-rv-hit a")).hasSize(1);
+        assertThat(year.select("[data-tf-rv=genre-months-plays] .tf-rv-hit > *")).hasSize(12).allMatch(e -> e.hasAttr("data-name") && !e.hasAttr("title"));
+        assertThat(year.select("[data-tf-rv=genre-months-plays] .tf-rv-svg path").first().attr("data-name")).isEqualTo("Reggaeton");
+        assertThat(year.select("[data-tf-rv=genre-months-plays] .tf-rv-tip")).hasSize(1);
+        assertThat(year.select("[data-tf-rv=genre-months-plays] .tf-rv-legend > span")).hasSize(4);
+        assertThat(year.select(".tf-across [data-tf-measure]").eachText()).containsExactly("Artists", "Albums", "Songs", "Plays", "Time");
+        assertThat(year.select("[data-tf-stream]")).hasSize(10);
+        assertThat(year.select("[data-tf-stream]:not([hidden])").eachAttr("data-tf-stream")).containsExactly("months-plays");
+        assertThat(year.select("[data-tf-pills=months] .cd-pill").first().select("[data-tf-pill]").eachAttr("data-tf-pill"))
+                .containsExactly("artists", "albums", "songs", "plays", "time");
+        // No how-to notes on the mix cards
+        assertThat(year.select(".tf-river .cd-note, .tf-across .cd-note, .cd-mix .cd-note")).isEmpty();
         assertThat(year.select("[data-tf-pills=months] .cd-pill")).hasSize(12);
         assertThat(year.select("[data-tf-pills=weeks]").hasAttr("hidden")).isTrue();
         assertThat(year.select("[data-tf-list=all] .tf-tr")).hasSize(4 + 2 + 11);
@@ -358,8 +595,6 @@ class TimeframeDetailServiceTest {
         // Hours and weekdays share one row when there is no month panel
         assertThat(year.select(".cd-when-grid.is-pair")).hasSize(1);
         // Shares come with the count behind them
-        assertThat(year.select(".cd-mix .cd-mrow .cd-pc small")).isNotEmpty();
-        assertThat(year.select(".cd-break .cd-mrow .cd-pc small").first().text()).matches("\\d+\\.\\d{2}%");
         assertThat(year.select(".cd-bar-pc .is-m").first().text()).matches("\\d+\\.\\d{2}%");
         assertThat(year.select("[data-tf-pills=months] .cd-pill .tf-pm").eachText()).anyMatch(t -> t.endsWith(" male"));
 
@@ -374,5 +609,28 @@ class TimeframeDetailServiceTest {
         assertThat(day.select(".tf-sessions .tf-ss")).hasSize(2);
         assertThat(day.select(".cd-when, .cd-peers")).isEmpty();
         assertThat(day.select(".tf-bye")).isEmpty();
+    }
+
+    @Test
+    void mixCountsArtistsAndAlbumsAsTheListsFilterThem() {
+        var d = service.build("years", "2024", TODAY).orElseThrow();
+        String played = " IN (SELECT s.artist_id FROM Play p JOIN Song s ON s.id = p.song_id"
+                + " WHERE p.play_date >= '2024-01-01' AND p.play_date < '2025-01-01')";
+        String playedAlbums = " IN (SELECT s.album_id FROM Play p JOIN Song s ON s.id = p.song_id"
+                + " WHERE p.play_date >= '2024-01-01' AND p.play_date < '2025-01-01')";
+        // Each genre row: the artists played in 2024 whose own genre it is, the albums whose album cascade it is,
+        // as the row's /artists and /albums links list them
+        for (MixRow row : d.mix().get(0).rows()) {
+            String g = row.unset() ? "IS NULL" : "= " + row.href().substring(row.href().lastIndexOf('/') + 1);
+            assertThat(cell(row, "artists").raw()).as(row.name()).isEqualTo(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM Artist WHERE genre_id " + g + " AND id" + played, Long.class));
+            assertThat(cell(row, "albums").raw()).as(row.name()).isEqualTo(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM Album al JOIN Artist ar ON ar.id = al.artist_id WHERE COALESCE(al.override_genre_id, ar.genre_id) "
+                            + g + " AND al.id" + playedAlbums, Long.class));
+        }
+    }
+
+    private static MixCell cell(MixRow row, String measure) {
+        return row.cells().stream().filter(c -> c.measure().equals(measure)).findFirst().orElseThrow();
     }
 }

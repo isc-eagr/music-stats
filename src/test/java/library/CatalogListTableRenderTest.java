@@ -20,12 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Renders the secondary catalog table (Countries, Genres, ...) with the app's expression engine:
- * band row, pinned columns, medal ranks, male-share colors, share-of-total columns and the totals row must line up.
+ * pinned columns, plain ranks, male-share colors, share-of-total columns and the totals row must line up.
  */
 class CatalogListTableRenderTest {
 
     @Test
-    void metricTableRendersBandsMedalsLeanColorsAndTotals() {
+    void metricTableRendersSplitBarsRanksLeanColorsAndTotals() {
         CountryCardDTO mexico = country("Mexico", 900, 300);
         CountryCardDTO colombia = country("Colombia", 200, 600);
 
@@ -34,35 +34,32 @@ class CatalogListTableRenderTest {
         assertThat(table).isNotNull();
 
         int headerCells = table.select("thead tr:last-child th").size();
-        int bandSpan = table.select("thead tr.cl-band-row th").stream()
-                .mapToInt(th -> th.hasAttr("colspan") ? Integer.parseInt(th.attr("colspan")) : 1).sum();
-        assertThat(bandSpan).describedAs("band row spans every header column").isEqualTo(headerCells);
+        assertThat(table.select("thead tr")).describedAs("one header row, no group bands").hasSize(1);
         for (Element row : table.select("tbody tr")) {
             assertThat(row.select("td")).hasSize(headerCells);
         }
         assertThat(table.select("tfoot tr td")).hasSize(headerCells);
 
-        assertThat(table.select("tbody tr").get(0).selectFirst("td[data-col=rank]").className()).contains("rank-1");
-        assertThat(table.select("tbody tr").get(1).selectFirst("td[data-col=rank]").className()).contains("rank-2");
+        // Ranks are plain numbers, no gold / silver / bronze for the top three
+        assertThat(table.select("tbody td[data-col=rank]").eachText()).containsExactly("1", "2");
+        assertThat(table.select("tbody td[data-col=rank]").eachAttr("class")).allMatch(c -> c.equals("rank-col pin-rank"));
         assertThat(table.select("tbody tr").get(0).select("td.male-lean")).isNotEmpty();
         assertThat(table.select("tbody tr").get(1).select("td.female-lean")).isNotEmpty();
-        assertThat(table.select("thead tr.cl-band-row th.band:not(.band-blank)").eachText())
-                .describedAs("one totals section, one male section, winning periods last")
-                .containsExactly("Totals", "Male", "Winning periods");
         List<String> cols = table.select("thead tr.cl-head-row th").eachAttr("data-col");
-        assertThat(cols).describedAs("split bars right after the name, every count right before its percentage").containsExactly(
-                "rank", "name", "split",
+        assertThat(cols).describedAs("every count right before its percentage").containsExactly(
+                "rank", "name",
                 "artists", "shareartists", "albums", "sharealbums", "songs", "sharesongs",
                 "plays", "shareplays", "primary", "legacy", "time", "sharetime",
                 "mcartists", "maleartist", "mcalbums", "malealbum", "mcsongs", "malesong",
                 "mcplays", "maleplay", "mctime", "maletime",
                 "wdays", "wweeks", "wmonths", "wseasons", "wyears", "wdecades");
-        assertThat(table.select("tbody tr").get(0).select("td").get(2).attr("data-col")).isEqualTo("split");
-        assertThat(table.select("tfoot tr td").get(2).attr("data-col")).isEqualTo("split");
         assertThat(table.select("[data-col^=top]")).describedAs("Number ones columns are gone").isEmpty();
-        assertThat(table.select("thead th.band-male").attr("data-band-cols")).startsWith("mcartists maleartist ");
-        assertThat(table.select("thead th.band-blank").eachAttr("data-band-cols")).containsExactly("rank name", "split");
-        Element split = table.select("tbody tr").get(0).selectFirst("td[data-col=split]");
+        // Headers name themselves now that the group bands are gone
+        assertThat(table.selectFirst("thead th[data-col=mcartists]").text()).startsWith("Male artists");
+        assertThat(table.selectFirst("thead th[data-col=maleplay]").text()).startsWith("Male plays %");
+        assertThat(table.selectFirst("thead th[data-col=wyears]").text()).startsWith("Won years");
+        // The gender split bar sits under the name, as on the detail pages
+        Element split = table.select("tbody tr").get(0).selectFirst("td[data-col=name] .cl-split");
         assertThat(split).isNotNull();
         assertThat(split.attr("data-split-plays")).isEqualTo("900,300,0");
         assertThat(split.attr("data-split-artists")).isEqualTo("7,3,0");
@@ -73,13 +70,14 @@ class CatalogListTableRenderTest {
         assertThat(mexicoRow.selectFirst("td[data-col=mctime]").attr("data-seconds")).isEqualTo("0");
         assertThat(table.selectFirst("thead th[data-col=mcplays]").attr("data-sort-key")).isEqualTo("maleplays");
         assertThat(table.selectFirst("tfoot td[data-col=mcplays]").attr("data-total")).isEqualTo("sum");
-        assertThat(table.select("tfoot td[data-col=split]")).hasSize(1);
+        assertThat(table.select("tfoot td[data-col=name] .cl-split")).hasSize(1);
+        // Show buttons: All or one measure's columns (Plays to start), the bar length only matters with a measure
         assertThat(doc.select(".cl-split-controls [data-split-measure]").eachAttr("data-split-measure"))
-                .containsExactly("artists", "albums", "songs", "plays", "time");
+                .containsExactly("all", "artists", "albums", "songs", "plays", "time");
+        assertThat(doc.select(".cl-split-controls [data-split-measure][aria-pressed=true]").attr("data-split-measure")).isEqualTo("plays");
+        assertThat(doc.select("[data-split-scales]")).hasSize(1);
         assertThat(doc.select(".cl-split-controls [data-split-scale]").eachAttr("data-split-scale"))
                 .containsExactly("share", "volume");
-        assertThat(table.select("thead th.band-catalog").attr("data-band-cols"))
-                .isEqualTo("artists shareartists albums sharealbums songs sharesongs plays shareplays primary legacy time sharetime");
         for (String source : List.of("artists", "albums", "songs", "plays", "time")) {
             Element header = table.selectFirst("thead th[data-col=share" + source + "]");
             assertThat(header).isNotNull();

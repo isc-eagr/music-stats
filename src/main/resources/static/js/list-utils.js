@@ -1167,75 +1167,26 @@ function setCatalogColumnHidden(table, col, hidden) {
     applyCatalogHiddenColumns(table);
 }
 
-// Second column of a pair -> the first one, so both get the same shade (count + %, primary + legacy).
-const CATALOG_COLUMN_PAIRS = {
-    shareartists: 'artists', sharealbums: 'albums', sharesongs: 'songs', shareplays: 'plays', sharetime: 'time',
-    legacy: 'primary',
-    maleartist: 'mcartists', malealbum: 'mcalbums', malesong: 'mcsongs', maleplay: 'mcplays', maletime: 'mctime'
-};
-const CATALOG_SHADE_TONES = { 'band-catalog': 'catalog', 'band-male': 'male', 'band-winning': 'winning' };
-
-// Shades every other visible column group (a pair or a single column) inside the Totals / Male / Winners bands,
-// tinted with its band colour. Recomputed whenever columns are hidden or shown so the stripes never double up.
-function shadeCatalogColumnGroups(table, hidden) {
-    const toneByCol = {};
-    table.querySelectorAll('thead th.band').forEach(function(band) {
-        const toneClass = Object.keys(CATALOG_SHADE_TONES).find(function(cls) { return band.classList.contains(cls); });
-        if (!toneClass) return;
-        (band.dataset.bandCols || '').split(/\s+/).forEach(function(col) {
-            if (col) toneByCol[col] = CATALOG_SHADE_TONES[toneClass];
-        });
-    });
-
-    const shadeByCol = {};
-    let lastGroup = null;
-    let shaded = true;
-    getCatalogHeaderCells(table).forEach(function(th) {
-        const col = th.dataset.col;
-        if (!toneByCol[col] || hidden.indexOf(col) !== -1) return;
-        const group = CATALOG_COLUMN_PAIRS[col] || col;
-        if (group !== lastGroup) {
-            shaded = !shaded;
-            lastGroup = group;
-        }
-        if (shaded) shadeByCol[col] = toneByCol[col];
-    });
-
-    table.querySelectorAll('[data-col]').forEach(function(cell) {
-        const tone = shadeByCol[cell.dataset.col];
-        if (tone) {
-            cell.setAttribute('data-shade', tone);
-        } else {
-            cell.removeAttribute('data-shade');
-        }
-    });
-}
-
 function applyCatalogHiddenColumns(table) {
     const headerCols = getCatalogHeaderCells(table).map(function(th) { return th.dataset.col; });
-    const hidden = readCatalogHiddenColumns().filter(function(col) { return headerCols.indexOf(col) !== -1; });
+    const userHidden = readCatalogHiddenColumns().filter(function(col) { return headerCols.indexOf(col) !== -1; });
+    // Hidden by hand (Columns menu) plus hidden by the Show buttons; only the first count as "hidden" in the menu
+    const measureHidden = table.querySelector('.cl-split') ? catalogMeasureHiddenColumns() : [];
+    const hidden = userHidden.concat(measureHidden.filter(function(col) {
+        return headerCols.indexOf(col) !== -1 && userHidden.indexOf(col) === -1;
+    }));
 
     table.querySelectorAll('[data-col]').forEach(function(cell) {
         cell.classList.toggle('cl-col-hidden', hidden.indexOf(cell.dataset.col) !== -1);
     });
-
-    table.querySelectorAll('thead th.band').forEach(function(band) {
-        const visible = (band.dataset.bandCols || '').split(/\s+/).filter(function(col) {
-            return col && headerCols.indexOf(col) !== -1 && hidden.indexOf(col) === -1;
-        });
-        band.colSpan = Math.max(visible.length, 1);
-        band.classList.toggle('cl-col-hidden', visible.length === 0);
-    });
-
-    shadeCatalogColumnGroups(table, hidden);
 
     const emptyCell = table.querySelector('tbody tr.no-data td');
     if (emptyCell) emptyCell.colSpan = Math.max(headerCols.length - hidden.length, 1);
 
     const count = document.getElementById('catalogColumnsCount');
     if (count) {
-        count.hidden = hidden.length === 0;
-        count.textContent = hidden.length + ' hidden';
+        count.hidden = userHidden.length === 0;
+        count.textContent = userHidden.length + ' hidden';
     }
 
     const pop = document.getElementById('catalogColumnsPop');
@@ -1450,15 +1401,57 @@ function computeCatalogTableShares(table) {
     });
 }
 
-// Gender split bars: one measure (artists / albums / songs / plays / time) at a time, as the gender share of the row
-// or, in volume mode, scaled against the largest row. Every page starts on Plays / Share; the buttons switch it
-// for the current page only.
+// Show buttons: All keeps every column; a measure (artists / albums / songs / plays / time) keeps only that measure's
+// columns (count, share, male count, male %) and shows the gender split bar under each name for it, as the gender share
+// of the row or, in volume mode, scaled against the largest row. Pages start on Plays; another choice is remembered per page.
 const CATALOG_SPLIT_MEASURES = { artists: 'Artists', albums: 'Albums', songs: 'Songs', plays: 'Plays', time: 'Time' };
+const CATALOG_MEASURE_COLS = {
+    artists: ['artists', 'shareartists', 'mcartists', 'maleartist'],
+    albums: ['albums', 'sharealbums', 'mcalbums', 'malealbum'],
+    songs: ['songs', 'sharesongs', 'mcsongs', 'malesong'],
+    plays: ['plays', 'shareplays', 'primary', 'legacy', 'mcplays', 'maleplay'],
+    time: ['time', 'sharetime', 'mctime', 'maletime']
+};
 const CATALOG_SPLIT_GENDERS = ['male', 'female', 'other'];
-const catalogSplitState = { measure: 'plays', scale: 'share' };
+let catalogSplitState = null;
+
+function catalogTableMeasureKey() {
+    return 'catalogTableMeasure:' + window.location.pathname;
+}
 
 function readCatalogSplitState() {
+    if (!catalogSplitState) {
+        let measure = 'plays';
+        try {
+            const saved = localStorage.getItem(catalogTableMeasureKey());
+            if (saved === 'all' || CATALOG_SPLIT_MEASURES[saved]) measure = saved;
+        } catch (e) {
+            // Storage unavailable: start on Plays.
+        }
+        catalogSplitState = { measure: measure, scale: 'share' };
+    }
     return catalogSplitState;
+}
+
+function writeCatalogMeasure(measure) {
+    readCatalogSplitState().measure = measure;
+    try {
+        if (measure === 'plays') {
+            localStorage.removeItem(catalogTableMeasureKey());
+        } else {
+            localStorage.setItem(catalogTableMeasureKey(), measure);
+        }
+    } catch (e) {
+        // Storage unavailable: the choice still holds for this page view.
+    }
+}
+
+/** Columns the Show buttons hide: none on All, every other measure's columns otherwise. */
+function catalogMeasureHiddenColumns() {
+    const measure = readCatalogSplitState().measure;
+    if (!CATALOG_SPLIT_MEASURES[measure]) return [];
+    return Object.keys(CATALOG_MEASURE_COLS).filter(function(key) { return key !== measure; })
+        .reduce(function(cols, key) { return cols.concat(CATALOG_MEASURE_COLS[key]); }, []);
 }
 
 function parseCatalogSplitValues(raw) {
@@ -1495,8 +1488,19 @@ function paintCatalogSplitCell(cell, values, widths, measure) {
 
 function renderCatalogSplitBars(table) {
     const state = readCatalogSplitState();
-    const rowCells = Array.from(table.querySelectorAll('tbody td[data-col="split"]'));
-    if (!rowCells.length) return;
+    document.querySelectorAll('[data-split-measure]').forEach(function(button) {
+        button.setAttribute('aria-pressed', String(button.dataset.splitMeasure === state.measure));
+    });
+    document.querySelectorAll('[data-split-scale]').forEach(function(button) {
+        button.setAttribute('aria-pressed', String(button.dataset.splitScale === state.scale));
+    });
+    document.querySelectorAll('[data-split-scales]').forEach(function(group) {
+        group.hidden = !CATALOG_SPLIT_MEASURES[state.measure];
+    });
+    // All shows every column and no bars
+    table.classList.toggle('cl-show-all', !CATALOG_SPLIT_MEASURES[state.measure]);
+    const rowCells = Array.from(table.querySelectorAll('tbody .cl-split'));
+    if (!rowCells.length || !CATALOG_SPLIT_MEASURES[state.measure]) return;
     const attribute = 'split' + state.measure.charAt(0).toUpperCase() + state.measure.slice(1);
     const rows = rowCells.map(function(cell) { return { cell: cell, values: parseCatalogSplitValues(cell.dataset[attribute]) }; });
     const maxTotal = rows.reduce(function(max, row) { return Math.max(max, row.values.total); }, 0);
@@ -1507,27 +1511,22 @@ function renderCatalogSplitBars(table) {
         Object.keys(sum).forEach(function(key) { sum[key] += row.values[key]; });
     });
     // A footer that carries its own split values (timeframe totals cover every period, not just loaded rows) wins.
-    table.querySelectorAll('tfoot td[data-col="split"]').forEach(function(cell) {
+    table.querySelectorAll('tfoot .cl-split').forEach(function(cell) {
         const values = cell.dataset[attribute] ? parseCatalogSplitValues(cell.dataset[attribute]) : sum;
         paintCatalogSplitCell(cell, values, catalogSplitWidths(values, 'share', values.total), state.measure);
-    });
-
-    document.querySelectorAll('[data-split-measure]').forEach(function(button) {
-        button.setAttribute('aria-pressed', String(button.dataset.splitMeasure === state.measure));
-    });
-    document.querySelectorAll('[data-split-scale]').forEach(function(button) {
-        button.setAttribute('aria-pressed', String(button.dataset.splitScale === state.scale));
     });
 }
 
 function initializeCatalogSplitBars(table) {
-    if (!table.querySelector('td[data-col="split"]')) return;
+    if (!table.querySelector('.cl-split')) return;
     document.querySelectorAll('[data-split-measure], [data-split-scale]').forEach(function(button) {
         button.addEventListener('click', function() {
             const state = readCatalogSplitState();
-            if (CATALOG_SPLIT_MEASURES[button.dataset.splitMeasure]) state.measure = button.dataset.splitMeasure;
+            const measure = button.dataset.splitMeasure;
+            if (measure) writeCatalogMeasure(CATALOG_SPLIT_MEASURES[measure] ? measure : 'all');
             if (button.dataset.splitScale) state.scale = button.dataset.splitScale === 'volume' ? 'volume' : 'share';
             renderCatalogSplitBars(table);
+            applyCatalogHiddenColumns(table);
         });
     });
     renderCatalogSplitBars(table);

@@ -857,6 +857,10 @@
     color: #fff;
 }
 
+.cl-seg[hidden] {
+    display: none;
+}
+
 .cl-seg-btn[aria-pressed="true"] {
     background: color-mix(in srgb, #60a5fa 22%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, #60a5fa 45%, transparent);
@@ -984,64 +988,55 @@
     background: rgba(190, 242, 100, 0.08);
 }
 
+/* Same look as the detail pages' tables (The Mix): a card, small uppercase headers, hairline rows.
+   Every cell colour is opaque (--cl-bg / --cl-hover) so the floating header and pinned columns never show rows through. */
 .catalog-list-table-container {
     width: 100%;
     overflow-x: auto;
-    border: 1px solid #232327;
-    border-radius: 16px;
-    background: linear-gradient(180deg, #121214, #0d0d0f);
+    border: 1px solid rgba(161, 161, 170, 0.3);
+    border-radius: 18px;
+    background: #161618;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .catalog-list-table {
     --cl-rank-w: 52px;
+    --cl-bg: #161618;
+    --cl-hover: #1c1c1f;
+    --cl-hair: rgba(161, 161, 170, 0.15);
     width: max-content;
     min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
     table-layout: auto;
     color: #d4d4d8;
-    font-size: 13px;
+    font-size: 12.5px;
 }
 
 .catalog-list-table th,
 .catalog-list-table td {
-    padding: 11px 12px;
-    border-bottom: 1px solid #1d1d21;
+    height: 40px;
+    padding: 0 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     vertical-align: middle;
     white-space: nowrap;
 }
 
 .catalog-list-table thead th {
-    background: #141417;
-    color: #a1a1aa;
-    font-size: 12px;
-    font-weight: 600;
-    text-align: left;
-}
-
-.catalog-list-table thead th.numeric-cell {
-    text-align: right;
-}
-
-/* Group band row */
-.catalog-list-table th.band {
-    padding: 8px 12px 6px;
-    border-top: 3px solid transparent;
-    border-bottom: 1px solid #1d1d21;
-    font-size: 10.5px;
+    height: 34px;
+    border-bottom-color: var(--cl-hair);
+    background: var(--cl-bg);
+    color: rgba(212, 212, 216, 0.62);
+    font-size: 9.5px;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
     text-align: left;
 }
 
-.catalog-list-table th.band + th.band {
-    border-left: 1px solid #1d1d21;
+.catalog-list-table thead th.numeric-cell {
+    text-align: right;
 }
-
-.catalog-list-table th.band-catalog { border-top-color: #c4b5fd; color: #c4b5fd; }
-.catalog-list-table th.band-winning { border-top-color: #6ee7b7; color: #6ee7b7; }
-.catalog-list-table th.band-male { border-top-color: #60a5fa; color: #93c5fd; }
 
 /* Sortable headers */
 .cl-th-inner {
@@ -1064,21 +1059,20 @@
 .catalog-list-table thead th.sort-desc,
 .catalog-list-table thead th.sort-asc:hover,
 .catalog-list-table thead th.sort-desc:hover {
-    background: #1c1c20;
-    color: #ecfccb;
-    box-shadow: inset 0 -2px 0 #bef264;
+    color: #f4f4f5;
 }
 
 .cl-sort-badge {
     display: inline-flex;
     align-items: center;
-    height: 18px;
-    padding: 0 6px;
+    height: 16px;
+    padding: 0 5px;
     border-radius: 999px;
-    background: #bef264;
-    color: #1a2e05;
-    font-size: 10.5px;
-    font-weight: 800;
+    background: rgba(255, 255, 255, 0.12);
+    color: #f4f4f5;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0;
     line-height: 1;
 }
 
@@ -1171,7 +1165,7 @@
 }
 
 .catalog-list-table tbody tr.catalog-list-row:hover td {
-    background: #16161a;
+    background: var(--cl-hover);
 }
 
 .catalog-list-table .numeric-cell {
@@ -1197,18 +1191,14 @@
     font-weight: 600;
 }
 
-.catalog-list-table td.rank-1 { color: #fcd34d; }
-.catalog-list-table td.rank-2 { color: #e4e4e7; }
-.catalog-list-table td.rank-3 { color: #f0a868; }
-
 .catalog-list-table .name-cell,
 .catalog-list-table .name-col {
     min-width: 200px;
 }
 
 .catalog-list-table .name-cell {
-    color: #f4f4f5;
-    font-weight: 700;
+    color: #f2f2f4;
+    font-weight: 600;
 }
 
 /* Name opens the catalog detail page; the rest of the row still opens the filtered Artists list */
@@ -1230,9 +1220,8 @@
 }
 
 .catalog-list-table td.is-sorted {
-    background: rgba(190, 242, 100, 0.04);
     color: #f4f4f5;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .catalog-list-table td.winning-period-cell.is-zero {
@@ -1241,26 +1230,31 @@
 
 .catalog-list-table td.pct-cell.male-lean {
     color: #93c5fd;
-    font-weight: 600;
 }
 
 .catalog-list-table td.pct-cell.female-lean {
     color: #f9a8d4;
-    font-weight: 600;
 }
 
-/* Gender split bar: male, female and other segments in one slim track */
-.catalog-list-table .split-cell {
-    min-width: 150px;
-}
-
+/* Gender split bar under the name: male, female and other segments in one slim track, as on the detail pages.
+   On All the table shows every column and no bars. */
 .catalog-list-table .cl-split {
     display: flex;
     width: 100%;
-    height: 8px;
+    height: 5px;
+    margin-top: 6px;
     overflow: hidden;
     border-radius: 999px;
     background: #232327;
+}
+
+.catalog-list-table.cl-show-all .cl-split {
+    display: none;
+}
+
+.catalog-list-table tbody .name-cell {
+    padding-top: 7px;
+    padding-bottom: 7px;
 }
 
 .catalog-list-table .cl-split i {
@@ -1347,31 +1341,16 @@
 
 /* Totals row */
 .catalog-list-table tfoot td {
-    border-top: 1px solid #2a2a2e;
+    border-top: 1px solid var(--cl-hair);
     border-bottom: 0;
-    background: #141417;
+    background: var(--cl-bg);
     color: #f4f4f5;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .catalog-list-table tfoot .name-cell {
     color: #a1a1aa;
     font-weight: 600;
-}
-
-/* Column group shading: every other pair (count + %) or single column gets a faint tint of its band colour.
-   Painted as a background-image layer so it sits on top of the opaque header / hover / sorted / totals colours
-   (!important because those rules use the background shorthand, which would reset the layer). */
-.catalog-list-table [data-shade="catalog"] {
-    background-image: linear-gradient(rgba(196, 181, 253, 0.055), rgba(196, 181, 253, 0.055)) !important;
-}
-
-.catalog-list-table [data-shade="male"] {
-    background-image: linear-gradient(rgba(96, 165, 250, 0.07), rgba(96, 165, 250, 0.07)) !important;
-}
-
-.catalog-list-table [data-shade="winning"] {
-    background-image: linear-gradient(rgba(110, 231, 183, 0.05), rgba(110, 231, 183, 0.05)) !important;
 }
 
 /* Hidden columns (Column menu > Hide column) */
@@ -1382,14 +1361,12 @@
 /* Pinned # and name columns (desktop only) */
 @media (min-width: 769px) {
     .catalog-list-table .pin-rank,
-    .catalog-list-table .pin-name,
-    .catalog-list-table .pin-band {
+    .catalog-list-table .pin-name {
         position: sticky;
         z-index: 2;
     }
 
-    .catalog-list-table .pin-rank,
-    .catalog-list-table .pin-band {
+    .catalog-list-table .pin-rank {
         left: 0;
     }
 
@@ -1399,35 +1376,21 @@
     }
 
     .catalog-list-table thead .pin-rank,
-    .catalog-list-table thead .pin-name,
-    .catalog-list-table thead .pin-band {
+    .catalog-list-table thead .pin-name {
         z-index: 3;
-        background: #141417;
-    }
-
-    .catalog-list-table thead .pin-name.sort-asc,
-    .catalog-list-table thead .pin-name.sort-desc {
-        background: #1c1c20;
-        box-shadow: inset 0 -2px 0 #bef264, 6px 0 10px -6px rgba(0, 0, 0, 0.9);
+        background: var(--cl-bg);
     }
 
     .catalog-list-table tbody td.pin-rank,
-    .catalog-list-table tbody td.pin-name {
-        background: #111113;
-    }
-
-    .catalog-list-table tbody td.pin-name.is-sorted {
-        background: #181a16;
+    .catalog-list-table tbody td.pin-name,
+    .catalog-list-table tfoot td.pin-rank,
+    .catalog-list-table tfoot td.pin-name {
+        background: var(--cl-bg);
     }
 
     .catalog-list-table tbody tr.catalog-list-row:hover td.pin-rank,
     .catalog-list-table tbody tr.catalog-list-row:hover td.pin-name {
-        background: #16161a;
-    }
-
-    .catalog-list-table tfoot td.pin-rank,
-    .catalog-list-table tfoot td.pin-name {
-        background: #141417;
+        background: var(--cl-hover);
     }
 }
 
@@ -1438,8 +1401,9 @@
 
     .catalog-list-table th,
     .catalog-list-table td {
-        padding: 10px;
+        padding: 0 10px;
     }
+
 
     .catalog-list-table .name-cell,
     .catalog-list-table .name-col {

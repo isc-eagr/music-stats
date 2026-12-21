@@ -136,21 +136,21 @@ class CatalogRowTemplateTest {
         assertThat(doc.select("#cardView, #tfGrid, #viewToggle")).isEmpty();
         assertThat(doc.selectFirst("#tableView").attr("style")).doesNotContain("display");
 
-        // Same structure as the catalog tables: bands, split controls, Columns button, then Winners instead of Winning periods
+        // Same structure as the catalog tables: Show buttons, Columns button, one header row; no Primary / Legacy here
         assertThat(doc.select("table#catalogListTable.catalog-list-table.sticky-head")).hasSize(1);
         assertThat(doc.selectFirst("#catalogListTable").parent().hasClass("table-scroll")).isTrue();
-        assertThat(doc.select("[data-split-measure]")).hasSize(5);
+        assertThat(doc.select("[data-split-measure]")).hasSize(6);
         assertThat(doc.select("#catalogColumnsBtn")).hasSize(1);
-        assertThat(doc.select("thead tr.cl-band-row th.band:not(.band-blank)").eachText())
-                .containsExactly("Totals", "Male", "Winners");
+        assertThat(doc.select("#catalogListTable thead tr")).hasSize(1);
         assertThat(doc.select("thead tr.cl-head-row th").eachAttr("data-col")).containsExactly(
-                "rank", "name", "chart", "split",
-                "artists", "albums", "songs", "plays", "primary", "legacy", "time",
+                "rank", "name", "chart",
+                "artists", "albums", "songs", "plays", "time",
                 "mcartists", "maleartist", "mcalbums", "malealbum", "mcsongs", "malesong",
                 "mcplays", "maleplay", "mctime", "maletime",
                 "maledays", "wgender", "wgenre", "wethnicity", "wlanguage", "wcountry");
         assertThat(doc.selectFirst("th[data-col=mcartists]").attr("data-sort-key")).isEqualTo("maleartists");
-        assertThat(doc.selectFirst("th[data-col=primary]").attr("data-sort-key")).isEqualTo("primary_plays");
+        assertThat(doc.selectFirst("th[data-col=wgenre]").text()).startsWith("Top genre");
+        assertThat(doc.select("option[value=primary_plays], option[value=legacy_plays]")).isEmpty();
         assertThat(doc.selectFirst("th[data-col=plays]").hasClass("sort-desc")).isTrue();
 
         Element row = doc.selectFirst("#catalogListTable tbody tr.catalog-list-row.timeframe-list-row");
@@ -161,14 +161,14 @@ class CatalogRowTemplateTest {
         Element period = row.selectFirst("td[data-col=name] a.cl-name-link");
         assertThat(period.attr("href")).isEqualTo("/weeks/2026-W45");
         assertThat(period.text()).isEqualTo("Week 45, 2026");
-        assertThat(row.selectFirst("td[data-col=split]").attr("data-split-plays")).isEqualTo("1412,218,12");
+        assertThat(row.selectFirst("td[data-col=name] .cl-split").attr("data-split-plays")).isEqualTo("1412,218,12");
         // Chart status sits right after the period; not a perfect male week, so the name does not glow
         assertThat(row.select("td[data-col=chart] a.chart-status-badge.finalized").attr("href")).isEqualTo("/charts/weekly/2026-W45");
         assertThat(period.hasClass("tf-perfect-male")).isFalse();
 
-        // Every count opens its list for the week in a new tab: plays and time sort the songs, primary / legacy
-        // keep one account, male counts keep male artists, and Male Days opens the male days of the week
-        for (String col : List.of("artists", "albums", "songs", "plays", "primary", "legacy", "time",
+        // Every count opens its list for the week in a new tab: plays and time sort the songs,
+        // male counts keep male artists, and Male Days opens the male days of the week
+        for (String col : List.of("artists", "albums", "songs", "plays", "time",
                 "mcartists", "mcalbums", "mcsongs", "mcplays", "mctime", "maledays")) {
             assertThat(row.select("td[data-col=" + col + "] > a.cl-count-link[target=_blank]")).as(col).hasSize(1);
         }
@@ -177,15 +177,11 @@ class CatalogRowTemplateTest {
         assertThat(row.selectFirst("td[data-col=artists] a").text()).isEqualTo("48");
         assertThat(row.selectFirst("td[data-col=plays] a").attr("href")).startsWith("/songs?listenedDateFrom=2026-11-02&listenedDateTo=2026-11-08&periodLabel=")
                 .endsWith("&sortby=plays&sortdir=desc&view=table");
-        assertThat(row.selectFirst("td[data-col=primary] a").attr("href")).contains("&account=vatito&accountMode=includes");
-        assertThat(row.selectFirst("td[data-col=legacy] a").attr("href")).contains("&account=robertlover&accountMode=includes");
         assertThat(row.selectFirst("td[data-col=mcartists] a").attr("href")).startsWith("/artists?")
                 .endsWith("&gender=2&genderMode=includes&view=table");
         assertThat(row.selectFirst("td[data-col=maledays] a").attr("href"))
                 .isEqualTo("/days?dateFrom=02/11/2026&dateTo=08/11/2026&winningGender=2&winningGenderMode=includes");
         assertThat(row.selectFirst("td[data-col=plays]").text()).isEqualTo("1642");
-        assertThat(row.selectFirst("td[data-col=primary]").text()).isEqualTo("1600");
-        assertThat(row.selectFirst("td[data-col=legacy]").text()).isEqualTo("42");
         assertThat(row.selectFirst("td[data-col=time]").attr("data-seconds")).isEqualTo("137000");
         assertThat(row.selectFirst("td[data-col=mcartists]").text()).isEqualTo("40");
         assertThat(row.selectFirst("td[data-col=maleartist]").text()).isEqualTo("83.3%");
@@ -201,11 +197,10 @@ class CatalogRowTemplateTest {
         // Totals come from the server: every matching week, not only the loaded page. No "% of total" columns here.
         assertThat(doc.select("[data-share-of]")).isEmpty();
         Element foot = doc.selectFirst("#catalogListTable tfoot tr.cl-total-row");
-        assertThat(foot.selectFirst("td[data-col=name]").text()).isEqualTo("Total of 10 weeks");
+        assertThat(foot.selectFirst("td[data-col=name] > span").text()).isEqualTo("Total of 10 weeks");
         assertThat(foot.selectFirst("td[data-col=plays]").text()).isEqualTo("16420");
-        assertThat(foot.selectFirst("td[data-col=primary]").text()).isEqualTo("16000");
         assertThat(foot.selectFirst("td[data-col=time]").attr("data-seconds")).isEqualTo("1370000");
-        assertThat(foot.selectFirst("td[data-col=split]").attr("data-split-plays")).isEqualTo("14120,2180,120");
+        assertThat(foot.selectFirst("td[data-col=name] .cl-split").attr("data-split-plays")).isEqualTo("14120,2180,120");
         assertThat(foot.selectFirst("td[data-col=maleplay]").text()).isEqualTo("86.0%");
         assertThat(foot.select("td[data-total]")).isEmpty();
     }
@@ -223,7 +218,6 @@ class CatalogRowTemplateTest {
 
         Document doc = render("timeframes/list", "#tableView", model);
         assertThat(doc.select("thead tr.cl-head-row th[data-col=maledays]")).isEmpty();
-        assertThat(doc.selectFirst("th.band-winning").attr("colspan")).isEqualTo("5");
         assertThat(doc.selectFirst("tbody tr.no-data td").attr("colspan"))
                 .isEqualTo(String.valueOf(doc.select("thead tr.cl-head-row th").size()));
         assertThat(doc.select("tfoot")).isEmpty();

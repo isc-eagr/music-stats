@@ -304,92 +304,6 @@
     border-color: var(--uw-t);
 }
 
-/* ── Stepper (styled like the detail tab bar) ── */
-.wizard-steps {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
-    padding: 3px;
-    border: 1px solid var(--uw-hair);
-    border-radius: 11px;
-    background: rgba(0, 0, 0, 0.22);
-}
-
-.wizard-step {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    padding: 4px 10px;
-    border-radius: 8px;
-    color: var(--uw-mut);
-    transition: background 0.15s ease, color 0.15s ease;
-}
-
-.wizard-step-number {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 22px;
-    height: 22px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.04);
-    font: 700 11px var(--uw-num);
-    color: inherit;
-}
-
-.uw-step-check {
-    display: none;
-    width: 14px;
-    height: 14px;
-}
-
-.uw-step-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    line-height: 1.2;
-}
-
-.uw-step-k {
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    opacity: 0.7;
-}
-
-.uw-step-l {
-    font-size: 12.5px;
-    font-weight: 600;
-}
-
-.wizard-step.active {
-    color: #fff;
-    background: rgba(var(--uw-rgb), 0.22);
-    box-shadow: inset 0 0 0 1px var(--uw-tintb);
-}
-
-.wizard-step.active .wizard-step-number {
-    border-color: var(--uw-c);
-    background: var(--uw-c);
-    color: var(--uw-ink);
-}
-
-.wizard-step.completed { color: var(--uw-t); }
-
-.wizard-step.completed .wizard-step-number {
-    border-color: var(--uw-tintb);
-    background: var(--uw-tint);
-    color: var(--uw-t);
-}
-
-.wizard-step.completed .uw-step-n { display: none; }
-.wizard-step.completed .uw-step-check { display: block; }
-
 /* ── The play being processed ──
    Read-only summary: a raised, lighter card with a theme accent stripe, so it
    never reads like the recessed dark input wells and result lists below it. */
@@ -407,6 +321,7 @@
     border-radius: 12px;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.025) 100%);
     box-shadow: inset 3px 0 0 var(--uw-c), 0 6px 16px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
 }
 
 .uw-play--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -457,6 +372,61 @@
     width: 12px;
     height: 12px;
 }
+
+/* Create wizard: the Artist / Album / Song cells are also the stepper.
+   The active step gets a theme tint and underline, earlier steps a check. */
+.uw-play-step .uw-play-l {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.uw-step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    font: 700 9.5px var(--uw-num);
+    letter-spacing: 0;
+    color: var(--uw-mut);
+}
+
+.uw-step-check {
+    display: none;
+    width: 10px;
+    height: 10px;
+}
+
+.uw-play-step { transition: background 0.15s ease, box-shadow 0.15s ease; }
+
+.uw-play-step.active {
+    background: rgba(var(--uw-rgb), 0.16);
+    box-shadow: inset 0 -2px 0 var(--uw-c);
+}
+
+.uw-play-step.active .uw-play-l { color: #fff; }
+
+.uw-play-step.active .uw-step-badge {
+    border-color: var(--uw-c);
+    background: var(--uw-c);
+    color: var(--uw-ink);
+}
+
+.uw-play-step.completed .uw-play-l { color: var(--uw-t); }
+
+.uw-play-step.completed .uw-step-badge {
+    border-color: var(--uw-tintb);
+    background: var(--uw-tint);
+    color: var(--uw-t);
+}
+
+.uw-play-step.completed .uw-step-n { display: none; }
+.uw-play-step.completed .uw-step-check { display: block; }
 
 .uw-play-count {
     align-items: flex-end;
@@ -980,8 +950,6 @@
     .unmatched-modal-body { gap: 12px; padding: 12px 12px 14px; }
     .unmatched-modal-footer { padding: 8px 12px 10px; border-radius: 0 0 15px 15px; }
     .wizard-nav { margin: 0 -12px -14px; padding: 10px 12px; border-radius: 0 0 15px 15px; }
-    .uw-step-k { display: none; }
-    .wizard-step { gap: 6px; padding: 5px 6px; }
     .uw-play, .uw-play--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .uw-play-cell:nth-child(odd) { border-left: 0; }
     .uw-play-cell:nth-child(n+3) { border-top: 1px solid var(--uw-hair); }

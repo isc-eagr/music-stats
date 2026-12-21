@@ -291,6 +291,15 @@ class TemplateContractTest {
     }
 
     @Test
+    void streamTogglesHideTheSvgChartsByAttribute() throws IOException {
+        // An SVG element has no hidden property: setting svg.hidden does nothing, so the first chart never changes
+        for (String file : List.of("timeframe-detail.js", "catalog-detail.js")) {
+            String js = Files.readString(Path.of("src/main/resources/static/js", file), StandardCharsets.UTF_8);
+            assertThat(js).as(file).contains("svg.toggleAttribute('hidden'").doesNotContain("svg.hidden =");
+        }
+    }
+
+    @Test
     void catalogToolbarUsesPillControls() throws IOException {
         Document saved = parse("fragments/saved-filters.html");
         Element savedToggle = saved.selectFirst(".saved-filters > button.saved-filters-toggle");
@@ -840,7 +849,7 @@ class TemplateContractTest {
                 .contains("function ctPeakChip(value, family, atPeak, unit)");
 
         Document catalogTable = parse("fragments/catalog-list-table.html");
-        assertThat(catalogTable.select("tr.cl-band-row")).hasSize(2);
+        assertThat(catalogTable.select("tr.cl-band-row")).isEmpty();
         assertThat(catalogTable.select("tfoot")).hasSize(2);
         assertThat(read("fragments/catalog-list-table.html")).doesNotContain("Click a sortable column header");
     }

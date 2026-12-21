@@ -67,35 +67,25 @@
                 </button>
             </div>
             <div class="unmatched-modal-body">
-                <!-- Wizard Steps Indicator -->
-                <div class="wizard-steps">
-                    <div class="wizard-step active" id="wizardStep1Indicator">
-                        <span class="wizard-step-number"><span class="uw-step-n">1</span><svg class="uw-ico uw-step-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
-                        <span class="uw-step-text"><span class="uw-step-k">Step 1</span><span class="uw-step-l">Artist</span></span>
-                    </div>
-                    <div class="wizard-step" id="wizardStep2Indicator">
-                        <span class="wizard-step-number"><span class="uw-step-n">2</span><svg class="uw-ico uw-step-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
-                        <span class="uw-step-text"><span class="uw-step-k">Step 2</span><span class="uw-step-l">Album</span></span>
-                    </div>
-                    <div class="wizard-step" id="wizardStep3Indicator">
-                        <span class="wizard-step-number"><span class="uw-step-n">3</span><svg class="uw-ico uw-step-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
-                        <span class="uw-step-text"><span class="uw-step-k">Step 3</span><span class="uw-step-l">Song</span></span>
-                    </div>
-                </div>
-
-                <!-- Play being processed, with the artist / album picked in the earlier steps under each value -->
+                <!-- Play being processed. The Artist / Album / Song cells double as the step indicator
+                     (active step highlighted, earlier steps checked, with what was picked under the value) -->
                 <div class="uw-play-block">
                     <span class="uw-cap">Last.fm play</span>
                     <div class="uw-play" id="wizardPlayInfo">
-                        <div class="uw-play-cell">
-                            <span class="uw-play-l">Artist</span><span class="uw-play-v" id="wizardArtistName"></span>
+                        <div class="uw-play-cell uw-play-step active" id="wizardStep1Indicator">
+                            <span class="uw-play-l"><span class="uw-step-badge"><span class="uw-step-n">1</span><svg class="uw-ico uw-step-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Artist</span>
+                            <span class="uw-play-v" id="wizardArtistName"></span>
                             <span class="uw-play-pick" id="wizardArtistPick" hidden><svg class="uw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="wizardArtistPickText"></span></span>
                         </div>
-                        <div class="uw-play-cell">
-                            <span class="uw-play-l">Album</span><span class="uw-play-v" id="wizardAlbumName"></span>
+                        <div class="uw-play-cell uw-play-step" id="wizardStep2Indicator">
+                            <span class="uw-play-l"><span class="uw-step-badge"><span class="uw-step-n">2</span><svg class="uw-ico uw-step-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Album</span>
+                            <span class="uw-play-v" id="wizardAlbumName"></span>
                             <span class="uw-play-pick" id="wizardAlbumPick" hidden><svg class="uw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="wizardAlbumPickText"></span></span>
                         </div>
-                        <div class="uw-play-cell"><span class="uw-play-l">Song</span><span class="uw-play-v" id="wizardSongName"></span></div>
+                        <div class="uw-play-cell uw-play-step" id="wizardStep3Indicator">
+                            <span class="uw-play-l"><span class="uw-step-badge"><span class="uw-step-n">3</span><svg class="uw-ico uw-step-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Song</span>
+                            <span class="uw-play-v" id="wizardSongName"></span>
+                        </div>
                         <div class="uw-play-cell uw-play-count"><span class="uw-play-l">Plays</span><span class="uw-play-v uw-num" id="wizardPlayCount"></span></div>
                     </div>
                 </div>

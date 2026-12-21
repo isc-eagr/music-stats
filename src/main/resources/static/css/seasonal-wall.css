@@ -401,12 +401,13 @@ a.sw-placeholder:hover {
 .sw-female .sw-artist-name { color: var(--co-female-text); }
 
 .sw-avatar {
+    /* Artist portrait, 2:3 like every artist image */
     display: inline-flex;
     flex: none;
-    width: 30px;
-    height: 30px;
+    width: 22px;
+    height: 33px;
     overflow: hidden;
-    border-radius: 50%;
+    border-radius: 4px;
     background: #26262b;
 }
 

@@ -56,6 +56,23 @@
     color: var(--hm-mut);
 }
 
+/* ── Layout: stats on the left, the birthdays rail on the right ── */
+.hm-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 18px;
+    align-items: start;
+}
+
+.hm-layout.no-rail { grid-template-columns: minmax(0, 1fr); }
+
+.hm-main {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+}
+
 /* ── Stat tiles ── */
 .hm-tiles {
     display: grid;
@@ -249,8 +266,12 @@ a.hm-tile:hover {
 .hm-dot.is-other { background: var(--hm-other); }
 
 /* ── Narrow windows ── */
-@media (max-width: 1200px) {
+@media (max-width: 1300px) {
     .hm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1100px) {
+    .hm-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 768px) {

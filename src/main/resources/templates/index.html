@@ -8,8 +8,9 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=13)}" />
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}" />
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=12)}" />
-    <link rel="stylesheet" th:href="@{/css/home.css(v=1)}" />
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=20)}" />
+    <link rel="stylesheet" th:href="@{/css/home.css(v=2)}" />
+    <link rel="stylesheet" th:href="@{/css/birthdays.css(v=4)}" />
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -21,6 +22,8 @@
             <p class="hm-sub">Explore your music library</p>
         </div>
 
+        <div class="hm-layout" th:classappend="${birthdays.isEmpty()} ? 'no-rail'">
+        <div class="hm-main">
         <div class="hm-tiles">
             <a class="hm-tile" th:href="@{/artists}">
                 <span class="hm-tile-top">
@@ -81,6 +84,11 @@
 
         <!-- Same panels as When you listen on the detail Plays tab, over every play in the library -->
         <section th:replace="~{fragments/detail-sections :: when('When you listen', ${rhythm}, true, true)}"></section>
+        </div>
+
+        <!-- Birthdays rail on the right; it drops below the stats on narrower screens -->
+        <aside th:replace="~{fragments/birthdays :: birthdays(${birthdays})}"></aside>
+        </div>
     </main>
 
     <!-- One gender split row: label, blue/pink/gray bar, male and female share with their counts (hours for Time) -->

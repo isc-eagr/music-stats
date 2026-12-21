@@ -52,7 +52,7 @@
             <div class="rg-podium">
                 <a th:if="${c.second != null}" class="rg-runner" th:href="@{${base} + ${c.second.itemId}}">
                     <span class="rg-pos is-2">#2</span>
-                    <span class="rg-thumb is-2" th:if="${r.type != 'genre'}" th:classappend="${r.type == 'song'} ? 'cover-ph-song'"><img th:src="@{${base} + ${c.second.itemId} + ${img}(thumbnail=true)}" alt="" onerror="this.remove()"></span>
+                    <span class="rg-thumb is-2" th:if="${r.type != 'genre'}" th:classappend="${r.type == 'song' ? 'cover-ph-song' : (r.type == 'artist' ? 'is-artist' : '')}"><img th:src="@{${base} + ${c.second.itemId} + ${img}(thumbnail=true)}" alt="" onerror="this.remove()"></span>
                     <span class="rg-dot" th:classappend="'is-' + ${c.second.tone}"></span>
                     <span class="rg-runner-n">
                         <b th:text="${c.second.name}">Bad Bunny</b>
@@ -62,7 +62,7 @@
                 </a>
                 <a th:if="${c.third != null}" class="rg-runner" th:href="@{${base} + ${c.third.itemId}}">
                     <span class="rg-pos is-3">#3</span>
-                    <span class="rg-thumb is-3" th:if="${r.type != 'genre'}" th:classappend="${r.type == 'song'} ? 'cover-ph-song'"><img th:src="@{${base} + ${c.third.itemId} + ${img}(thumbnail=true)}" alt="" onerror="this.remove()"></span>
+                    <span class="rg-thumb is-3" th:if="${r.type != 'genre'}" th:classappend="${r.type == 'song' ? 'cover-ph-song' : (r.type == 'artist' ? 'is-artist' : '')}"><img th:src="@{${base} + ${c.third.itemId} + ${img}(thumbnail=true)}" alt="" onerror="this.remove()"></span>
                     <span class="rg-dot" th:classappend="'is-' + ${c.third.tone}"></span>
                     <span class="rg-runner-n">
                         <b th:text="${c.third.name}">Rihanna</b>

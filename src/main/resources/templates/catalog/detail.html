@@ -8,12 +8,13 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=14)}">
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=15)}">
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=20)}">
     <link rel="stylesheet" th:href="@{/css/top-lists.css(v=2)}">
     <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=2)}">
-    <script defer th:src="@{/js/catalog-detail.js(v=4)}"></script>
+    <script defer th:src="@{/js/catalog-detail.js(v=6)}"></script>
     <script defer th:src="@{/js/catalog-slice.js(v=1)}"></script>
     <script defer th:src="@{/js/top-lists.js(v=2)}"></script>
+    <script defer th:src="@{/js/mix-table.js(v=2)}"></script>
 </head>
 <body>
 <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -56,49 +57,44 @@
         <div th:replace="~{fragments/detail-sections :: bars(${d.bars})}"></div>
     </section>
 
-    <!-- Plays (or time) per year by gender, with the rank among its peers under each year -->
+    <!-- Artists, albums, songs, plays or time per year by gender, with the rank among its peers under each year -->
     <section class="dt-card cd-card cd-years" th:if="${!#lists.isEmpty(d.years)}" data-cd-years>
         <div class="cd-head">
             <p class="dt-cap">Over the years</p>
             <div class="cd-head-r">
                 <span class="cd-legend"><i class="is-m"></i>Male<i class="is-f"></i>Female</span>
                 <div class="cd-toggle" role="group" aria-label="Measure">
-                    <button type="button" class="is-on" aria-pressed="true" data-cd-measure="plays">Plays</button>
-                    <button type="button" aria-pressed="false" data-cd-measure="time">Time</button>
+                    <button th:each="m : ${d.measures()}" type="button" th:classappend="${m.id == 'plays'} ? 'is-on'"
+                            th:attr="aria-pressed=${m.id == 'plays'},data-cd-measure=${m.id}" th:text="${m.label}">Plays</button>
                 </div>
             </div>
         </div>
-        <svg class="cd-stream" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img"
-             th:attr="aria-label=${d.name} + ' plays per year by gender'" data-cd-stream="plays">
-            <path class="is-m" th:attr="d=${d.playsStream.male}"/>
-            <path class="is-o" th:attr="d=${d.playsStream.other}"/>
-            <path class="is-f" th:attr="d=${d.playsStream.female}"/>
-        </svg>
-        <svg class="cd-stream" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" hidden
-             th:attr="aria-label=${d.name} + ' time listened per year by gender'" data-cd-stream="time">
-            <path class="is-m" th:attr="d=${d.timeStream.male}"/>
-            <path class="is-o" th:attr="d=${d.timeStream.other}"/>
-            <path class="is-f" th:attr="d=${d.timeStream.female}"/>
+        <svg th:each="ys : ${d.yearStreams}" class="cd-stream" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img"
+             th:attr="aria-label=${d.name} + ' ' + ${ys.measure} + ' per year by gender',data-cd-stream=${ys.measure}"
+             th:hidden="${ys.measure != 'plays'}">
+            <path class="is-m" th:attr="d=${ys.stream.male}"/>
+            <path class="is-o" th:attr="d=${ys.stream.other}"/>
+            <path class="is-f" th:attr="d=${ys.stream.female}"/>
         </svg>
         <div class="cd-pills" th:classappend="${#lists.size(d.years) > 10} ? 'is-dense'"
              th:style="|grid-template-columns: repeat(${#lists.size(d.years)}, minmax(0, 1fr))|">
             <div th:each="y : ${d.years}" class="cd-pill">
                 <span th:text="${y.label}">'05</span>
-                <div class="cd-pv" data-cd-pill="plays" th:title="${y.playsTitle}"
-                     th:insert="~{:: pv(${y.rank}, ${y.plays}, ${d.filtered})}"></div>
-                <div class="cd-pv" data-cd-pill="time" hidden th:title="${y.timeTitle}"
-                     th:insert="~{:: pv(${y.timeRank}, ${y.time}, ${d.filtered})}"></div>
+                <th:block th:each="v : ${y.values}">
+                    <div class="cd-pv" th:attr="data-cd-pill=${v.measure}" th:title="${v.title}"
+                         th:hidden="${v.measure != 'plays'}" th:insert="~{:: pv(${v.rank}, ${v.value}, ${d.filtered})}"></div>
+                </th:block>
             </div>
         </div>
         <p class="cd-note"><th:block th:if="${!d.filtered}">Pill = rank among <span th:text="${#strings.toLowerCase(d.dimension.plural)}">genres</span> that year, with the year's total under it</th:block><th:block
                 th:if="${d.filtered}">Pill = the year's total in this slice</th:block>
-            <span th:if="${d.playsStream.note != null}" data-cd-note="plays" th:text="' · ' + ${d.playsStream.note}"></span>
-            <span th:if="${d.timeStream.note != null}" data-cd-note="time" hidden th:text="' · ' + ${d.timeStream.note}"></span></p>
+            <span th:each="ys : ${d.yearStreams}" th:if="${ys.stream.note != null}" th:attr="data-cd-note=${ys.measure}"
+                  th:hidden="${ys.measure != 'plays'}" th:text="' · ' + ${ys.stream.note}"></span></p>
     </section>
 
-    <!-- Breakdown by another catalog (subgenres of a genre, countries of a subgenre, genres otherwise),
-         then the mix of the other catalogs, in one grid -->
-    <div th:replace="~{fragments/detail-sections :: mixes(${d.breakdownTitle}, ${d.breakdown}, ${d.mixes})}"></div>
+    <!-- The Mix: the breakdown catalog (subgenres of a genre, countries of a subgenre, genres otherwise) first,
+         then the other catalogs, one tab each -->
+    <section th:replace="~{fragments/detail-sections :: mix(${d.mix}, null)}"></section>
 
     <!-- Top artists, albums and songs of this item, all time -->
     <th:block th:if="${d.plays > 0}">

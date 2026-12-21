@@ -35,6 +35,7 @@ public class MusicBrainzController {
     private static final String MUSICBRAINZ_API = "https://musicbrainz.org/ws/2";
     private static final String USER_AGENT = "MusicStatsApp/1.0 ( isc.eagr@gmail.com )";
     private static final long RATE_LIMIT_MS = 1100; // 1.1 seconds between requests
+    private static final int MAX_ATTEMPTS = 4;
 
     private static long lastRequestTime = 0;
 
@@ -137,10 +138,13 @@ public class MusicBrainzController {
             }
             
         } catch (Exception e) {
-            System.err.println("MusicBrainz search error: " + e.getMessage());
-            e.printStackTrace();
+            // Do not hide failures as an empty list: the modal would say "No artists found"
+            System.err.println("MusicBrainz artist search error: " + e.getMessage());
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_GATEWAY,
+                    "MusicBrainz is busy or unreachable right now. Try again in a few seconds.");
         }
-        
+
         return results;
     }
 
@@ -486,6 +490,27 @@ public class MusicBrainzController {
      * Make HTTP request to MusicBrainz API
      */
     private String makeHttpRequest(String urlString) throws Exception {
+        // MusicBrainz answers 503 "server busy" (or 429) intermittently; retry a few times with backoff
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return makeSingleHttpRequest(urlString);
+            } catch (TransientHttpException e) {
+                if (attempt >= MAX_ATTEMPTS) {
+                    throw e;
+                }
+                Thread.sleep(1500L * attempt);
+                respectRateLimit();
+            }
+        }
+    }
+
+    private static class TransientHttpException extends RuntimeException {
+        TransientHttpException(int code) {
+            super("HTTP error: " + code);
+        }
+    }
+
+    private String makeSingleHttpRequest(String urlString) throws Exception {
         URI uri = new URI(urlString);
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
         connection.setRequestMethod("GET");
@@ -500,6 +525,8 @@ public class MusicBrainzController {
             try (InputStream is = connection.getInputStream()) {
                 return new String(is.readAllBytes(), StandardCharsets.UTF_8);
             }
+        } else if (responseCode == 503 || responseCode == 429) {
+            throw new TransientHttpException(responseCode);
         } else {
             throw new RuntimeException("HTTP error: " + responseCode);
         }

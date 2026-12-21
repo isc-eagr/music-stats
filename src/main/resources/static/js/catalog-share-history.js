@@ -19,9 +19,9 @@
     const MAX_KEYS = 100;
     const MEASURES = { plays: 'Plays', time: 'Play time', artists: 'Artists', albums: 'Albums', songs: 'Songs' };
 
-    // Muted colors that sit with the dark page.
-    const PALETTE = ['#5b8fb9', '#c9a04a', '#4f9a7f', '#b0739a', '#a39a5c', '#c07a52',
-        '#7f78c4', '#4f9fa1', '#c46f86', '#7f9a4a', '#9a826a', '#5a72b0'];
+    // One teal in ten shades, deepest for the top item (same family as the timeframe Mix over time): calmer than a
+    // set of colours, every step apart in lightness on the dark card, and never the gender blue or pink.
+    const PALETTE = ['#16554b', '#30665c', '#47786e', '#5d8a81', '#739c93', '#89afa7', '#a0c2ba', '#b7d5cf', '#cee9e3', '#e6fdf8'];
     const OTHER_GENDER_PALETTE = ['#8b7fc0', '#b9925a', '#5b9c94', '#8f9a5a'];
     const GENDER_COLORS = { male: '#5a8dcc', female: '#c96a98' };
     const REST_COLOR = [63, 63, 70];
@@ -54,14 +54,6 @@
 
     const hexRgb = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
 
-    function hslRgb(h, s, l) {
-        s /= 100; l /= 100;
-        const k = n => (n + h / 30) % 12;
-        const a = s * Math.min(l, 1 - l);
-        const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
-        return [f(0), f(8), f(4)].map(v => Math.round(v * 255));
-    }
-
     function assignColors() {
         colors = new Map([[REST, REST_COLOR]]);
         let otherGenders = 0;
@@ -72,8 +64,7 @@
                     : series.genderId === 1 ? hexRgb(GENDER_COLORS.female)
                     : hexRgb(OTHER_GENDER_PALETTE[otherGenders++ % OTHER_GENDER_PALETTE.length]));
             } else {
-                colors.set(series.key, index < PALETTE.length ? hexRgb(PALETTE[index])
-                    : hslRgb((index * 137.508) % 360, 38, 52));
+                colors.set(series.key, hexRgb(PALETTE[Math.min(index, PALETTE.length - 1)]));
             }
         });
     }
@@ -214,9 +205,9 @@
                         key: item.key,
                         data: shares[datasetIndex],
                         backgroundColor: rgba(item.key),
-                        borderColor: 'rgba(12, 12, 14, 0.55)',
+                        borderColor: rgba(item.key),
                         fill: 'stack',
-                        borderWidth: 1,
+                        borderWidth: 0,
                         pointRadius: item.values.map((_, i) => i === peakIndex ? 5 : isLeader(i) ? 2 : data.periods.length < 3 ? 4 : 0),
                         pointStyle: item.values.map((_, i) => i === peakIndex ? 'rectRot' : 'circle'),
                         pointBackgroundColor: item.values.map((_, i) => isLeader(i) && i !== peakIndex ? lighter(item.key) : rgba(item.key)),

@@ -7,7 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
-    <script th:src="@{/js/list-utils.js(v=3)}"></script>
+    <script th:src="@{/js/list-utils.js(v=4)}"></script>
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -117,7 +117,6 @@
                         <select id="sortBySelect" onchange="changeSortBy(this.value)">
                             <option value="albums" th:selected="${sortBy == 'albums'}">Album Count</option>
                             <option value="artists" th:selected="${sortBy == 'artists'}">Artist Count</option>
-                            <option value="legacy_plays" th:selected="${sortBy == 'legacy_plays'}">Legacy Plays</option>
                             <option value="malealbumpct" th:selected="${sortBy == 'malealbumpct'}">Male Album %</option>
                             <option value="malealbums" th:selected="${sortBy == 'malealbums'}">Male Album Count</option>
                             <option value="maleartistpct" th:selected="${sortBy == 'maleartistpct'}">Male Artist %</option>
@@ -131,7 +130,6 @@
                             <option value="maletime" th:selected="${sortBy == 'maletime'}">Male Time Listened</option>
                             <option value="period" th:selected="${sortBy == 'period'}">Period</option>
                             <option value="plays" th:selected="${sortBy == 'plays'}">Play Count</option>
-                            <option value="primary_plays" th:selected="${sortBy == 'primary_plays'}">Primary Plays</option>
                             <option value="random" th:selected="${sortBy == 'random'}">Random</option>
                             <option value="songs" th:selected="${sortBy == 'songs'}">Song Count</option>
                             <option value="time" th:selected="${sortBy == 'time'}">Time Listened</option>
@@ -775,51 +773,40 @@
                 <table class="sticky-head catalog-list-table" id="catalogListTable"
                        th:with="chartCol=${periodType == 'weeks' or periodType == 'seasons' or periodType == 'years'}">
                     <thead>
-                        <tr class="cl-band-row">
-                            <th class="band band-blank pin-band" colspan="2" data-band-cols="rank name"></th>
-                            <th th:if="${chartCol}" class="band band-blank" colspan="2" data-band-cols="chart split"></th>
-                            <th th:unless="${chartCol}" class="band band-blank" colspan="1" data-band-cols="split"></th>
-                            <th class="band band-catalog" colspan="7" data-band-cols="artists albums songs plays primary legacy time">Totals</th>
-                            <th class="band band-male" colspan="10" data-band-cols="mcartists maleartist mcalbums malealbum mcsongs malesong mcplays maleplay mctime maletime">Male</th>
-                            <th class="band band-winning" th:colspan="${periodType != 'days' ? 6 : 5}" data-band-cols="maledays wgender wgenre wethnicity wlanguage wcountry">Winners</th>
-                        </tr>
                         <tr class="cl-head-row">
                             <th class="rank-col pin-rank" data-col="rank">#</th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('name', 'period', 'Period', 'Period', 'name-col pin-name', 'desc')}"></th>
                             <th:block th:if="${chartCol}">
                                 <th th:replace="~{fragments/catalog-list-table :: col-th('chart', null, 'Chart', 'Chart Status', 'chart-col', null)}"></th>
                             </th:block>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('split', null, 'Split', 'Gender Split', 'split-cell', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('artists', 'artists', 'Artists', 'Artists', 'numeric-cell', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('albums', 'albums', 'Albums', 'Albums', 'numeric-cell', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('songs', 'songs', 'Songs', 'Songs', 'numeric-cell', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('plays', 'plays', 'Plays', 'Plays', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('primary', 'primary_plays', 'Primary', 'Primary Plays', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('legacy', 'legacy_plays', 'Legacy', 'Legacy Plays', 'numeric-cell', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('time', 'time', 'Time', 'Time', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcartists', 'maleartists', 'Artists', 'Male Artists', 'numeric-cell male-count-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Artists %', 'Male Artist %', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcalbums', 'malealbums', 'Albums', 'Male Albums', 'numeric-cell male-count-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Albums %', 'Male Album %', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcsongs', 'malesongs', 'Songs', 'Male Songs', 'numeric-cell male-count-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Songs %', 'Male Song %', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcplays', 'maleplays', 'Plays', 'Male Plays', 'numeric-cell male-count-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Plays %', 'Male Play %', 'numeric-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('mctime', 'maletime', 'Time', 'Male Time', 'numeric-cell male-count-cell', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('maletime', 'maletimepct', 'Time %', 'Male Time %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcartists', 'maleartists', 'Male artists', 'Male Artists', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('maleartist', 'maleartistpct', 'Male artists %', 'Male Artist %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcalbums', 'malealbums', 'Male albums', 'Male Albums', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('malealbum', 'malealbumpct', 'Male albums %', 'Male Album %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcsongs', 'malesongs', 'Male songs', 'Male Songs', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('malesong', 'malesongpct', 'Male songs %', 'Male Song %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mcplays', 'maleplays', 'Male plays', 'Male Plays', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('maleplay', 'maleplaypct', 'Male plays %', 'Male Play %', 'numeric-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('mctime', 'maletime', 'Male time', 'Male Time', 'numeric-cell male-count-cell', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('maletime', 'maletimepct', 'Male time %', 'Male Time %', 'numeric-cell', null)}"></th>
                             <th:block th:if="${periodType != 'days'}">
                                 <th th:replace="~{fragments/catalog-list-table :: col-th('maledays', 'maledays', 'Male Days', 'Male Days', 'numeric-cell', 'desc')}"></th>
                             </th:block>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('wgender', null, 'Gender', 'Winning Gender', '', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('wgenre', null, 'Genre', 'Winning Genre', '', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('wethnicity', null, 'Ethnicity', 'Winning Ethnicity', '', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('wlanguage', null, 'Language', 'Winning Language', '', null)}"></th>
-                            <th th:replace="~{fragments/catalog-list-table :: col-th('wcountry', null, 'Country', 'Winning Country', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wgender', null, 'Top gender', 'Winning Gender', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wgenre', null, 'Top genre', 'Winning Genre', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wethnicity', null, 'Top ethnicity', 'Winning Ethnicity', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wlanguage', null, 'Top language', 'Winning Language', '', null)}"></th>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('wcountry', null, 'Top country', 'Winning Country', '', null)}"></th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr th:if="${#lists.isEmpty(timeframes)}" class="no-data">
-                            <td th:colspan="${(periodType != 'days' ? 26 : 25) + (chartCol ? 1 : 0)}">No timeframes found</td>
+                            <td th:colspan="${(periodType != 'days' ? 23 : 22) + (chartCol ? 1 : 0)}">No timeframes found</td>
                         </tr>
                         <!-- tq: this period as list filters; dq: its dates as dd/MM/yyyy for the Days list -->
                         <tr th:each="tf, iterStat : ${timeframes}" class="catalog-list-row timeframe-list-row"
@@ -827,12 +814,13 @@
                                      dq=${'dateFrom=' + #strings.substring(tf.listenedDateFrom, 8, 10) + '/' + #strings.substring(tf.listenedDateFrom, 5, 7) + '/' + #strings.substring(tf.listenedDateFrom, 0, 4) + '&dateTo=' + #strings.substring(tf.listenedDateTo, 8, 10) + '/' + #strings.substring(tf.listenedDateTo, 5, 7) + '/' + #strings.substring(tf.listenedDateTo, 0, 4)}"
                             th:data-direct-url="@{'/' + ${periodType} + '/' + ${tf.periodKey}}">
                             <td class="rank-col pin-rank" data-col="rank"
-                                th:classappend="${startIndex + iterStat.index <= 3} ? ${'rank-' + (startIndex + iterStat.index)} : ''"
                                 th:text="${startIndex + iterStat.index}">1</td>
                             <!-- Perfect male periods (every share 100% male) make the name itself glow -->
                             <td class="name-cell pin-name" data-col="name"><a class="cl-name-link" th:classappend="${tf.perfectMale == true} ? 'tf-perfect-male'"
                                 th:title="${tf.perfectMale == true} ? 'Perfect male: every artist, album, song, play and minute was male' : null"
-                                th:href="@{'/' + ${periodType} + '/' + ${tf.periodKey}}" th:text="${tf.periodDisplayName}">Period</a></td>
+                                th:href="@{'/' + ${periodType} + '/' + ${tf.periodKey}}" th:text="${tf.periodDisplayName}">Period</a>
+                                <span class="cl-split" aria-hidden="true"
+                                      th:attr="data-split-artists=${(tf.maleArtistCount ?: 0) + ',' + (tf.femaleArtistCount ?: 0) + ',' + (tf.otherArtistCount ?: 0)},data-split-albums=${(tf.maleAlbumCount ?: 0) + ',' + (tf.femaleAlbumCount ?: 0) + ',' + (tf.otherAlbumCount ?: 0)},data-split-songs=${(tf.maleCount ?: 0) + ',' + (tf.femaleCount ?: 0) + ',' + (tf.otherCount ?: 0)},data-split-plays=${(tf.malePlayCount ?: 0) + ',' + (tf.femalePlayCount ?: 0) + ',' + (tf.otherPlayCount ?: 0)},data-split-time=${(tf.maleTimeListened ?: 0) + ',' + (tf.femaleTimeListened ?: 0) + ',' + (tf.otherTimeListened ?: 0)}"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
                             <td th:if="${chartCol}" class="chart-col" data-col="chart">
                                 <th:block th:if="${periodType == 'weeks'}">
                                     <a th:if="${tf.hasChart == true}" th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey})}" target="_blank"
@@ -857,15 +845,11 @@
                                        class="chart-status-badge not-started" title="Create chart">No chart</a>
                                 </th:block>
                             </td>
-                            <td class="split-cell" data-col="split"
-                                th:attr="data-split-artists=${(tf.maleArtistCount ?: 0) + ',' + (tf.femaleArtistCount ?: 0) + ',' + (tf.otherArtistCount ?: 0)},data-split-albums=${(tf.maleAlbumCount ?: 0) + ',' + (tf.femaleAlbumCount ?: 0) + ',' + (tf.otherAlbumCount ?: 0)},data-split-songs=${(tf.maleCount ?: 0) + ',' + (tf.femaleCount ?: 0) + ',' + (tf.otherCount ?: 0)},data-split-plays=${(tf.malePlayCount ?: 0) + ',' + (tf.femalePlayCount ?: 0) + ',' + (tf.otherPlayCount ?: 0)},data-split-time=${(tf.maleTimeListened ?: 0) + ',' + (tf.femaleTimeListened ?: 0) + ',' + (tf.otherTimeListened ?: 0)}"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
                             <!-- Counts open the list for this date range in a new tab -->
                             <td class="numeric-cell" data-col="artists"><a class="cl-count-link" target="_blank" th:href="@{/artists(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}" th:text="${tf.artistCount}">0</a></td>
                             <td class="numeric-cell" data-col="albums"><a class="cl-count-link" target="_blank" th:href="@{/albums(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}" th:text="${tf.albumCount}">0</a></td>
                             <td class="numeric-cell" data-col="songs"><a class="cl-count-link" target="_blank" th:href="@{/songs(listenedDateFrom=${tf.listenedDateFrom}, listenedDateTo=${tf.listenedDateTo}, periodLabel=${tf.periodDisplayName}, view='table')}" th:text="${tf.songCount}">0</a></td>
                             <td class="numeric-cell" data-col="plays"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.playCount}">0</a></td>
-                            <td class="numeric-cell" data-col="primary"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&account=vatito&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.vatitoPlayCount ?: 0}">0</a></td>
-                            <td class="numeric-cell" data-col="legacy"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&account=robertlover&accountMode=includes&sortby=plays&sortdir=desc&view=table'}" th:text="${tf.robertloverPlayCount ?: 0}">0</a></td>
                             <td class="numeric-cell" data-col="time" th:attr="data-seconds=${tf.timeListened ?: 0}"><a class="cl-count-link" target="_blank" th:href="${'/songs?' + tq + '&sortby=time&sortdir=desc&view=table'}" th:text="${tf.timeListenedFormatted}">0</a></td>
                             <td class="numeric-cell male-count-cell" data-col="mcartists"><a class="cl-count-link" target="_blank" th:href="${'/artists?' + tq + '&gender=2&genderMode=includes&view=table'}" th:text="${tf.maleArtistCount ?: 0}">0</a></td>
                             <td class="numeric-cell pct-cell" data-col="maleartist"
@@ -918,16 +902,14 @@
                     <tfoot th:unless="${#lists.isEmpty(timeframes) or timeframeTotals == null}" th:with="t=${timeframeTotals}">
                         <tr class="cl-total-row">
                             <td class="rank-col pin-rank" data-col="rank"></td>
-                            <td class="name-cell pin-name" data-col="name" th:text="'Total of ' + ${totalCount} + ' ' + ${#strings.toLowerCase(periodTypeDisplay)}">Total</td>
+                            <td class="name-cell pin-name" data-col="name"><span th:text="'Total of ' + ${totalCount} + ' ' + ${#strings.toLowerCase(periodTypeDisplay)}">Total</span>
+                                <span class="cl-split" aria-hidden="true"
+                                      th:attr="data-split-artists=${t.maleArtistCount + ',' + t.femaleArtistCount + ',' + t.otherArtistCount},data-split-albums=${t.maleAlbumCount + ',' + t.femaleAlbumCount + ',' + t.otherAlbumCount},data-split-songs=${t.maleCount + ',' + t.femaleCount + ',' + t.otherCount},data-split-plays=${t.malePlayCount + ',' + t.femalePlayCount + ',' + t.otherPlayCount},data-split-time=${t.maleTimeListened + ',' + t.femaleTimeListened + ',' + t.otherTimeListened}"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
                             <td th:if="${chartCol}" class="chart-col" data-col="chart"></td>
-                            <td class="split-cell" data-col="split"
-                                th:attr="data-split-artists=${t.maleArtistCount + ',' + t.femaleArtistCount + ',' + t.otherArtistCount},data-split-albums=${t.maleAlbumCount + ',' + t.femaleAlbumCount + ',' + t.otherAlbumCount},data-split-songs=${t.maleCount + ',' + t.femaleCount + ',' + t.otherCount},data-split-plays=${t.malePlayCount + ',' + t.femalePlayCount + ',' + t.otherPlayCount},data-split-time=${t.maleTimeListened + ',' + t.femaleTimeListened + ',' + t.otherTimeListened}"><span class="cl-split" aria-hidden="true"><i class="cl-split-male"></i><i class="cl-split-female"></i><i class="cl-split-other"></i></span></td>
                             <td class="numeric-cell" data-col="artists" th:text="${t.artistCount}">0</td>
                             <td class="numeric-cell" data-col="albums" th:text="${t.albumCount}">0</td>
                             <td class="numeric-cell" data-col="songs" th:text="${t.songCount}">0</td>
                             <td class="numeric-cell" data-col="plays" th:text="${t.playCount}">0</td>
-                            <td class="numeric-cell" data-col="primary" th:text="${t.vatitoPlayCount}">0</td>
-                            <td class="numeric-cell" data-col="legacy" th:text="${t.robertloverPlayCount}">0</td>
                             <td class="numeric-cell" data-col="time" th:attr="data-seconds=${t.timeListened}" th:text="${t.timeListenedFormatted}">0m</td>
                             <td class="numeric-cell male-count-cell" data-col="mcartists" th:text="${t.maleArtistCount}">0</td>
                             <td class="numeric-cell pct-cell" data-col="maleartist"
@@ -1346,19 +1328,57 @@
                 if (listObserver) listObserver.disconnect();
                 updateLoadAllButton();
 
+                overlay.classList.add('active');
                 try {
-                    while (listCurrentPage < totalPages - 1) {
-                        const advanced = await loadNextListPage();
-                        if (!advanced) {
-                            break;
-                        }
-                    }
+                    await loadRemainingInChunks();
                 } finally {
+                    overlay.classList.remove('active');
                     loadAllInProgress = false;
                     if (listCurrentPage >= totalPages - 1) listLoadAllCompleted = true;
                     updateLoadAllButton();
                 }
             };
+
+            // Load all asks for the largest page the server allows instead of the scroll page size, a few at a time,
+            // so a long list like Days arrives in seconds. Chunks are added in order; the first one skips the rows
+            // already on screen.
+            const LOAD_ALL_CHUNK = 500;
+            const LOAD_ALL_PARALLEL = 4;
+            async function loadRemainingInChunks() {
+                const total = getVisibleResultCounts().totalCount;
+                let loaded = listBody.querySelectorAll('.timeframe-list-row').length;
+                const firstChunk = Math.floor(loaded / LOAD_ALL_CHUNK);
+                const lastChunk = Math.ceil(total / LOAD_ALL_CHUNK) - 1;
+                const requests = new Map();
+                const request = function(chunk) {
+                    if (chunk > lastChunk || requests.has(chunk)) return;
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('page', chunk);
+                    url.searchParams.set('perpage', LOAD_ALL_CHUNK);
+                    requests.set(chunk, fetch(url.toString())
+                        .then(function(resp) { return resp.ok ? resp.text() : null; })
+                        .catch(function() { return null; }));
+                };
+                for (let chunk = firstChunk; chunk <= lastChunk; chunk++) {
+                    for (let ahead = 0; ahead < LOAD_ALL_PARALLEL; ahead++) request(chunk + ahead);
+                    const html = await requests.get(chunk);
+                    requests.delete(chunk);
+                    if (html == null) break;
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const rows = Array.from(doc.querySelectorAll('#catalogListTable tbody .timeframe-list-row'))
+                        .slice(Math.max(0, loaded - chunk * LOAD_ALL_CHUNK));
+                    if (!rows.length) break;
+                    rows.forEach(function(row) { listBody.appendChild(row); });
+                    refreshCatalogListTable(listTable);
+                    updateCounterText(rows.length);
+                    loaded += rows.length;
+                    updateLoadAllButton();
+                }
+                if (loaded >= total) {
+                    listCurrentPage = totalPages - 1;
+                    if (listEndMsg) listEndMsg.hidden = false;
+                }
+            }
 
             updateLoadAllButton();
             requestAnimationFrame(maybeLoadNextListPage);

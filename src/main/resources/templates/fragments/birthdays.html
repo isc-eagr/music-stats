@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body>
+<!-- Home page birthdays rail (right side): today's artists, men and women, or the next one coming up, then everyone born around today. Needs css/birthdays.css. -->
+<aside th:fragment="birthdays(b)" th:unless="${b.isEmpty()}" class="bd" aria-labelledby="bd-heading">
+    <div class="bd-head">
+        <p id="bd-heading" class="bd-eyebrow gold">Birthdays</p>
+        <span th:if="${!b.today.isEmpty()}" class="bd-badge">Today</span>
+    </div>
+    <div th:if="${!b.today.isEmpty() or b.next != null}" class="bd-feature">
+        <p class="bd-label" th:text="${!b.today.isEmpty() ? 'Born on this day · ' + b.today[0].day : 'Next birthday'}">Next birthday</p>
+        <a th:each="p : ${!b.today.isEmpty() ? b.today : {b.next}}" th:href="${p.href}" class="bd-person" th:classappend="${'is-' + p.gender}">
+            <span class="bd-portrait"><img loading="lazy" decoding="async" th:src="${p.imageUrl}" alt="" onerror="this.remove()"><span class="bd-num" th:text="${#strings.substring(p.name, 0, 1)}" aria-hidden="true">A</span></span>
+            <span class="bd-text">
+                <b class="bd-name" th:text="${p.name}">Artist</b>
+                <span class="bd-age"><span th:text="${p.deceased ? 'would have turned' : 'turns'}">turns</span> <b class="bd-num gold" th:text="${p.age}">29</b><span th:text="${p.daysAway == 0 ? ' today' : ''}"> today</span></span>
+                <small th:text="${(p.daysAway > 0 ? p.when + ', ' + p.day + ' · ' : '') + p.playsLabel + ' plays'}">Tomorrow, 21/12 · 335 plays</small>
+            </span>
+        </a>
+    </div>
+    <div th:if="${!b.around.isEmpty()}" class="bd-around">
+        <p class="bd-label" th:text="${'Around today · ' + T(library.service.BirthdayService).BEFORE + ' days back, ' + T(library.service.BirthdayService).AFTER + ' ahead'}">Around today</p>
+        <ol>
+            <li th:each="p : ${b.around}" th:classappend="${'is-' + p.gender + (p.daysAway == 0 ? ' today' : (p.daysAway < 0 ? ' past' : ''))}">
+                <a th:href="${p.href}">
+                    <span class="bd-portrait"><img loading="lazy" decoding="async" th:src="${p.imageUrl}" alt="" onerror="this.remove()"><span class="bd-num" th:text="${#strings.substring(p.name, 0, 1)}" aria-hidden="true">A</span></span>
+                    <span class="bd-text">
+                        <b th:text="${p.name}">Artist</b>
+                        <small><span class="bd-when" th:text="${p.when}">In 3 days</span> · <span th:text="${p.day + ' · ' + p.ageText}">23/12 · turns 40</span></small>
+                    </span>
+                    <span class="bd-plays bd-num" th:text="${p.playsLabel}" th:title="${p.playsLabel + ' plays'}">100</span>
+                </a>
+            </li>
+        </ol>
+    </div>
+</aside>
+</body>
+</html>

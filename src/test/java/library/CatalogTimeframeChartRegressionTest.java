@@ -1,7 +1,6 @@
 package library;
 
 import library.dto.ChartEntryDTO;
-import library.dto.ChartTopEntryDTO;
 import library.dto.GenderCardDTO;
 import library.dto.GenreCardDTO;
 import library.dto.TimeframeCardDTO;
@@ -22,7 +21,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -127,8 +125,6 @@ class CatalogTimeframeChartRegressionTest {
             assertThat(january.getArtistCount()).isEqualTo(2);
             assertThat(january.getAlbumCount()).isEqualTo(2);
             assertThat(january.getSongCount()).isEqualTo(3);
-            assertThat(january.getTopArtistName()).isEqualTo("Selena");
-            assertThat(january.getTopSongName()).isEqualTo("Bidi Bidi Bom Bom");
 
             TimeframeCardDTO march = result.getTimeframes().get(1);
             assertThat(march.getPlayCount()).isEqualTo(3);
@@ -136,9 +132,6 @@ class CatalogTimeframeChartRegressionTest {
             assertThat(march.getWinningGenreName()).isEqualTo("Pop");
             assertThat(march.getWinningLanguageName()).isEqualTo("Spanish");
             assertThat(march.getWinningCountry()).isEqualTo("Puerto Rico");
-            assertThat(march.getTopArtistName()).isEqualTo("Bad Bunny");
-            assertThat(march.getTopAlbumName()).isEqualTo("Un Verano Sin Ti");
-            assertThat(march.getTopSongName()).isEqualTo("Titi Me Pregunto");
         }
     }
 
@@ -169,41 +162,6 @@ class CatalogTimeframeChartRegressionTest {
             assertThat(verano.getPlayCount()).isEqualTo(3);
             assertThat(verano.getPeakPosition()).isNull();
             assertThat(verano.getWeeksOnChart()).isZero();
-        }
-    }
-
-    @Test
-    void chartTopEntriesCarryIdsSoTimeframeRowsCanTellChartFromPlaysNumberOne() {
-        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
-            ChartService service = chartService(db);
-
-            ChartTopEntryDTO week = service.getWeeklyChartTopEntriesBatch(Set.of("2024-W01")).get("2024-W01");
-            assertThat(week.getNumberOneSongId()).isEqualTo(3);
-            assertThat(week.getNumberOneSongName()).isEqualTo("Bad Bunny - Titi Me Pregunto");
-            assertThat(week.getNumberOneAlbumId()).isEqualTo(1);
-            assertThat(week.getNumberOneAlbumName()).isEqualTo("Selena - Amor Prohibido");
-
-            ChartTopEntryDTO spring = service.getFinalizedChartTopEntriesBatch("seasonal", Set.of("2024-Spring")).get("2024-Spring");
-            assertThat(spring.getNumberOneSongId()).isEqualTo(3);
-            assertThat(spring.getNumberOneAlbumId()).isEqualTo(2);
-
-            // Most played song matches the chart #1, most played album does not
-            TimeframeCardDTO card = new TimeframeCardDTO();
-            card.setTopSongId(3);
-            card.setTopAlbumId(1);
-            card.applyChartTopEntry(spring);
-            assertThat(card.isChartSongSameAsTop()).isTrue();
-            assertThat(card.isChartSongDifferentFromTop()).isFalse();
-            assertThat(card.isChartAlbumSameAsTop()).isFalse();
-            assertThat(card.isChartAlbumDifferentFromTop()).isTrue();
-            assertThat(card.getNumberOneAlbumName()).isEqualTo("Bad Bunny - Un Verano Sin Ti");
-
-            // No chart: neither match nor difference is reported
-            TimeframeCardDTO noChart = new TimeframeCardDTO();
-            noChart.setTopSongId(3);
-            noChart.applyChartTopEntry(null);
-            assertThat(noChart.isChartSongSameAsTop()).isFalse();
-            assertThat(noChart.isChartSongDifferentFromTop()).isFalse();
         }
     }
 

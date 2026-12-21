@@ -116,6 +116,13 @@ Please do not add emojis to the codebase. They cause encoding issues in some env
 ### Lookup Tables
 LookupRepository provides maps (id->name) for: Gender, Ethnicity, Genre, SubGenre, Language. These populate dropdowns and resolve FK display names.
 
+### Images: shape by type (required)
+Images are never circular: no `border-radius: 50%` / `999px` and no `clip-path: circle()` on a photo or cover, at any size (avatars, leaderboard thumbs, podiums included). Small rounded corners (4-10px) are fine.
+- **Artists:** 2:3 portrait (width:height), e.g. `aspect-ratio: 2 / 3` or 24x36, 40x60, 120x180, with `object-fit: cover`.
+- **Albums and songs:** the square cover as is (`aspect-ratio: 1`), with `object-fit: cover`.
+- A shared thumb class that can show more than one type (e.g. `.rg-thumb` on the Reigns page) is square by default and gets a modifier for artists (`.rg-thumb.is-artist`).
+- Circles stay fine for non-image things: legend dots, spinners, round icon buttons, pills.
+
 ### Tables: floating headers (required)
 Every data table must keep its header row visible while scrolling, so the developer never has to scroll back up to read the columns. Apply it to every new table, server-rendered or built in JS:
 - Wrap the table in a div with `table-scroll` (add it to the existing wrapper class, e.g. `class="table-scroll dt-table-wrap"`) and put `sticky-head` on the `<table>`. Both live in `static/css/global.css`.

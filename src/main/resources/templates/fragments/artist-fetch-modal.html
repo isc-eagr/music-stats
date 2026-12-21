@@ -126,10 +126,15 @@
                 applyBtn.disabled = true;
                 
                 fetch(`/api/musicbrainz/search-artist?term=${encodeURIComponent(searchValue)}`)
-                    .then(response => response.json())
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('MusicBrainz is busy or unreachable right now. Try again in a few seconds.');
+                        }
+                        return response.json();
+                    })
                     .then(data => {
                         status.style.display = 'none';
-                        
+
                         if (!data || data.length === 0) {
                             error.textContent = 'No artists found. Try a different spelling.';
                             error.style.display = 'block';
@@ -187,7 +192,7 @@
                     .catch(err => {
                         console.error('MusicBrainz search error:', err);
                         status.style.display = 'none';
-                        error.textContent = 'Error searching MusicBrainz. Please try again.';
+                        error.textContent = err.message || 'Error searching MusicBrainz. Please try again.';
                         error.style.display = 'block';
                     });
             }

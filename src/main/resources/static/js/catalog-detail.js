@@ -1,5 +1,5 @@
-/* Catalog detail page: switches the Over the years chart and its year pills between plays and time listened
-   (the filter strip is js/catalog-slice.js). */
+/* Catalog detail page: switches the Over the years chart and its year pills between artists, albums, songs, plays
+   and time listened (the filter strip is js/catalog-slice.js). */
 (function () {
     'use strict';
 
@@ -12,7 +12,7 @@
                 b.classList.toggle('is-on', on);
                 b.setAttribute('aria-pressed', String(on));
             });
-            card.querySelectorAll('[data-cd-stream]').forEach((svg) => { svg.hidden = svg.dataset.cdStream !== measure; });
+            card.querySelectorAll('[data-cd-stream]').forEach((svg) => { svg.toggleAttribute('hidden', svg.dataset.cdStream !== measure); });
             card.querySelectorAll('[data-cd-note]').forEach((note) => { note.hidden = note.dataset.cdNote !== measure; });
             card.querySelectorAll('[data-cd-pill]').forEach((pill) => { pill.hidden = pill.dataset.cdPill !== measure; });
         }));

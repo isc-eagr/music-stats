@@ -14,7 +14,8 @@
 <!-- Hero bars, as on the list cards: label and total on top (the label opens the filtered list), a slim bar split
      male / female / other, the male and female shares under it (they open the gender-filtered lists) and an optional note -->
 <div th:fragment="bars(bars)" class="cd-bars">
-    <div th:each="b : ${bars}" class="cd-bar" th:with="g=${b.split}">
+    <div th:each="b : ${bars}" class="cd-bar" th:with="g=${b.split},key=${#strings.toLowerCase(b.label)}"
+         th:attr="data-bar=${key == 'time listened' ? 'time' : key}">
         <a th:if="${b.href != null}" class="cd-bar-hd is-link" th:href="@{${b.href}}" th:title="'Open these ' + ${#strings.toLowerCase(b.label)}">
             <span class="cd-bar-l"><span th:text="${b.label}">Artists</span>
                 <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></span>
@@ -42,30 +43,66 @@
     </div>
 </div>
 
-<!-- The breakdown and the mix of the other catalogs: one row of equal-width cards with one layout. Each value
-     shows its plays, time, male plays and male time, the share under each; rows open the Songs table. -->
-<div th:fragment="mixes(breakdownTitle, breakdownRows, cards)" class="cd-mixes">
-    <section th:replace="~{fragments/detail-sections :: mix-card(${breakdownTitle}, ${breakdownRows}, 'cd-break')}"></section>
-    <th:block th:each="x : ${cards}"><section th:replace="~{fragments/detail-sections :: mix-card(${x.title}, ${x.rows}, '')}"></section></th:block>
-</div>
-
-<section th:fragment="mix-card(title, rows, cls)" class="dt-card cd-card cd-mix" th:classappend="${cls}">
-    <div class="cd-mrow cd-mhead">
-        <span class="cd-mname-h" th:text="${title}">Genres</span>
-        <span>Plays</span><span>Time</span><span>Male</span><span>Male time</span>
+<!-- The Mix: one tab per catalog, every value as a row with each stat in its own sortable column (mix-table.js);
+     rows open the Songs table. Artists, albums, songs, plays and time each get a count, its share, the male part and
+     its share; the Show buttons keep one measure (Plays to start) with a bar per row for it, or all of them without bars,
+     and light up the matching hero box. {@code compare} names the comparison period ("vs 2025") of the column with the
+     change of each share; null leaves those columns out (catalog pages have no period to compare with). -->
+<section th:fragment="mix(tabs, compare)" class="dt-card cd-card cd-mix" data-cd-mix data-show="plays">
+    <div class="cd-head">
+        <p class="dt-cap">The mix</p>
+        <div class="cd-head-r">
+            <span class="cd-legend"><i class="is-m"></i>Male<i class="is-f"></i>Female</span>
+            <div class="cd-toggle" role="group" aria-label="Show">
+                <button type="button" aria-pressed="false" data-cd-mix-show="all">All</button>
+                <button type="button" aria-pressed="false" data-cd-mix-show="artists">Artists</button>
+                <button type="button" aria-pressed="false" data-cd-mix-show="albums">Albums</button>
+                <button type="button" aria-pressed="false" data-cd-mix-show="songs">Songs</button>
+                <button type="button" class="is-on" aria-pressed="true" data-cd-mix-show="plays">Plays</button>
+                <button type="button" aria-pressed="false" data-cd-mix-show="time">Time</button>
+            </div>
+            <div class="cd-toggle" role="group" aria-label="Catalog">
+                <button th:each="t, it : ${tabs}" type="button" th:classappend="${it.first} ? 'is-on'"
+                        th:attr="aria-pressed=${it.first},data-cd-mix-tab=${t.id}" th:text="${t.label}">Genres</button>
+            </div>
+        </div>
     </div>
-    <div class="cd-scroll">
-        <a th:each="r : ${rows}" class="cd-mrow" th:classappend="${r.unset} ? 'is-unset'" th:href="@{${r.href}}">
-            <span class="cd-mname">
-                <span th:text="${r.name}">Name</span>
-                <span class="cd-bbar" th:style="|width: ${r.barPct}%|"><i class="is-m" th:style="|width: ${r.malePct}%|"></i><i class="is-o" th:style="|width: ${r.otherPct}%|"></i><i class="is-f"></i></span>
-            </span>
-            <span class="cd-pc"><b class="dt-num" th:text="${r.plays}">0</b><small th:text="${r.share} + '%'">0%</small></span>
-            <span class="cd-pc"><span class="dt-num" th:text="${r.time}">0m</span><small th:text="${r.timeShare} + '%'">0%</small></span>
-            <span class="cd-pc cd-male"><span class="dt-num" th:text="${r.maleCount}">0</span><small th:text="${r.male} + '%'">0%</small></span>
-            <span class="cd-pc cd-male"><span class="dt-num" th:text="${r.maleTime}">0m</span><small th:text="${r.maleTimeShare} + '%'">0%</small></span>
-        </a>
-        <p th:if="${#lists.isEmpty(rows)}" class="cd-empty">Nothing here yet</p>
+    <div th:each="t, it : ${tabs}" class="table-scroll cd-mix-wrap" th:attr="data-cd-mix-panel=${t.id}" th:hidden="${!it.first}">
+        <table class="sticky-head cd-mix-t">
+            <thead>
+            <tr>
+                <th><button type="button" class="dt-th-btn" data-cd-sort="text" th:text="${t.column}">Genre</button></th>
+                <th:block th:each="ms : ${t.measures}" th:with="low=${#strings.toLowerCase(ms.label)}">
+                    <th th:attr="data-m=${ms.id}"><button type="button" class="dt-th-btn" data-cd-sort="num"
+                            th:classappend="${ms.id == 'plays'} ? 'is-active'" th:attr="data-dir=${ms.id == 'plays' ? 'desc' : null}"
+                            th:text="${ms.label}">Plays</button></th>
+                    <th th:attr="data-m=${ms.id}"><button type="button" class="dt-th-btn" data-cd-sort="num" th:text="${ms.label} + ' share'">Plays share</button></th>
+                    <th th:attr="data-m=${ms.id}"><button type="button" class="dt-th-btn" data-cd-sort="num" th:text="'Male ' + ${low}">Male plays</button></th>
+                    <th th:attr="data-m=${ms.id}"><button type="button" class="dt-th-btn" data-cd-sort="num" th:text="'Male ' + ${low} + ' %'">Male plays %</button></th>
+                    <th th:if="${compare != null}" th:attr="data-m=${ms.id}"><button type="button" class="dt-th-btn" data-cd-sort="num"
+                            th:title="'Change of the share of ' + ${low} + ' ' + ${compare}" th:text="${ms.label} + ' share ' + ${compare}">Plays share vs 2025</button></th>
+                </th:block>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="r : ${t.rows}" th:classappend="${r.unset} ? 'is-unset'">
+                <td class="cd-mn" th:attr="data-v=${r.name}">
+                    <a th:if="${r.href != null}" th:href="@{${r.href}}" th:text="${r.name}">Reggaeton</a>
+                    <span th:if="${r.href == null}" th:text="${r.name}">Not set</span>
+                    <span th:each="c : ${r.cells}" class="cd-bbar" th:attr="data-m=${c.measure}" th:style="|width: ${c.bar.barPct}%|"><i class="is-m" th:style="|width: ${c.bar.malePct}%|"></i><i class="is-o" th:style="|width: ${c.bar.otherPct}%|"></i><i class="is-f"></i></span>
+                </td>
+                <th:block th:each="c : ${r.cells}">
+                    <td th:attr="data-m=${c.measure},data-v=${c.raw}"><a class="cd-mix-n" th:href="@{${c.href}}" target="_blank"><b th:text="${c.value}">9,123</b></a></td>
+                    <td th:attr="data-m=${c.measure},data-v=${c.raw}" th:text="${c.share} + '%'">45.82%</td>
+                    <td class="is-male" th:attr="data-m=${c.measure},data-v=${c.maleRaw}"><a th:if="${c.maleHref != null}" class="cd-mix-n" th:href="@{${c.maleHref}}" target="_blank" th:text="${c.male}">8,742</a><span th:if="${c.maleHref == null}" th:text="${c.male}">0</span></td>
+                    <td class="is-male" th:attr="data-m=${c.measure},data-v=${c.maleShare}" th:text="${c.malePct} + '%'">95.82%</td>
+                    <td th:if="${compare != null}" th:attr="data-m=${c.measure},data-v=${c.delta == null ? -1000 : c.deltaPts}"
+                        th:classappend="${c.tone != ''} ? 'is-' + ${c.tone}" th:text="${c.delta == null} ? '—' : ${c.delta} + '%'">+0.61%</td>
+                </th:block>
+            </tr>
+            </tbody>
+        </table>
+        <p th:if="${#lists.isEmpty(t.rows)}" class="cd-empty">Nothing here yet</p>
     </div>
 </section>
 

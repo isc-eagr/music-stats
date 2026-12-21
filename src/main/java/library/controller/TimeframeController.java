@@ -1,7 +1,6 @@
 package library.controller;
 
 import library.dto.TimeframeCardDTO;
-import library.dto.ChartTopEntryDTO;
 import library.dto.TimeframeResultDTO;
 import library.repository.LookupRepository;
 import library.service.AppConfigService;
@@ -14,9 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Controller
 public class TimeframeController {
@@ -155,23 +152,9 @@ public class TimeframeController {
         // For weeks, populate hasChart status and weekComplete status
         if ("weeks".equals(periodType)) {
             Set<String> weeksWithCharts = chartService.getExistingChartPeriodKeys("song");
-            Set<String> periodKeysWithCharts = timeframes.stream()
-                .map(TimeframeCardDTO::getPeriodKey)
-                .filter(weeksWithCharts::contains)
-                .collect(Collectors.toSet());
-            
-            // Batch fetch all chart top entries in one query
-            Map<String, ChartTopEntryDTO> chartEntries = periodKeysWithCharts.isEmpty() 
-                ? Map.of() 
-                : chartService.getWeeklyChartTopEntriesBatch(periodKeysWithCharts);
-            
             for (TimeframeCardDTO tf : timeframes) {
-                boolean hasChart = weeksWithCharts.contains(tf.getPeriodKey());
-                tf.setHasChart(hasChart);
+                tf.setHasChart(weeksWithCharts.contains(tf.getPeriodKey()));
                 tf.setWeekComplete(chartService.isWeekComplete(tf.getPeriodKey()));
-                if (hasChart) {
-                    tf.applyChartTopEntry(chartEntries.get(tf.getPeriodKey()));
-                }
             }
         }
         
@@ -179,24 +162,9 @@ public class TimeframeController {
         if ("seasons".equals(periodType)) {
             Set<String> seasonsWithFinalizedCharts = chartService.getFinalizedChartPeriodKeys("seasonal");
             Set<String> seasonsWithAnyCharts = chartService.getAllChartPeriodKeys("seasonal");
-            
-            // Batch fetch finalized chart top entries
-            Set<String> finalizedOnPage = timeframes.stream()
-                .map(TimeframeCardDTO::getPeriodKey)
-                .filter(seasonsWithFinalizedCharts::contains)
-                .collect(Collectors.toSet());
-            Map<String, ChartTopEntryDTO> chartEntries = finalizedOnPage.isEmpty()
-                ? Map.of()
-                : chartService.getFinalizedChartTopEntriesBatch("seasonal", finalizedOnPage);
-            
             for (TimeframeCardDTO tf : timeframes) {
-                boolean hasChart = seasonsWithAnyCharts.contains(tf.getPeriodKey());
-                boolean finalized = seasonsWithFinalizedCharts.contains(tf.getPeriodKey());
-                tf.setHasSeasonalChart(hasChart);
-                tf.setSeasonalChartFinalized(finalized);
-                if (finalized) {
-                    tf.applyChartTopEntry(chartEntries.get(tf.getPeriodKey()));
-                }
+                tf.setHasSeasonalChart(seasonsWithAnyCharts.contains(tf.getPeriodKey()));
+                tf.setSeasonalChartFinalized(seasonsWithFinalizedCharts.contains(tf.getPeriodKey()));
             }
         }
         
@@ -204,24 +172,9 @@ public class TimeframeController {
         if ("years".equals(periodType)) {
             Set<String> yearsWithFinalizedCharts = chartService.getFinalizedChartPeriodKeys("yearly");
             Set<String> yearsWithAnyCharts = chartService.getAllChartPeriodKeys("yearly");
-            
-            // Batch fetch finalized chart top entries
-            Set<String> finalizedOnPage = timeframes.stream()
-                .map(TimeframeCardDTO::getPeriodKey)
-                .filter(yearsWithFinalizedCharts::contains)
-                .collect(Collectors.toSet());
-            Map<String, ChartTopEntryDTO> chartEntries = finalizedOnPage.isEmpty()
-                ? Map.of()
-                : chartService.getFinalizedChartTopEntriesBatch("yearly", finalizedOnPage);
-            
             for (TimeframeCardDTO tf : timeframes) {
-                boolean hasChart = yearsWithAnyCharts.contains(tf.getPeriodKey());
-                boolean finalized = yearsWithFinalizedCharts.contains(tf.getPeriodKey());
-                tf.setHasYearlyChart(hasChart);
-                tf.setYearlyChartFinalized(finalized);
-                if (finalized) {
-                    tf.applyChartTopEntry(chartEntries.get(tf.getPeriodKey()));
-                }
+                tf.setHasYearlyChart(yearsWithAnyCharts.contains(tf.getPeriodKey()));
+                tf.setYearlyChartFinalized(yearsWithFinalizedCharts.contains(tf.getPeriodKey()));
             }
         }
         

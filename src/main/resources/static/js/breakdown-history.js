@@ -7,9 +7,10 @@
     let request = null;
     let allTimePeaks = new Map();
     let clickedTooltip = null;
-    const categoryColors = new Map();
-    const palette = ['#56b4e9', '#e69f00', '#009e73', '#cc79a7', '#f0e442', '#d55e00',
-        '#8b80f9', '#00ced1', '#f27098', '#8da827', '#b38a65', '#3366cc'];
+    // One teal in shades, deepest for the biggest category (same ten steps as the catalog Share over time); the
+    // categories shown spread over the whole ramp, so a few of them sit far apart. Gender keeps blue and pink.
+    const SHADES = ['#16554b', '#30665c', '#47786e', '#5d8a81', '#739c93', '#89afa7', '#a0c2ba', '#b7d5cf', '#cee9e3', '#e6fdf8'];
+    let shadeByName = new Map();
     const INITIAL_IMPORT_DATE = '2005-02-01';
     const displayDate = date => date.split('-').reverse().join('/');
     const number = value => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -27,14 +28,25 @@
         }
         if (name === 'Unknown') return '#b1b1ba';
         if (name === 'Remaining categories') return '#73737f';
-        const breakdown = get('breakdown').value;
-        if (!categoryColors.has(breakdown)) categoryColors.set(breakdown, new Map());
-        const assigned = categoryColors.get(breakdown);
-        if (!assigned.has(name)) {
-            const index = assigned.size;
-            assigned.set(name, palette[index] || `hsl(${(index * 137.508) % 360}, ${index % 2 ? 75 : 50}%, ${index % 3 ? 65 : 45}%)`);
-        }
-        return assigned.get(name);
+        return shadeByName.get(name) || SHADES[SHADES.length - 1];
+    }
+
+    /** A point t (0 to 1) along the teal ramp, blending the two nearest steps. */
+    function shadeAt(t) {
+        const x = Math.max(0, Math.min(1, t)) * (SHADES.length - 1);
+        const i = Math.min(Math.floor(x), SHADES.length - 2);
+        const f = x - i;
+        const rgb = hex => [1, 3, 5].map(k => Number.parseInt(hex.slice(k, k + 2), 16));
+        const [a, b] = [rgb(SHADES[i]), rgb(SHADES[i + 1])];
+        return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * f).toString(16).padStart(2, '0')).join('');
+    }
+
+    /** Ranks the categories on the chart as the category picker does: the biggest gets the deepest shade. */
+    function assignShades(shown) {
+        const named = shown.filter(series => series.name !== 'Unknown' && series.name !== 'Remaining categories')
+            .map(series => ({ name: series.name, total: seriesScore(series) }))
+            .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+        shadeByName = new Map(named.map((item, i) => [item.name, shadeAt(named.length > 1 ? i / (named.length - 1) : 0)]));
     }
 
     function leaderMarkerColor(name) {
@@ -47,8 +59,7 @@
             };
             return `rgb(${lighten(match[1])}, ${lighten(match[2])}, ${lighten(match[3])})`;
         }
-        const hsl = base.match(/^hsl\(([^,]+),\s*([^,]+),\s*([\d.]+)%\)$/);
-        return hsl ? `hsl(${hsl[1]}, ${hsl[2]}, ${Math.min(92, Number(hsl[3]) + 20)}%)` : base;
+        return base;
     }
 
     const initialImportScaleApplies = () => get('measure').value === 'plays'
@@ -237,12 +248,14 @@
         }
     }
 
+    /** A category's size over the range: its last value when cumulative, its sum otherwise. */
+    const seriesScore = series => get('mode').value === 'cumulative'
+        ? series.values.at(-1) : series.values.reduce((sum, value) => sum + (value || 0), 0);
+
     function visibleSeries() {
         const series = history.series.filter(series => series.values.some(value => value > 0));
         if (get('breakdown').value === 'gender' || get('categories').value === 'all' || series.length <= 6) return series;
-        const score = series => get('mode').value === 'cumulative'
-            ? series.values.at(-1) : series.values.reduce((sum, value) => sum + value, 0);
-        const ranked = [...series].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+        const ranked = [...series].sort((a, b) => seriesScore(b) - seriesScore(a) || a.name.localeCompare(b.name));
         const top = ranked.slice(0, 6).sort((a, b) => a.name.localeCompare(b.name));
         const remaining = history.periods.map((_, i) => ranked.slice(6).reduce((sum, series) => sum + series.values[i], 0));
         return [...top, { name: 'Remaining categories', values: remaining }];
@@ -293,8 +306,8 @@
             get('status').textContent = 'No data for this selection. Try another measure or history range.';
             return;
         }
-        history.series.map(series => series.name).sort((a, b) => a.localeCompare(b)).forEach(color);
         const series = visibleSeries();
+        assignShades(series);
         const peakEntries = cumulative ? series.flatMap((series, datasetIndex) => {
             const peak = allTimePeaks.get(series.name);
             if (!peak) return [];

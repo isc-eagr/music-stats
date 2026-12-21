@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Detail page for the secondary catalogs (genre, subgenre, language, ethnicity, country): hero bars split
@@ -124,20 +125,14 @@ public class CatalogDetailService {
             return new HeroBar(label, value, null, "", null, null);
         }
     }
-    /**
-     * One row of the breakdown and mix cards. {@code href} opens the Songs table filtered by the page item and this row
-     * (unset rows filter on an empty value). {@code barPct} is the bar length against the top row, split by
-     * {@code malePct} / {@code otherPct} of its plays. Shares are two-decimal (no % sign): {@code share} and
-     * {@code timeShare} of the page's plays and time, {@code male} and {@code maleTimeShare} the male part of the row.
-     */
-    public record BreakdownRow(String name, String href, boolean unset, int barPct, int malePct, int otherPct,
-                               String plays, String share, String time, String timeShare,
-                               String maleCount, String male, String maleTime, String maleTimeShare) {}
     /** Plays or time per year stacked by gender, as SVG paths over a 1000 x 220 box. */
     public record Stream(String male, String other, String female, String note) {}
-    /** One year under the chart: rank among peers and this item's value, by plays and by time (null rank = no plays). */
-    public record YearPill(int year, String label, Integer rank, Integer timeRank, String plays, String time,
-                           String playsTitle, String timeTitle) {}
+    /** One measure of a year pill: rank among peers (null = none that year, or a filtered page) and the year's value. */
+    public record YearValue(String measure, Integer rank, String value, String title) {}
+    /** One year under the chart, with a value per measure (artists, albums, songs, plays, time). */
+    public record YearPill(int year, String label, List<YearValue> values) {}
+    /** One measure's stream of the Over the years chart. */
+    public record YearStream(String measure, Stream stream) {}
     /** {@code male} is the two-decimal male share (no % sign), {@code maleCount} the male plays behind it. */
     public record PeerRow(int rank, String name, String href, String plays, double malePct, int otherPct, int barPct,
                           boolean self, String male, String maleCount) {
@@ -154,7 +149,129 @@ public class CatalogDetailService {
     public record Rhythm(List<Band> hourBands, List<Bar> hours, String hourNote,
                          List<Band> weekBands, List<Bar> week, String weekNote,
                          List<Band> monthBands, List<Bar> months, String monthNote, String excludedNote) {}
-    public record MixCard(String title, List<BreakdownRow> rows) {}
+    /** A measure of The Mix: {@code id} as the hero boxes and the Show buttons name it, {@code label} its column header. */
+    public record MixMeasure(String id, String label) {}
+    /** The Mix's measures, in column order. */
+    public static final List<MixMeasure> MIX_MEASURES = List.of(new MixMeasure("artists", "Artists"),
+            new MixMeasure("albums", "Albums"), new MixMeasure("songs", "Songs"), new MixMeasure("plays", "Plays"),
+            new MixMeasure("time", "Time"));
+    /** A Mix row's bar for one measure: length against the row with the most, male and other parts in % of it. */
+    public record MixBar(int barPct, int malePct, int otherPct) {}
+    /**
+     * One measure of a Mix row: the value and its share of the page's total (two decimals, no % sign), the male part and
+     * its share of the row, with the raw numbers the columns sort by. {@code delta} is the change of the share against a
+     * comparison period, in points with two decimals ("+0.61", "\u22121.90"); null when there is nothing to compare with
+     * (catalog pages, or an empty comparison period). {@code tone} is up / down / empty.
+     */
+    /** One measure of a Mix row; {@code href} / {@code maleHref} open its list (all or male only), as the overview tables do. */
+    public record MixCell(String measure, String value, String share, String male, String malePct, String href, String maleHref,
+                          long raw, long maleRaw, double maleShare, MixBar bar, String delta, double deltaPts, String tone) {}
+    /** One value of a Mix catalog; {@code href} opens that value's own page (null for the unset row, which has none). */
+    public record MixRow(String name, String href, boolean unset, List<MixCell> cells) {}
+    /** One tab of The Mix: {@code id} is the catalog param (genre, language...), {@code column} the name column's header. */
+    public record MixTab(String id, String label, String column, List<MixRow> rows) {
+        public List<MixMeasure> measures() {
+            return MIX_MEASURES;
+        }
+    }
+    /**
+     * What The Mix counts: a song's plays (a song row on catalog pages, one play on timeframe pages). {@code song} is the
+     * song key (a linked group counts once), artists and albums go by the artist's gender, songs, plays and time by the song's.
+     * {@code keys} are the song's values; the artists and albums The Mix counts come from a {@link MixScope}.
+     */
+    record MixUnit(Map<Dimension, String> keys, int artist, Integer album, int song, long plays, long time, int gender,
+                   int artistGender) {}
+
+    /** The artists and albums The Mix counts, as the Artists and Albums lists a row links to would list them. */
+    record MixScope(Set<Integer> artists, Set<Integer> albums) {
+        /** The artists and albums of these plays (a period's lists: whoever was played in it). */
+        static MixScope played(List<MixUnit> units) {
+            Set<Integer> artists = new HashSet<>(), albums = new HashSet<>();
+            for (MixUnit u : units) {
+                artists.add(u.artist());
+                if (u.album() != null) albums.add(u.album());
+            }
+            return new MixScope(artists, albums);
+        }
+    }
+
+    /**
+     * Every artist's own catalog values and every album's (album override first, then its artist's), keyed by id, so The
+     * Mix counts artists and albums the way the Artists and Albums lists filter them. The last slots are the (artist's)
+     * gender id, its bucket (0 male, 1 female, 2 other, -1 none) and, for albums, the release year.
+     */
+    record MixLevels(Map<Integer, String[]> artists, Map<Integer, String[]> albums) {
+        static final int GENDER = Dimension.values().length, BUCKET = GENDER + 1, YEAR = GENDER + 2;
+
+        static MixLevels load(JdbcTemplate jdbc) {
+            String artistCols = java.util.Arrays.stream(Dimension.values()).map(d -> d.artistExpr() + " AS k_" + d.param)
+                    .collect(Collectors.joining(", "));
+            String albumCols = java.util.Arrays.stream(Dimension.values()).map(d -> d.albumExpr() + " AS k_" + d.param)
+                    .collect(Collectors.joining(", "));
+            Map<Integer, String[]> artists = new HashMap<>(), albums = new HashMap<>();
+            String gender = "ar.gender_id AS gid, (SELECT g.name FROM Gender g WHERE g.id = ar.gender_id) AS gname, ";
+            jdbc.query("SELECT ar.id, NULL AS y, " + gender + artistCols + " FROM Artist ar",
+                    (RowCallbackHandler) rs -> artists.put(rs.getInt("id"), row(rs)));
+            jdbc.query("SELECT al.id, strftime('%Y', al.release_date) AS y, " + gender + albumCols
+                    + " FROM Album al JOIN Artist ar ON ar.id = al.artist_id", (RowCallbackHandler) rs -> albums.put(rs.getInt("id"), row(rs)));
+            return new MixLevels(artists, albums);
+        }
+
+        private static String[] row(java.sql.ResultSet rs) throws java.sql.SQLException {
+            String[] out = new String[YEAR + 1];
+            for (Dimension d : Dimension.values()) out[d.ordinal()] = rs.getString("k_" + d.param);
+            out[GENDER] = rs.getString("gid");
+            out[BUCKET] = String.valueOf(bucket(rs.getString("gname")));
+            out[YEAR] = rs.getString("y");
+            return out;
+        }
+
+        /**
+         * A catalog page's scope: the artists and albums whose own values pass the page's value and its filters, as its
+         * Artists and Albums lists show them. Listen years keep only those played then ({@code played}); release years
+         * apply to albums only (the Artists list has no release date), over the lists' range from the first to the last.
+         */
+        MixScope scope(Dimension page, String key, CatalogFilters filters, MixScope played) {
+            Set<Integer> a = new HashSet<>(), b = new HashSet<>();
+            List<String> years = filters.releaseYears();
+            artists.forEach((id, r) -> { if (passes(r, page, key, filters)) a.add(id); });
+            albums.forEach((id, r) -> {
+                if (passes(r, page, key, filters) && (years.isEmpty() || (r[YEAR] != null
+                        && r[YEAR].compareTo(years.get(0)) >= 0 && r[YEAR].compareTo(years.get(years.size() - 1)) <= 0))) b.add(id);
+            });
+            if (filters.hasListenYears()) {
+                a.retainAll(played.artists());
+                b.retainAll(played.albums());
+            }
+            return new MixScope(a, b);
+        }
+
+        private static boolean passes(String[] r, Dimension page, String key, CatalogFilters filters) {
+            if (!key.equals(r[page.ordinal()])) return false;
+            for (Map.Entry<Dimension, List<String>> f : filters.values().entrySet()) {
+                if (!f.getValue().contains(r[f.getKey().ordinal()])) return false;
+            }
+            return filters.genders().isEmpty() || filters.genders().contains(r[GENDER]);
+        }
+
+        private static int bucketOf(String[] r) {
+            return r == null ? -1 : Integer.parseInt(r[BUCKET]);
+        }
+
+        private static String value(String[] r, Dimension d) {
+            return r == null ? null : r[d.ordinal()];
+        }
+
+        /** An artist's own value of {@code d}, as the Artists list filters it. */
+        String artistValue(int id, Dimension d) {
+            return value(artists.get(id), d);
+        }
+
+        /** An album's value of {@code d} (album override first, then its artist's), as the Albums list filters it. */
+        String albumValue(int id, Dimension d) {
+            return value(albums.get(id), d);
+        }
+    }
 
     /**
      * {@code title} is the name plus the filter values ("Spanish · Rap / Trap · Male"). With filters on, the rank among
@@ -167,9 +284,13 @@ public class CatalogDetailService {
                          String parentHref, String theme, String rankLabel, String sliceShareLabel, String sliceShareNote,
                          String shareLabel, String shareNote, String firstPlay,
                          String lastPlay, List<HeroBar> bars,
-                         String breakdownTitle, List<BreakdownRow> breakdown, Stream playsStream, Stream timeStream,
+                         List<MixTab> mix, List<YearStream> yearStreams,
                          List<YearPill> years, List<PeerRow> byPlays, List<PeerRow> byMale, Rhythm rhythm,
-                         List<MixCard> mixes, String topNote, List<TopColumn> tops, long plays) {}
+                         String topNote, List<TopColumn> tops, long plays) {
+        public List<MixMeasure> measures() {
+            return MIX_MEASURES;
+        }
+    }
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -253,42 +374,26 @@ public class CatalogDetailService {
         java.util.function.IntUnaryOperator songKey = library.util.LinkedSongSql.songKeys(jdbcTemplate, combineLinkedSongs());
         List<Set<Integer>> songsBy = List.of(new HashSet<>(), new HashSet<>(), new HashSet<>());
         Set<Integer> allSongs = new HashSet<>();
-        List<Set<Integer>> artistsBy = List.of(new HashSet<>(), new HashSet<>(), new HashSet<>());
-        List<Set<Integer>> albumsBy = List.of(new HashSet<>(), new HashSet<>(), new HashSet<>());
-        Set<Integer> allArtists = new HashSet<>(), allAlbums = new HashSet<>();
         for (SongRow s : songs) {
             long t = s.len * (s.plays == 0 ? 1 : s.plays);
             plays += s.plays;
             time += t;
-            allArtists.add(s.artistId);
             allSongs.add(songKey.applyAsInt(s.id));
-            if (s.albumId != null) allAlbums.add(s.albumId);
             if (s.gender >= 0) {
                 playsBy[s.gender] += s.plays;
                 timeBy[s.gender] += t;
                 songsBy.get(s.gender).add(songKey.applyAsInt(s.id));
             }
-            // Artists and albums go by the artist's own gender (albums have no gender override), as the lists filter them
-            if (s.artistGender >= 0) {
-                artistsBy.get(s.artistGender).add(s.artistId);
-                if (s.albumId != null) albumsBy.get(s.artistGender).add(s.albumId);
-            }
         }
-        long[] artistCounts = {artistsBy.get(0).size(), artistsBy.get(1).size(), artistsBy.get(2).size()};
-        long[] albumCounts = {albumsBy.get(0).size(), albumsBy.get(1).size(), albumsBy.get(2).size()};
-        long artistTotal = allArtists.size(), albumTotal = allAlbums.size();
-        if (!filtered) {
-            // Like the catalog lists: artists by their own value and albums by the album cascade, as the Artists and
-            // Albums lists filter them
-            long[][] a = countByGender("SELECT gn.name AS gname, COUNT(DISTINCT ar.id) AS n FROM Artist ar LEFT JOIN Gender gn ON gn.id = ar.gender_id"
-                    + " WHERE " + dim.artistExpr() + " = ? GROUP BY gn.name", keyParam);
-            long[][] b = countByGender("SELECT gn.name AS gname, COUNT(DISTINCT al.id) AS n FROM Album al JOIN Artist ar ON ar.id = al.artist_id"
-                    + " LEFT JOIN Gender gn ON gn.id = ar.gender_id WHERE " + dim.albumExpr() + " = ? GROUP BY gn.name", keyParam);
-            artistCounts = a[0];
-            artistTotal = a[1][0];
-            albumCounts = b[0];
-            albumTotal = b[1][0];
-        }
+        // Artists and albums as this page's Artists and Albums lists show them: by their own values (albums by the album
+        // cascade), played or not, split by the artist's gender. The hero and The Mix both count these.
+        List<MixUnit> units = songs.stream().map(s -> new MixUnit(s.keys, s.artistId, s.albumId, songKey.applyAsInt(s.id),
+                s.plays, s.len * (s.plays == 0 ? 1 : s.plays), s.gender, s.artistGender)).toList();
+        MixLevels levels = MixLevels.load(jdbcTemplate);
+        MixScope scope = levels.scope(dim, key, filters, MixScope.played(units));
+        MixCount listed = mixTotal(List.of(), levels, scope);
+        long[] artistCounts = listed.by[0], albumCounts = listed.by[1];
+        long artistTotal = listed.value[0], albumTotal = listed.value[1];
 
         String theme = playsBy[0] > playsBy[1] ? "gender-male" : playsBy[1] > playsBy[0] ? "gender-female" : "";
         Map<Integer, Integer> genderIds = genderIds();
@@ -310,27 +415,14 @@ public class CatalogDetailService {
         bars.add(new HeroBar("Plays", fmt(plays), null, "", null, split(playsBy, CatalogDetailService::fmt, null, null)));
         bars.add(new HeroBar("Time", TimeFormatUtils.formatTime(time), null, "", null, split(timeBy, TimeFormatUtils::formatTime, null, null)));
 
-        // Breakdown table and mix cards from the same song rows
+        // The Mix from the same song rows: the breakdown tab first (subgenres of a genre, countries of a subgenre,
+        // genres otherwise), then the other catalogs; a catalog filtered to a few values by choice has nothing to mix
         Dimension bigDim = BIG.get(dim);
-        List<BreakdownRow> breakdown = new ArrayList<>();
-        List<Agg> bigAggs = aggregate(songs, bigDim);
-        long bigMax = bigAggs.isEmpty() ? 0 : bigAggs.get(0).plays;
-        for (Agg a : bigAggs) {
-            breakdown.add(breakdownRow(label(bigDim, a.key, names), songsHref(filterQuery(dim, key, filters, bigDim.param), bigDim, a.key),
-                    a.key == null, a.plays, a.time, a.playsBy, a.timeBy, plays, time, bigMax));
-        }
-        List<MixCard> mixes = new ArrayList<>();
+        String bigFilter = filterQuery(dim, key, filters, bigDim.param);
+        List<MixTab> mix = new ArrayList<>();
+        mix.add(mixTab(units, bigDim, k -> label(bigDim, k, names), k -> mixQuery(bigFilter, bigDim, k), scope, null, levels));
         for (Dimension md : MIXES.get(dim)) {
-            if (filters.values().containsKey(md)) continue; // one or a few values by choice: nothing to mix
-            List<Agg> aggs = aggregate(songs, md);
-            long max = aggs.isEmpty() ? 0 : aggs.get(0).plays;
-            List<BreakdownRow> rows = new ArrayList<>();
-            for (Agg a : aggs) {
-                if (a.plays == 0) continue;
-                rows.add(breakdownRow(label(md, a.key, names), songsHref(filter, md, a.key), a.key == null,
-                        a.plays, a.time, a.playsBy, a.timeBy, plays, time, max));
-            }
-            mixes.add(new MixCard(md.plural, rows));
+            if (!filters.values().containsKey(md)) mix.add(mixTab(units, md, k -> label(md, k, names), k -> mixQuery(filter, md, k), scope, null, levels));
         }
 
         // Top artists, albums and songs by this catalog's plays (an album or artist counts only its songs in the catalog)
@@ -383,31 +475,76 @@ public class CatalogDetailService {
                     }
                 }, fp);
 
+        // Artists, albums and songs per year: who was played that year, artists and albums by their own values (as the
+        // hero and The Mix count them), songs by the song's; with the same counts for every peer for the yearly ranks
+        Map<Integer, long[][]> selfDistinct = new HashMap<>();
+        Map<Integer, List<Map<String, Long>>> peerDistinct = new HashMap<>();
+        Map<Integer, List<Set<Integer>>> seenSelf = new HashMap<>();
+        Map<Integer, Set<String>> seenPeer = new HashMap<>();
+        TreeMap<Integer, long[][]> playedYears = (TreeMap<Integer, long[][]>) selfYears;
+        int firstYear = playedYears.isEmpty() ? 0 : playedYears.firstKey(), lastYear = playedYears.isEmpty() ? -1 : playedYears.lastKey();
+        jdbcTemplate.query("SELECT CAST(strftime('%Y', p.play_date) AS INTEGER) AS y, s.id AS sid, s.artist_id AS aid, s.album_id AS alid,"
+                + " " + dim.songExpr + " AS k, gn.name AS gname, (SELECT g.name FROM Gender g WHERE g.id = ar.gender_id) AS agname,"
+                + " CASE WHEN 1 = 1" + filters.songSql() + " THEN 1 ELSE 0 END AS pass"
+                + " FROM Play p JOIN Song s ON s.id = p.song_id JOIN Artist ar ON ar.id = s.artist_id LEFT JOIN Album al ON al.id = s.album_id"
+                + " LEFT JOIN Gender gn ON gn.id = COALESCE(s.override_gender_id, ar.gender_id)"
+                + " WHERE p.play_date IS NOT NULL" + filters.playSql() + " GROUP BY 1, 2", (RowCallbackHandler) rs -> {
+                    int y = rs.getInt("y");
+                    if (y < firstYear || y > lastYear) return;
+                    int artist = rs.getInt("aid"), albumId = rs.getInt("alid");
+                    Integer album = rs.wasNull() ? null : albumId;
+                    int song = songKey.applyAsInt(rs.getInt("sid"));
+                    String k = rs.getString("k");
+                    int ag = bucket(rs.getString("agname")), g = bucket(rs.getString("gname"));
+                    long[][] v = selfDistinct.computeIfAbsent(y, x -> new long[3][3]);
+                    List<Set<Integer>> seen = seenSelf.computeIfAbsent(y, x -> List.of(new HashSet<>(), new HashSet<>(), new HashSet<>()));
+                    if (scope.artists().contains(artist) && seen.get(0).add(artist)) v[0][ag < 0 ? 2 : ag]++;
+                    if (album != null && scope.albums().contains(album) && seen.get(1).add(album)) v[1][ag < 0 ? 2 : ag]++;
+                    if (key.equals(k) && rs.getInt("pass") == 1 && seen.get(2).add(song)) v[2][g < 0 ? 2 : g]++;
+                    if (filtered) return;
+                    List<Map<String, Long>> peer = peerDistinct.computeIfAbsent(y, x -> List.of(new HashMap<>(), new HashMap<>(), new HashMap<>()));
+                    Set<String> seenP = seenPeer.computeIfAbsent(y, x -> new HashSet<>());
+                    String av = levels.artistValue(artist, dim);
+                    if (av != null && seenP.add("a" + artist)) peer.get(0).merge(av, 1L, Long::sum);
+                    String bv = album == null ? null : levels.albumValue(album, dim);
+                    if (bv != null && seenP.add("b" + album)) peer.get(1).merge(bv, 1L, Long::sum);
+                    if (k != null && seenP.add("s" + song)) peer.get(2).merge(k, 1L, Long::sum);
+                }, CatalogFilters.concat(filters.songParams(), filters.playParams()));
+
         List<YearPill> years = new ArrayList<>();
-        List<long[]> yearPlays = new ArrayList<>(), yearTime = new ArrayList<>();
+        List<List<long[]>> perMeasure = new ArrayList<>();
+        for (int m = 0; m < MIX_MEASURES.size(); m++) perMeasure.add(new ArrayList<>());
         if (!selfYears.isEmpty()) {
             int first = ((TreeMap<Integer, long[][]>) selfYears).firstKey(), last = ((TreeMap<Integer, long[][]>) selfYears).lastKey();
+            String among = " among " + dim.plural.toLowerCase(Locale.ROOT);
             for (int y = first; y <= last; y++) {
-                long[][] v = selfYears.getOrDefault(y, new long[2][3]);
-                yearPlays.add(v[0]);
-                yearTime.add(v[1]);
-                long yp = v[0][0] + v[0][1] + v[0][2], yt = v[1][0] + v[1][1] + v[1][2];
-                Integer pr = rankIn(playsByYear.getOrDefault(y, Map.of()), key, dim, names);
-                Integer tr = rankIn(timeByYear.getOrDefault(y, Map.of()), key, dim, names);
-                String among = " among " + dim.plural.toLowerCase(Locale.ROOT);
-                if (filtered) {
-                    // No ranks inside a filtered slice: the pill only carries the year's total
-                    years.add(new YearPill(y, "'" + String.valueOf(y).substring(2), null, null, fmt(yp), compactTime(yt),
-                            y + ": " + fmt(yp) + " plays", y + ": " + TimeFormatUtils.formatTime(yt) + " listened"));
-                    continue;
+                long[][] v = selfYears.getOrDefault(y, new long[2][3]), dv = selfDistinct.getOrDefault(y, new long[3][3]);
+                long[][] byMeasure = {dv[0], dv[1], dv[2], v[0], v[1]};
+                List<Map<String, Long>> peer = peerDistinct.getOrDefault(y, List.of(Map.of(), Map.of(), Map.of()));
+                List<Map<String, Long>> peerMaps = List.of(peer.get(0), peer.get(1), peer.get(2),
+                        playsByYear.getOrDefault(y, Map.of()), timeByYear.getOrDefault(y, Map.of()));
+                List<YearValue> values = new ArrayList<>();
+                for (int m = 0; m < byMeasure.length; m++) {
+                    perMeasure.get(m).add(byMeasure[m]);
+                    long total = byMeasure[m][0] + byMeasure[m][1] + byMeasure[m][2];
+                    String amount = yearAmount(m, total);
+                    String value = m == 4 ? compactTime(total) : fmt(total);
+                    if (filtered) {
+                        // No ranks inside a filtered slice: the pill only carries the year's total
+                        values.add(new YearValue(MIX_MEASURES.get(m).id(), null, value, y + ": " + amount));
+                        continue;
+                    }
+                    Integer r = total == 0 ? null : rankIn(peerMaps.get(m), key, dim, names);
+                    values.add(new YearValue(MIX_MEASURES.get(m).id(), r, value,
+                            r == null ? y + ": no " + MIX_MEASURES.get(m).id() : y + ": #" + r + among + " · " + amount));
                 }
-                years.add(new YearPill(y, "'" + String.valueOf(y).substring(2), pr, tr, fmt(yp), compactTime(yt),
-                        pr == null ? y + ": no plays" : y + ": #" + pr + among + " · " + fmt(yp) + " plays",
-                        tr == null ? y + ": no plays" : y + ": #" + tr + among + " · " + TimeFormatUtils.formatTime(yt) + " listened"));
+                years.add(new YearPill(y, "'" + String.valueOf(y).substring(2), values));
             }
         }
-        Stream playsStream = stream(yearPlays, years, false);
-        Stream timeStream = stream(yearTime, years, true);
+        List<YearStream> yearStreams = new ArrayList<>();
+        for (int m = 0; m < MIX_MEASURES.size(); m++) {
+            yearStreams.add(new YearStream(MIX_MEASURES.get(m).id(), stream(perMeasure.get(m), years, m)));
+        }
 
         List<Map.Entry<String, long[]>> peers = peerTotals.entrySet().stream().filter(e -> e.getValue()[3] > 0)
                 .sorted(Comparator.comparingLong((Map.Entry<String, long[]> e) -> -e.getValue()[3])
@@ -480,8 +617,8 @@ public class CatalogDetailService {
         return Optional.of(new Detail(dim, key, name, title, filtered, filters.chips(pageHref, lookups),
                 filters.groups(dim, lookups), pageHref, typeLabel, parentName, parentHref, theme,
                 rankLabel, sliceShareLabel, sliceShareNote, shareLabel, shareNote,
-                firstPlay, lastPlay, bars, bigDim.plural, breakdown, playsStream, timeStream, years,
-                byPlays, byMale, rhythm(dim, keyParam, where, fp), mixes, TopLists.maleNote(tops.get(0)), tops, plays));
+                firstPlay, lastPlay, bars, mix, yearStreams, years,
+                byPlays, byMale, rhythm(dim, keyParam, where, fp), TopLists.maleNote(tops.get(0)), tops, plays));
     }
 
     /** Ids as their canonical number, country names as given; null when the key cannot name an item. */
@@ -498,46 +635,6 @@ public class CatalogDetailService {
     /** {@code gender} is the song's own bucket (override first), {@code artistGender} the artist's, used for artist and album tops. */
     private record SongRow(int id, int artistId, Integer albumId, long len, int gender, int artistGender, long plays,
                            Map<Dimension, String> keys, String name, String artistName, String albumName) {}
-
-    private static final class Agg {
-        final String key;
-        long plays, time;
-        final long[] playsBy = new long[3], timeBy = new long[3];
-
-        Agg(String key) {
-            this.key = key;
-        }
-    }
-
-    /** Song rows grouped by another catalog, most played first, unset values last. */
-    private static List<Agg> aggregate(List<SongRow> songs, Dimension by) {
-        Map<String, Agg> map = new LinkedHashMap<>();
-        for (SongRow s : songs) {
-            String k = s.keys.get(by);
-            Agg a = map.computeIfAbsent(k == null ? "\u0000" : k, x -> new Agg(k));
-            long t = s.len * (s.plays == 0 ? 1 : s.plays);
-            a.plays += s.plays;
-            a.time += t;
-            if (s.gender >= 0) {
-                a.playsBy[s.gender] += s.plays;
-                a.timeBy[s.gender] += t;
-            }
-        }
-        return map.values().stream().sorted(Comparator.comparing((Agg a) -> a.key == null)
-                .thenComparingLong(a -> -a.plays).thenComparingLong(a -> -a.time)).toList();
-    }
-
-    private long[][] countByGender(String sql, Object keyParam) {
-        long[] by = new long[3];
-        long[] total = new long[1];
-        jdbcTemplate.query(sql, (RowCallbackHandler) rs -> {
-            int g = bucket(rs.getString("gname"));
-            long n = rs.getLong("n");
-            total[0] += n;
-            if (g >= 0) by[g] += n;
-        }, keyParam);
-        return new long[][]{by, total};
-    }
 
     /** Bucket (0 male, 1 female) to the Gender id the list filters take. */
     private Map<Integer, Integer> genderIds() {
@@ -562,7 +659,7 @@ public class CatalogDetailService {
     }
 
     /** Male bottom, other in the middle, female on top; x spreads the years over 1000, y over 220. */
-    static Stream stream(List<long[]> perYear, List<YearPill> years, boolean time) {
+    static Stream stream(List<long[]> perYear, List<YearPill> years, int measure) {
         if (perYear.isEmpty()) return new Stream("", "", "", null);
         Stream paths = paths(perYear);
         int n = perYear.size();
@@ -573,9 +670,15 @@ public class CatalogDetailService {
         }
         long[] pv = perYear.get(peak);
         long peakTotal = pv[0] + pv[1] + pv[2];
-        String note = peakTotal == 0 ? null : "Peak year " + years.get(peak).year() + " with "
-                + (time ? TimeFormatUtils.formatTime(peakTotal) + " listened" : fmt(peakTotal) + " plays");
+        String note = peakTotal == 0 ? null : "Peak year " + years.get(peak).year() + " with " + yearAmount(measure, peakTotal);
         return new Stream(paths.male(), paths.other(), paths.female(), note);
+    }
+
+    /** A measure's amount with its unit: "3 plays", "1 artist", "2h 05m listened". */
+    private static String yearAmount(int measure, long v) {
+        if (measure == 4) return TimeFormatUtils.formatTime(v) + " listened";
+        String unit = MIX_MEASURES.get(measure).id();
+        return fmt(v) + " " + (v == 1 ? unit.substring(0, unit.length() - 1) : unit);
     }
 
     /** Stacked areas (male bottom, other, female on top) for values {male, female, other} spread over a 1000 x 220 box. */
@@ -608,7 +711,7 @@ public class CatalogDetailService {
     }
 
     /** Closed path between a lower and an upper line. */
-    private static String area(double[] x, double[] lower, double[] upper) {
+    static String area(double[] x, double[] lower, double[] upper) {
         StringBuilder sb = new StringBuilder();
         boolean single = x.length == 1;
         double[] xs = single ? new double[]{480, 520} : x;
@@ -763,13 +866,114 @@ public class CatalogDetailService {
         return new int[]{m, f, 100 - m - f};
     }
 
-    /** A breakdown / mix card row: plays, time and their male parts, each with its share. */
-    static BreakdownRow breakdownRow(String name, String href, boolean unset, long plays, long time, long[] playsBy, long[] timeBy,
-                                     long totalPlays, long totalTime, long maxPlays) {
-        int[] s = shares(playsBy);
-        return new BreakdownRow(name, href, unset, pct(plays, maxPlays), s[0], s[2], fmt(plays), pct2(plays, totalPlays),
-                TimeFormatUtils.formatTime(time), pct2(time, totalTime), fmt(playsBy[0]), malePct2(playsBy),
-                TimeFormatUtils.formatTime(timeBy[0]), malePct2(timeBy));
+    // ── The Mix: one row per value of a catalog, with artists, albums, songs, plays and time ──
+
+    private static final String MIX_NULL = "\u0000";
+
+    /** Distinct artists, albums and songs, plays and time of one catalog value (or of everything), each split by gender. */
+    static final class MixCount {
+        final String key;
+        final long[] value = new long[5];
+        final long[][] by = new long[5][3];
+        private final List<Set<Integer>> seen = List.of(new HashSet<>(), new HashSet<>(), new HashSet<>());
+
+        MixCount(String key) {
+            this.key = key;
+        }
+
+        void addSong(MixUnit u) {
+            count(2, u.song(), u.gender());
+            value[3] += u.plays();
+            value[4] += u.time();
+            if (u.gender() >= 0) {
+                by[3][u.gender()] += u.plays();
+                by[4][u.gender()] += u.time();
+            }
+        }
+
+        void count(int measure, int id, int gender) {
+            if (!seen.get(measure).add(id)) return;
+            value[measure]++;
+            if (gender >= 0) by[measure][gender]++;
+        }
+    }
+
+    /**
+     * Units counted per value of {@code dim}, most played first, unset values (null key) last. Songs, plays and time go by
+     * the song's value; artists by the artist's own value and albums by the album's, as the Artists and Albums lists filter
+     * them, so a count and the list it opens agree.
+     */
+    static List<MixCount> mixCounts(List<MixUnit> units, Dimension dim, MixLevels levels, MixScope scope) {
+        Map<String, MixCount> map = new LinkedHashMap<>();
+        Function<String, MixCount> row = k -> map.computeIfAbsent(k == null ? MIX_NULL : k, x -> new MixCount(k));
+        for (MixUnit u : units) row.apply(u.keys().get(dim)).addSong(u);
+        for (int id : scope.artists()) {
+            String[] r = levels.artists().get(id);
+            row.apply(MixLevels.value(r, dim)).count(0, id, MixLevels.bucketOf(r));
+        }
+        for (int id : scope.albums()) {
+            String[] r = levels.albums().get(id);
+            row.apply(MixLevels.value(r, dim)).count(1, id, MixLevels.bucketOf(r));
+        }
+        return map.values().stream().sorted(Comparator.comparing((MixCount c) -> c.key == null)
+                .thenComparingLong(c -> -c.value[3]).thenComparingLong(c -> -c.value[4])
+                .thenComparingLong(c -> -c.value[0])).toList();
+    }
+
+    static MixCount mixTotal(List<MixUnit> units, MixLevels levels, MixScope scope) {
+        MixCount total = new MixCount(null);
+        units.forEach(total::addSong);
+        scope.artists().forEach(id -> total.count(0, id, MixLevels.bucketOf(levels.artists().get(id))));
+        scope.albums().forEach(id -> total.count(1, id, MixLevels.bucketOf(levels.albums().get(id))));
+        return total;
+    }
+
+    /**
+     * One tab of The Mix: every value of {@code dim} with plays. {@code before} holds the comparison period's units (null
+     * on catalog pages): each measure then gets its share change against that period.
+     */
+    static MixTab mixTab(List<MixUnit> units, Dimension dim, Function<String, String> label, Function<String, String> query,
+                         MixScope scope, List<MixUnit> before, MixLevels levels) {
+        MixCount total = mixTotal(units, levels, scope);
+        MixScope beforeScope = before == null ? null : MixScope.played(before);
+        MixCount beforeTotal = before == null ? null : mixTotal(before, levels, beforeScope);
+        Map<String, MixCount> was = new HashMap<>();
+        if (before != null) mixCounts(before, dim, levels, beforeScope).forEach(c -> was.put(c.key == null ? MIX_NULL : c.key, c));
+        // A value can hold artists or albums without plays of its own (every song overridden elsewhere): it still shows
+        List<MixCount> counts = mixCounts(units, dim, levels, scope).stream()
+                .filter(c -> java.util.Arrays.stream(c.value).anyMatch(v -> v > 0)).toList();
+        long[] max = new long[5];
+        for (MixCount c : counts) for (int m = 0; m < 5; m++) max[m] = Math.max(max[m], c.value[m]);
+        List<MixRow> rows = new ArrayList<>();
+        for (MixCount c : counts) {
+            List<MixCell> cells = new ArrayList<>();
+            String q = query.apply(c.key);
+            for (int m = 0; m < 5; m++) cells.add(mixCell(m, c, total, max[m], was.get(c.key == null ? MIX_NULL : c.key), beforeTotal, q));
+            rows.add(new MixRow(label.apply(c.key), c.key == null ? null : dim.detailHref(c.key), c.key == null, cells));
+        }
+        return new MixTab(dim.param, dim.plural, dim.label, rows);
+    }
+
+    private static MixCell mixCell(int m, MixCount c, MixCount total, long max, MixCount was, MixCount beforeTotal, String query) {
+        java.util.function.LongFunction<String> f = m == 4 ? TimeFormatUtils::formatTime : CatalogDetailService::fmt;
+        long v = c.value[m], male = c.by[m][0], gendered = c.by[m][0] + c.by[m][1] + c.by[m][2];
+        int[] s = shares(c.by[m]);
+        String delta = null;
+        double pts = 0;
+        if (beforeTotal != null && beforeTotal.value[m] > 0 && total.value[m] > 0) {
+            long then = was == null ? 0 : was.value[m];
+            pts = Math.round((v * 100.0 / total.value[m] - then * 100.0 / beforeTotal.value[m]) * 100) / 100.0;
+            delta = (pts > 0 ? "+" : pts < 0 ? "\u2212" : "") + String.format(Locale.US, "%.2f", Math.abs(pts));
+        }
+        return new MixCell(MIX_MEASURES.get(m).id(), f.apply(v), pct2(v, total.value[m]), f.apply(male), pct2(male, gendered),
+                // No male link on a 0 (a Female slice has no male artists to open)
+                mixListHref(m, query, false), male == 0 ? null : mixListHref(m, query, true), v, male, share(male, gendered), new MixBar(pct(v, max), s[0], s[2]), delta, pts,
+                delta == null || pts == 0 ? "" : pts > 0 ? "up" : "down");
+    }
+
+    /** Share as a number with two decimals (75.24), 0 when the whole is empty. */
+    private static double share(long part, long whole) {
+        return whole == 0 ? 0 : Math.round(part * 10000.0 / whole) / 100.0;
     }
 
     private static int pct(long v, long max) {
@@ -800,10 +1004,23 @@ public class CatalogDetailService {
         return dim.param + "=" + enc(key) + "&" + dim.param + "Mode=includes" + f.listSuffix(skip);
     }
 
-    /** Songs table filtered by the page item ({@code filter}) and the {@code by} value, or by {@code by} being empty. */
-    private static String songsHref(String filter, Dimension by, String key) {
+    /** List query for the page ({@code filter}) plus the {@code by} value, or {@code by} being empty for the unset row. */
+    static String mixQuery(String filter, Dimension by, String key) {
         String row = key == null ? by.param + "Mode=isnull" : by.param + "=" + enc(key) + "&" + by.param + "Mode=includes";
-        return "/songs?" + filter + "&" + row + "&view=table";
+        return filter + "&" + row;
+    }
+
+    /**
+     * The list a Mix count opens, as on the overview tables: artists and albums their lists, songs the Songs table, plays
+     * and time the Songs table sorted by them; {@code male} keeps male artists only.
+     */
+    static String mixListHref(int measure, String query, boolean male) {
+        String list = measure == 0 ? "/artists?" : measure == 1 ? "/albums?" : "/songs?";
+        String sort = measure == 3 ? "&sortby=plays&sortdir=desc" : measure == 4 ? "&sortby=time&sortdir=desc" : "";
+        // The male link replaces any gender filter of the page: a repeated gender / genderMode makes the lists drop it
+        String q = male ? java.util.Arrays.stream(query.split("&")).filter(p -> !p.startsWith("gender=") && !p.startsWith("genderMode="))
+                .collect(Collectors.joining("&")) + "&gender=2&genderMode=includes" : query;
+        return list + q + sort + "&view=table";
     }
 
     private static String label(Dimension d, String key, Map<Dimension, Map<String, String>> names) {

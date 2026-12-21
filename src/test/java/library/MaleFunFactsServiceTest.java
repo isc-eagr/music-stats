@@ -2,8 +2,8 @@ package library;
 
 import library.controller.PlaygroundController;
 import library.service.MaleFunFactsService;
-import library.service.MaleFunFactsService.FactList;
 import library.service.MaleFunFactsService.MaleFunFacts;
+import library.service.MaleFunFactsService.Row;
 import library.service.PlaygroundService;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +16,9 @@ import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -62,8 +65,7 @@ class MaleFunFactsServiceTest {
         jdbc.execute("""
                 INSERT INTO ChartEntry (chart_id, position, song_id, album_id) VALUES (1, 1, 1, NULL), (1, 2, 4, NULL), (2, 1, 1, NULL), (2, 2, 3, NULL),
                     (3, 1, 4, NULL), (3, 2, 1, NULL), (4, 1, 1, NULL), (5, 1, 6, NULL), (6, 1, NULL, 1), (7, 1, 6, NULL)""");
-        Clock clock = Clock.fixed(Instant.parse("2026-10-30T18:00:00Z"), ZoneId.of("America/Mexico_City"));
-        service = new MaleFunFactsService(jdbc, clock);
+        service = serviceOn("2026-10-30");
     }
 
     @AfterEach
@@ -72,138 +74,153 @@ class MaleFunFactsServiceTest {
     }
 
     @Test
-    void allTimeListsRankMalePlaysIncludingSongGenderOverrides() {
+    void heroCountsMalePlaysIncludingSongGenderOverrides() {
         MaleFunFacts facts = service.getFacts(null);
-        assertThat(facts.stats()).extracting(MaleFunFactsService.Stat::value)
-                .containsExactly("8", "4", "5", "2", "24m");
-        assertThat(facts.stats().getFirst().detail()).isEqualTo("80.0% of all plays");
+        assertThat(facts.stats()).extracting(MaleFunFactsService.Stat::value).containsExactly("8", "24m", "4");
+        assertThat(facts.stats()).extracting(MaleFunFactsService.Stat::detail)
+                .containsExactly("80.0% of all plays", "0.4 hours of nonstop music", "5 songs · 2 albums");
         assertThat(facts.split().male()).isEqualTo(80.0);
         assertThat(facts.split().female()).isEqualTo(10.0);
         assertThat(facts.split().other()).isEqualTo(10.0);
         assertThat(facts.split().solo()).isEqualTo(75.0);
-        assertThat(list(facts, "Top male artists").rows().getFirst()).isEqualTo(new MaleFunFactsService.FactRow(
-                "Rauw", "/artists/1", "/artists/1/image?thumbnail=true", "50.0% of male plays", "4", 0, 100));
-        assertThat(list(facts, "Top male artists").rows().get(1).barWidth()).isEqualTo(50.0);
-        // Song covers follow the app's rule on the server (album art, then the song's own art)
-        assertThat(list(facts, "Top male songs").rows().getFirst().imageUrl()).isEqualTo("/songs/1/cover?thumbnail=true");
-        assertThat(list(facts, "Top male songs").rows()).filteredOn(row -> row.name().equals("C"))
-                .extracting(MaleFunFactsService.FactRow::imageUrl).containsExactly("/songs/3/cover?thumbnail=true");
-        assertThat(list(facts, "Top male artists").rows()).extracting(MaleFunFactsService.FactRow::name).contains("Selena");
-        assertThat(list(facts, "Top male songs").rows().getFirst().name()).isEqualTo("A");
-        assertThat(list(facts, "Top male albums").rows()).extracting(MaleFunFactsService.FactRow::name).containsExactly("Album One", "Album Two");
-        assertThat(list(facts, "Longest daily streaks").rows().getFirst()).extracting(MaleFunFactsService.FactRow::name,
-                MaleFunFactsService.FactRow::detail, MaleFunFactsService.FactRow::value).containsExactly("Rauw", "01/01/2024 to 03/01/2024", "3");
-        assertThat(list(facts, "Biggest single days").rows().getFirst().detail()).isEqualTo("01/05/2020");
-        assertThat(list(facts, "Longest time listening").rows()).isEmpty();
-        assertThat(list(facts, "One-song men").rows()).extracting(MaleFunFactsService.FactRow::name).containsExactly("Banda", "Selena", "Gone");
-        assertThat(list(facts, "Deepest catalogs").rows().getFirst().value()).isEqualTo("2");
-        assertThat(list(facts, "Not played in 3+ years").rows()).extracting(MaleFunFactsService.FactRow::detail)
-                .containsExactly("Last played 01/05/2020", "Last played 01/02/2019");
-        assertThat(list(facts, "Men who have passed").rows().getFirst().detail()).isEqualTo("Died 18/06/2018");
-        assertThat(list(facts, "Born on 30/10").rows().getFirst().detail()).isEqualTo("Born 30/10/1998");
-        assertThat(list(facts, "Top countries for men").rows()).extracting(MaleFunFactsService.FactRow::name)
-                .containsExactly("Puerto Rico", "Mexico", "United States", "Unknown");
-        assertThat(list(facts, "Milestones").rows()).extracting(MaleFunFactsService.FactRow::detail)
-                .containsExactly("F · Gone", "92 plays to go");
-        assertThat(facts.groups()).extracting(MaleFunFactsService.FactGroup::title)
-                .containsExactly("Most played", "Always around", "Binges", "Catalog depth", "Then and now");
-        assertThat(facts.groups().stream().flatMap(group -> group.lists().stream())).extracting(FactList::title).doesNotContain("First heard in 2024");
-        assertThat(facts.hours().get(10).total()).isEqualTo(2);
-        assertThat(facts.hours().get(10).male()).isEqualTo(2);
-        assertThat(facts.weekdays().getFirst().label()).isEqualTo("Monday");
-        assertThat(facts.heatmap()).hasSize(7).allSatisfy(row -> assertThat(row.cells()).hasSize(24));
-        assertThat(facts.heatmap().getFirst().label()).isEqualTo("Mon");
-        assertThat(facts.timeline()).extracting(MaleFunFactsService.ShareBar::label)
+        assertThat(facts.waffle()).hasSize(100);
+        assertThat(facts.waffle().stream().filter("male"::equals)).hasSize(80);
+        assertThat(facts.waffle().stream().filter("female"::equals)).hasSize(10);
+        assertThat(facts.top()).extracting(MaleFunFactsService.TopList::key, MaleFunFactsService.TopList::shape)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("artists", "artist"), org.assertj.core.groups.Tuple.tuple("songs", "cover"), org.assertj.core.groups.Tuple.tuple("albums", "cover"));
+        assertThat(facts.top().getFirst().rows()).extracting(Row::name).containsExactly("Rauw", "Banda", "Selena", "Gone");
+        assertThat(facts.top().getFirst().rows().getFirst()).extracting(Row::href, Row::detail, Row::value)
+                .containsExactly("/artists/1", null, "4");
+    }
+
+    @Test
+    void topListsRankSongsAndAlbumsWithTheirArtists() {
+        MaleFunFacts facts = service.getFacts(null);
+        // Song E belongs to Selena but its gender override makes it male
+        assertThat(facts.top().get(1).rows()).extracting(Row::name, Row::detail, Row::value).startsWith(
+                org.assertj.core.groups.Tuple.tuple("A", "Rauw", "3"), org.assertj.core.groups.Tuple.tuple("C", "Banda", "2"), org.assertj.core.groups.Tuple.tuple("B", "Rauw", "1"), org.assertj.core.groups.Tuple.tuple("E", "Selena", "1"));
+        assertThat(facts.top().get(1).rows().get(1).width()).isEqualTo(66.7);
+        assertThat(facts.top().get(2).rows()).extracting(Row::name, Row::detail, Row::imageUrl, Row::width).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Album One", "Rauw", "/albums/1/image?thumbnail=true", 100.0), org.assertj.core.groups.Tuple.tuple("Album Two", "Gone", "/albums/2/image?thumbnail=true", 25.0));
+    }
+
+    @Test
+    void nonstopTimeReadsInYearsDaysOrHours() {
+        assertThat(MaleFunFactsService.formatDuration(76_454_000)).isEqualTo("884d 21h");
+        assertThat(MaleFunFactsService.nonstop(76_454_000)).isEqualTo("2.4 years of nonstop music");
+        assertThat(MaleFunFactsService.nonstop(3 * 86_400)).isEqualTo("3.0 days of nonstop music");
+    }
+
+    @Test
+    void timelineDrawsTheShareLineAndSkipsEmptyYears() {
+        MaleFunFacts facts = service.getFacts(null);
+        assertThat(facts.timeline()).extracting(MaleFunFactsService.TimelineBar::label)
                 .containsExactly("2019", "2020", "2021", "2022", "2023", "2024");
         assertThat(facts.timeline().getLast().height()).isEqualTo(100.0);
         assertThat(facts.timeline().get(2).total()).isZero();
+        assertThat(facts.timelineWidth()).isEqualTo(60);
+        // 2019 and 2020 are 100% male (top of the line's scale), 2024 is 71.4%; the line breaks over the empty 2021-2023
+        assertThat(facts.sharePath()).isEqualTo("M 5 10.0 L 15 10.0 M 55 78.1");
+        assertThat(facts.timelineNotes()).extracting(MaleFunFactsService.Highlight::text)
+                .contains("in 2019, where it starts", "in 2024, the least male year", "busiest year, 5 male plays");
+        assertThat(service.getFacts(2024).timeline()).hasSize(12).first()
+                .extracting(MaleFunFactsService.TimelineBar::label).isEqualTo("Jan");
     }
 
     @Test
-    void spansSitOnASharedAxisAndYearTimelineIsMonthly() {
+    void heatmapMarksTheMostAndLeastMaleWeekdays() {
+        MaleFunFacts facts = service.getFacts(null);
+        assertThat(facts.heatmap()).hasSize(7).allSatisfy(row -> assertThat(row.cells()).hasSize(24));
+        assertThat(facts.heatmap().getFirst().label()).isEqualTo("Mon");
+        assertThat(facts.heatmap()).filteredOn(row -> row.tone().equals("high")).hasSize(1);
+        assertThat(facts.heatmap()).filteredOn(row -> row.tone().equals("low")).hasSize(1);
+        assertThat(facts.heatNotes()).isNotEmpty();
+    }
+
+    @Test
+    void monthOfYearDotsSitAboveOrBelowTheAverage() {
+        var months = service.getFacts(null).monthsOfYear();
+        assertThat(months).hasSize(12);
+        // January is 4 of 6 plays (66.7%) against an 80% average; February and May are the furthest above (+20)
+        assertThat(months.getFirst()).extracting(MaleFunFactsService.MonthTile::label, MaleFunFactsService.MonthTile::share,
+                MaleFunFactsService.MonthTile::plays, MaleFunFactsService.MonthTile::delta, MaleFunFactsService.MonthTile::position,
+                MaleFunFactsService.MonthTile::above).containsExactly("January", 66.7, "6", -13.3, 76.7, false);
+        assertThat(months.get(1)).extracting(MaleFunFactsService.MonthTile::position, MaleFunFactsService.MonthTile::above).containsExactly(10.0, true);
+        assertThat(months.get(2)).extracting(MaleFunFactsService.MonthTile::plays, MaleFunFactsService.MonthTile::position).containsExactly("0", 50.0);
+        assertThat(service.getFacts(2024).monthsOfYear()).isEmpty();
+    }
+
+    @Test
+    void alwaysAroundMetersMeasureTheShareOfThePeriod() {
+        MaleFunFacts facts = service.getFacts(null);
+        assertThat(facts.coverage()).extracting(MaleFunFactsService.Coverage::key).containsExactly("days", "weeks", "months");
+        // First counted play is 01/02/2019 (13/02/2005 is excluded); the clock says 30/10/2026.
+        Row days = facts.coverage().getFirst().rows().getFirst();
+        assertThat(days).extracting(Row::name, Row::value, Row::detail, Row::width).containsExactly("Rauw", "4", "0.1% of 2,829 days", 0.1);
+        assertThat(facts.coverage().get(2).foot()).isEqualTo("Months with at least one play, out of 93 months.");
+        assertThat(facts.streaks().getFirst()).extracting(Row::name, Row::detail, Row::count).containsExactly("Rauw", "01/01/2024 to 03/01/2024", 3L);
+        assertThat(service.getFacts(2024).coverage().getFirst().rows().getFirst().detail()).isEqualTo("1.1% of 366 days");
+    }
+
+    @Test
+    void ridesKeepArtistsWithTenPlaysOnTheirFullSpan() {
+        assertThat(service.getFacts(null).rides()).isEmpty();
         for (int day = 1; day <= 10; day++) {
             jdbc.update("INSERT INTO Play (play_date, song_id) VALUES (?, 3)", String.format("2022-03-%02d 10:00", day));
         }
-        MaleFunFacts facts = service.getFacts(null);
-        FactList spans = list(facts, "Longest time listening");
-        assertThat(spans.style()).isEqualTo("spans");
-        assertThat(spans.axisStart()).isEqualTo("2019");
-        assertThat(spans.axisEnd()).isEqualTo("2024");
-        var banda = spans.rows().getFirst();
-        assertThat(banda.name()).isEqualTo("Banda");
-        assertThat(banda.barStart()).isGreaterThan(0);
-        assertThat(banda.barStart() + banda.barWidth()).isLessThanOrEqualTo(100.1);
-        assertThat(service.getFacts(2024).timeline()).hasSize(12).first()
-                .extracting(MaleFunFactsService.ShareBar::label).isEqualTo("Jan");
-    }
-
-    @Test
-    void artistPeaksCoverSingleDaysWeeksAndMonths() {
-        MaleFunFacts facts = service.getFacts(null);
-        assertThat(list(facts, "Biggest single weeks").rows().getFirst()).extracting(MaleFunFactsService.FactRow::name,
-                MaleFunFactsService.FactRow::detail, MaleFunFactsService.FactRow::value).containsExactly("Rauw", "week of 01/01/2024", "4");
-        assertThat(list(facts, "Biggest single weeks").rows()).filteredOn(row -> row.name().equals("Banda"))
-                .extracting(MaleFunFactsService.FactRow::detail).containsExactly("week of 27/04/2020");
-        assertThat(list(facts, "Biggest single months").rows().getFirst()).extracting(MaleFunFactsService.FactRow::detail,
-                MaleFunFactsService.FactRow::value).containsExactly("January 2024", "4");
+        var ride = service.getFacts(null).rides().getFirst();
+        assertThat(ride).extracting(MaleFunFactsService.Ride::name, MaleFunFactsService.Ride::since, MaleFunFactsService.Ride::latest,
+                MaleFunFactsService.Ride::plays, MaleFunFactsService.Ride::years, MaleFunFactsService.Ride::size)
+                .containsExactly("Banda", "01/05/2020", "10/03/2022", "12", "1.9", 56L);
     }
 
     @Test
     void weeklyChartFactsSkipTheExcludedWeekAndTrackNumberOneRuns() {
         var charts = service.getFacts(null).charts();
-        assertThat(charts.stats()).extracting(MaleFunFactsService.Stat::value).containsExactly("3", "1", "1", "1");
-        assertThat(charts.stats().getFirst().detail()).isEqualTo("75.0% of 4 weeks");
-        FactList runs = charts.lists().stream().filter(list -> list.title().equals("Longest #1 runs")).findFirst().orElseThrow();
-        assertThat(runs.rows().getFirst()).extracting(MaleFunFactsService.FactRow::name, MaleFunFactsService.FactRow::detail,
-                MaleFunFactsService.FactRow::value).containsExactly("A", "Rauw · 01/01/2024 to 14/01/2024", "2");
-        FactList weeks = charts.lists().stream().filter(list -> list.title().equals("Most weeks on the song chart")).findFirst().orElseThrow();
-        assertThat(weeks.rows()).extracting(MaleFunFactsService.FactRow::name).containsExactly("A", "C");
-        assertThat(weeks.rows().getFirst().detail()).isEqualTo("Rauw · peak #1");
-        assertThat(service.getFacts(2023).charts().stats().getFirst().detail()).isEqualTo("0.0% of 0 weeks");
+        assertThat(charts.gauges()).extracting(MaleFunFactsService.Gauge::value).containsExactly("3", "1", "1", "1");
+        assertThat(charts.gauges()).extracting(MaleFunFactsService.Gauge::percent).containsExactly(75.0, 100.0, 50.0, 100.0);
+        assertThat(charts.gauges().getFirst().detail()).isEqualTo("75.0% of 4 weeks");
+        assertThat(charts.gauges().get(2).detail()).isEqualTo("of 2 male songs charted");
+        assertThat(charts.runs().getFirst()).extracting(Row::name, Row::detail, Row::count)
+                .containsExactly("A", "Rauw · 01/01/2024 to 14/01/2024", 2L);
+        assertThat(charts.crowns().getFirst()).extracting(Row::name, Row::detail, Row::count).containsExactly("Rauw", "1 different #1 songs", 3L);
+        assertThat(charts.songCrowns()).extracting(Row::name, Row::detail, Row::count)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("A", "Rauw · 4 weeks charted", 3L));
+        assertThat(charts.staying()).extracting(Row::name, Row::detail, Row::width)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("A", "Rauw · peak #1", 100.0), org.assertj.core.groups.Tuple.tuple("C", "Banda · peak #2", 25.0));
+        assertThat(charts.charted()).extracting(MaleFunFactsService.Charted::name, MaleFunFactsService.Charted::weeks)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Rauw", "4"), org.assertj.core.groups.Tuple.tuple("Banda", "1"));
+        assertThat(charts.albums().getFirst()).extracting(MaleFunFactsService.AlbumLife::name, MaleFunFactsService.AlbumLife::numberOneWeeks,
+                MaleFunFactsService.AlbumLife::numberOneShare).containsExactly("Album One", "1", 100.0);
+        assertThat(service.getFacts(2023).charts().gauges().getFirst().detail()).isEqualTo("0.0% of 0 weeks");
     }
 
     @Test
-    void songObsessionsKeepEachSongsBusiestDayAndWeek() {
+    void thenAndNowListsMissingMenAndMemorials() {
         MaleFunFacts facts = service.getFacts(null);
-        assertThat(list(facts, "Song obsessions: one day").rows().getFirst()).extracting(MaleFunFactsService.FactRow::name,
-                MaleFunFactsService.FactRow::detail, MaleFunFactsService.FactRow::value).containsExactly("C", "Banda · 01/05/2020", "2");
-        assertThat(list(facts, "Song obsessions: one week").rows().getFirst()).extracting(MaleFunFactsService.FactRow::name,
-                MaleFunFactsService.FactRow::detail, MaleFunFactsService.FactRow::value).containsExactly("A", "Rauw · week of 01/01/2024", "3");
-        assertThat(list(facts, "Song obsessions: one week").rows()).extracting(MaleFunFactsService.FactRow::name).doesNotHaveDuplicates();
+        assertThat(facts.missing()).extracting(Row::name, Row::detail, Row::value)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Banda", "Last played 01/05/2020", "6.5 yrs"),
+                        org.assertj.core.groups.Tuple.tuple("Gone", "Last played 01/02/2019", "7.7 yrs"));
+        assertThat(facts.missing().get(1).width()).isEqualTo(100.0);
+        assertThat(facts.memorials()).singleElement().extracting(MaleFunFactsService.Memorial::name, MaleFunFactsService.Memorial::died,
+                MaleFunFactsService.Memorial::year, MaleFunFactsService.Memorial::x, MaleFunFactsService.Memorial::labelTop)
+                .containsExactly("Gone", "18/06/2018", "2018", 50.0, 0);
+        assertThat(service.getFacts(2024).missing()).isEmpty();
     }
 
     @Test
-    void monthOfYearSharesCompareMonthsAcrossAllYearsOnly() {
-        var months = service.getFacts(null).monthsOfYear();
-        assertThat(months).hasSize(12);
-        assertThat(months.getFirst()).isEqualTo(new MaleFunFactsService.MonthTile("January", 66.7, "6", 1));
-        assertThat(months.get(1).level()).isEqualTo(5);
-        assertThat(months.get(2)).extracting(MaleFunFactsService.MonthTile::plays, MaleFunFactsService.MonthTile::level).containsExactly("0", 0);
-        assertThat(service.getFacts(2024).monthsOfYear()).isEmpty();
-    }
-
-    @Test
-    void yearModeOnlyCountsThatYearAndListsNewcomers() {
+    void yearModeOnlyCountsThatYear() {
         MaleFunFacts facts = service.getFacts(2024);
         assertThat(facts.stats().getFirst().value()).isEqualTo("5");
         assertThat(facts.stats().getFirst().detail()).isEqualTo("71.4% of all plays");
-        assertThat(list(facts, "First heard in 2024").rows()).extracting(MaleFunFactsService.FactRow::name)
-                .containsExactly("Rauw", "Selena");
-        assertThat(list(facts, "Not played in 3+ years").rows()).isEmpty();
-        assertThat(list(facts, "Top countries for men").rows()).extracting(MaleFunFactsService.FactRow::name)
-                .doesNotContain("Mexico");
+        assertThat(facts.top().getFirst().rows()).extracting(Row::name).containsExactly("Rauw", "Selena");
     }
 
     @Test
-    void controllerAndTemplateShowFiveRowsThenShowMore() {
-        for (int i = 0; i < 12; i++) {
-            jdbc.update("INSERT INTO Artist VALUES (?, ?, 2, 0, 'Chile', NULL, NULL)", 100 + i, "Extra " + i);
-            jdbc.update("INSERT INTO Song VALUES (?, ?, NULL, 'Solo', 100, NULL)", 100 + i, 100 + i);
-            jdbc.update("INSERT INTO Play (play_date, song_id) VALUES ('2025-03-03 10:00', ?)", 100 + i);
-        }
+    void controllerAndTemplateRenderEverySection() throws IOException {
         var model = new ExtendedModelMap();
         var controller = new PlaygroundController(new PlaygroundService(jdbc), service);
-        assertThat(controller.playground(null, "male", model)).isEqualTo("playground");
+        assertThat(controller.playground(null, "male", "artists", model)).isEqualTo("playground");
         assertThat(model.get("selectedYear")).isNull();
 
         var resolver = new ClassLoaderTemplateResolver();
@@ -213,42 +230,44 @@ class MaleFunFactsServiceTest {
         engine.setTemplateResolver(resolver);
         var html = engine.process("fragments/male-facts-view", Set.of("male-facts-view"), new Context(Locale.ENGLISH, model.asMap()));
         var document = Jsoup.parse(html);
-        var topArtists = document.select(".male-facts-list").stream()
-                .filter(section -> section.select("h3").text().equals("Top male artists")).findFirst().orElseThrow();
-        assertThat(topArtists.select("> ol > li")).hasSize(5);
-        assertThat(topArtists.select("details summary").text()).isEqualTo("Show 5 more");
-        assertThat(topArtists.select("details li .male-facts-rank").first().text()).isEqualTo("6");
-        assertThat(document.select("#male-facts-year option").first().text()).isEqualTo("All time");
-        assertThat(document.select(".male-facts-heat-cell")).hasSize(168);
-        assertThat(document.select(".male-facts-podium-card")).hasSize(3);
-        assertThat(document.select(".male-facts-podium-card.place-1 strong").text()).isEqualTo("Rauw");
-        assertThat(document.select(".male-facts-ring").attr("style")).contains("--m: 90.9");
-        assertThat(topArtists.select(".male-facts-row-bar span").first().attr("style")).contains("width: 100.0%");
-        assertThat(document.select(".style-milestones .male-facts-row-bar")).isEmpty();
-        assertThat(document.select(".male-facts-months li")).hasSize(12);
-        assertThat(document.select(".male-facts-chart-stats .male-facts-stat")).hasSize(4);
-        assertThat(document.select(".male-facts-group .male-facts-list h3").eachText())
-                .contains("Most weeks at #1: songs", "Longest #1 runs", "Most weeks at #1: albums", "Most days with a play");
-        assertThat(document.select(".male-facts-group > h2").eachText())
-                .containsExactly("Most played", "Always around", "Binges", "Catalog depth", "Then and now", "Men on your weekly charts");
-        assertThat(topArtists.select(".male-facts-thumb.portrait")).hasSize(10);
+        assertThat(document.select(".mf-chip.active").text()).isEqualTo("All time");
+        assertThat(document.select("#male-facts-year option").last().text()).isEqualTo("2005");
+        assertThat(document.select(".mf-waffle span")).hasSize(100);
+        assertThat(document.select(".mf-waffle span.male")).hasSize(80);
+        assertThat(document.select(".mf-bday, .mf-podium, .mf-avatar")).isEmpty();
+        assertThat(document.select(".mf-top-card h3").eachText()).containsExactly("Top male artists", "Top male songs", "Top male albums");
+        assertThat(document.select(".mf-toplist.artist li.first a").last().text()).isEqualTo("Rauw");
+        assertThat(document.select(".mf-toplist.artist img").first().attr("src")).isEqualTo("/artists/1/image?thumbnail=true");
+        assertThat(document.select(".mf-toplist.artist small")).isEmpty();
+        assertThat(document.select(".mf-toplist.cover").get(0).select("img").first().attr("src")).isEqualTo("/songs/1/cover?thumbnail=true");
+        assertThat(document.select(".mf-toplist.cover").get(0).select(".mf-thumb.cover-ph-song")).hasSize(5);
+        assertThat(document.select(".mf-toplist.cover").get(1).select(".mf-thumb.cover-ph-album")).hasSize(2);
+        assertThat(document.select("#mf-timeline-heading").text()).isEqualTo("Male plays by year");
+        assertThat(document.text()).doesNotContain("The takeover");
+        assertThat(document.select(".mf-timeline-col")).hasSize(6);
+        assertThat(document.select(".mf-timeline path").attr("d")).isEqualTo("M 5 10.0 L 15 10.0 M 55 78.1");
+        assertThat(document.select(".mf-heat-cell")).hasSize(168);
+        assertThat(document.select(".mf-months li")).hasSize(12);
+        assertThat(document.select("[role=tabpanel]")).hasSize(3);
+        assertThat(document.select("[role=tabpanel][hidden]")).hasSize(2);
+        assertThat(document.select(".mf-chains li").first().select(".mf-squares i")).hasSize(3);
+        assertThat(document.select(".mf-gauge")).hasSize(2);
+        assertThat(document.select(".mf-funnel")).hasSize(2);
+        assertThat(document.select(".mf-section h2").eachText()).containsExactly("Most played", "Always around", "Men on your weekly charts", "Then and now");
+        assertThat(document.select(".mf-missing li")).hasSize(2);
+        assertThat(document.select(".mf-memorial .name b").text()).isEqualTo("Gone");
+        assertThat(document.select(".mf-memorial .name small").text()).isEqualTo("2018 · 1 plays");
+
+        try (InputStream css = getClass().getClassLoader().getResourceAsStream("static/css/playground-male-facts.css")) {
+            String styles = new String(css.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(styles).doesNotContain("#ff6b9d").doesNotContain("--female");
+            // Images are never round: artists 2:3, covers square
+            assertThat(styles).contains(".mf-toplist.artist .mf-thumb { width: 40px; aspect-ratio: 2 / 3; }")
+                    .containsPattern("\\.mf-thumb \\{[^}]*aspect-ratio: 1;[^}]*border-radius: 6px;");
+        }
     }
 
-    @Test
-    void activityListsCountDistinctDaysWeeksAndMonthsAgainstThePeriod() {
-        MaleFunFacts facts = service.getFacts(null);
-        // First counted play is 01/02/2019 (13/02/2005 is excluded); the clock says 30/10/2026.
-        var days = list(facts, "Most days with a play").rows().getFirst();
-        assertThat(days).extracting(MaleFunFactsService.FactRow::name, MaleFunFactsService.FactRow::value).containsExactly("Rauw", "4");
-        assertThat(days.detail()).isEqualTo("0.1% of 2,829 days");
-        assertThat(list(facts, "Most weeks with a play").rows().getFirst().value()).isEqualTo("1");
-        assertThat(list(facts, "Most months with a play").rows().getFirst().detail()).endsWith("of 93 months");
-        var yearDays = list(service.getFacts(2024), "Most days with a play").rows().getFirst();
-        assertThat(yearDays.detail()).isEqualTo("1.1% of 366 days");
-    }
-
-    private static FactList list(MaleFunFacts facts, String title) {
-        return facts.groups().stream().flatMap(group -> group.lists().stream())
-                .filter(list -> list.title().equals(title)).findFirst().orElseThrow();
+    private MaleFunFactsService serviceOn(String day) {
+        return new MaleFunFactsService(jdbc, Clock.fixed(Instant.parse(day + "T18:00:00Z"), ZoneId.of("America/Mexico_City")));
     }
 }

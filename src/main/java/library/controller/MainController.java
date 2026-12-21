@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import library.dto.GlobalSearchResultDTO;
 import library.repository.SongRepositoryImpl;
+import library.service.BirthdayService;
 import library.service.CatalogDetailService;
 import library.service.GlobalSearchService;
 
@@ -26,6 +27,9 @@ public class MainController {
 
 	@Autowired
 	private CatalogDetailService catalogDetailService;
+
+	@Autowired
+	private BirthdayService birthdayService;
 
 	@Autowired
 	private library.service.AppConfigService appConfigService;
@@ -55,6 +59,9 @@ public class MainController {
 
 		// Hour of day, day of week and month of year over every play
 		model.addAttribute("rhythm", catalogDetailService.globalRhythm());
+
+		// Men and women born today (or the next one coming up) and everyone born a few days either side
+		model.addAttribute("birthdays", birthdayService.getBirthdays());
 		
 		return "index";
 	}

@@ -53,8 +53,7 @@ class TimeframeConcurrentDetailsTest {
 
     private static String describe(TimeframeCardDTO card) {
         return String.join("|", String.valueOf(card.getPeriodKey()), String.valueOf(card.getPlayCount()),
-                String.valueOf(card.getTopArtistName()), String.valueOf(card.getTopAlbumName()),
-                String.valueOf(card.getTopSongName()), String.valueOf(card.getWinningGenderName()),
+                String.valueOf(card.getWinningGenderName()),
                 String.valueOf(card.getWinningGenreName()), String.valueOf(card.getWinningLanguageName()),
                 String.valueOf(card.getWinningEthnicityName()), String.valueOf(card.getWinningCountry()),
                 String.valueOf(card.getMaleDays()), String.valueOf(card.getTotalDays()));

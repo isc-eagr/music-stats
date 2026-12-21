@@ -1,0 +1,43 @@
+/* Home page birthdays rail (fragments/birthdays.html): a quiet card on the right of the home page. Gold marks the birthday,
+   blue men, pink women. Artist portraits are 2:3, never circles. */
+.bd { --bd-gold: #f5c451; --bd-male-t: #93c5fd; --bd-female-t: #f9a8d4; --bd-line: rgba(161, 161, 170, 0.15);
+    display: flex; flex-direction: column; gap: 16px; padding: 16px; box-sizing: border-box; min-width: 0;
+    border: 1px solid rgba(161, 161, 170, 0.3); border-radius: 16px;
+    background: linear-gradient(180deg, #18181a 0%, #121214 100%); color: #f2f2f4; font-family: Inter, system-ui, sans-serif; }
+.bd a { color: inherit; text-decoration: none; }
+.bd-num { font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bd .gold { color: var(--bd-gold); }
+.bd-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bd-eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.bd-badge { font-size: 11px; font-weight: 700; color: #06111f; background: var(--bd-gold); border-radius: 999px; padding: 3px 10px; }
+.bd-label { margin: 0 0 8px; font-size: 11px; font-weight: 600; color: rgba(212, 212, 216, .62); }
+
+/* The initial sits behind the photo and shows when the artist has none */
+.bd-portrait { position: relative; display: grid; place-items: center; flex: none; width: 28px; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; background: #22324f; }
+.bd-portrait img { position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; object-fit: cover; }
+.bd-portrait > span { font-size: 13px; color: #cfe2ff; }
+.is-female .bd-portrait { background: #4a2140; }
+.is-female .bd-portrait > span { color: #fbd3ea; }
+.bd-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bd-text b, .bd-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-text small { font-size: 11px; color: rgba(212, 212, 216, .62); }
+.is-male .bd-text > b { color: var(--bd-male-t); }
+.is-female .bd-text > b { color: var(--bd-female-t); }
+
+.bd-feature { display: flex; flex-direction: column; }
+.bd-person { display: flex; gap: 12px; align-items: center; padding: 6px 0; }
+.bd-person .bd-portrait { width: 48px; border-radius: 6px; box-shadow: 0 0 0 2px var(--bd-gold); }
+.bd-person .bd-portrait > span { font-size: 22px; }
+.bd-name { font-size: 16px; }
+.bd-age { font-size: 13px; color: #d4d4d4; }
+.bd-age b { font-size: 15px; }
+
+.bd-around { border-top: 1px solid var(--bd-line); padding-top: 12px; }
+.bd-around ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.bd-around li a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 6px; border-radius: 8px; }
+.bd-around li a:hover { background: rgba(255, 255, 255, .04); }
+.bd-around li.today a { background: rgba(245, 196, 81, .08); }
+.bd-around li.past { opacity: .6; }
+.bd-around b { font-size: 13px; }
+.bd-around li.today .bd-when { color: var(--bd-gold); font-weight: 700; }
+.bd-plays { font-size: 12px; color: rgba(212, 212, 216, .62); }

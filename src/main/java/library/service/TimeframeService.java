@@ -728,15 +728,15 @@ public class TimeframeService {
 
     private void populatePageDetails(List<TimeframeCardDTO> page, String periodType,
                                      boolean includeWinningAttributes, boolean includeMaleDays) {
+        // The list shows no top artist / album / song, so only the columns it shows are filled in
         List<Runnable> tasks = new ArrayList<>();
-        tasks.add(() -> populateTopItems(page, periodType));
         if (includeWinningAttributes) {
             tasks.add(() -> populateWinningAttributes(page, periodType));
         }
         if (includeMaleDays) {
             tasks.add(() -> populateMaleDays(page, periodType));
         }
-        if (!concurrentPageQueries || tasks.size() == 1) {
+        if (!concurrentPageQueries || tasks.size() <= 1) {
             tasks.forEach(Runnable::run);
             return;
         }
@@ -770,131 +770,6 @@ public class TimeframeService {
         if (failure != null) {
             throw failure;
         }
-    }
-
-    /**
-     * Populates the top artist, album, and song for each timeframe in the list.
-     */
-    private void populateTopItems(List<TimeframeCardDTO> timeframes, String periodType) {
-        List<String> periodKeys = timeframes.stream()
-            .filter(t -> t.getPlayCount() != null && t.getPlayCount() > 0)
-            .map(TimeframeCardDTO::getPeriodKey)
-            .toList();
-        if (periodKeys.isEmpty()) return;
-
-        String periodKeyExpr = getPeriodKeyExpression(periodType);
-        String placeholders = String.join(",", periodKeys.stream().map(pk -> "?").toList());
-
-        // Compute date bounds for index-assisted scan
-        String[] dateBounds = computeDateBounds(timeframes);
-        StringBuilder dateBoundsClause = new StringBuilder();
-        List<Object> extraParams = new ArrayList<>();
-        if (dateBounds[0] != null) {
-            dateBoundsClause.append(" AND p.play_date >= ?");
-            extraParams.add(dateBounds[0]);
-        }
-        if (dateBounds[1] != null) {
-            dateBoundsClause.append(" AND p.play_date <= ?");
-            extraParams.add(dateBounds[1]);
-        }
-
-        // Count repeated plays before joining metadata or ranking top items.
-        String combinedSql =
-            "WITH song_period_counts AS MATERIALIZED ( " +
-            "    SELECT " + periodKeyExpr + " as period_key, p.song_id, COUNT(*) as play_count " +
-            "    FROM Play p " +
-            "    WHERE p.play_date IS NOT NULL AND " + periodKeyExpr + " IN (" + placeholders + ") " + dateBoundsClause +
-            "    GROUP BY period_key, p.song_id " +
-            // Materialized so all three rankings share one metadata join; inlined, SQLite
-            // re-planned top albums/songs as a scan of every artist and song.
-            "), base_plays AS MATERIALIZED ( " +
-            "    SELECT " +
-            "        p.period_key, p.play_count, " +
-            "        s.id as song_id, " +
-            "        s.name as song_name, " +
-            "        ar.id as artist_id, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        COALESCE(s.override_gender_id, ar.gender_id) as song_gender_id, " +
-            "        al.id as album_id, " +
-            "        al.name as album_name " +
-            "    FROM song_period_counts p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "), " +
-            "top_artists AS ( " +
-            "    SELECT period_key, artist_id as item_id, artist_name as item_name, " +
-            "        NULL as secondary_name, gender_id, " +
-            "        ROW_NUMBER() OVER (PARTITION BY period_key ORDER BY SUM(play_count) DESC) as rn " +
-            "    FROM base_plays " +
-            "    GROUP BY period_key, artist_id, artist_name, gender_id " +
-            "), " +
-            "top_albums AS ( " +
-            "    SELECT period_key, album_id as item_id, album_name as item_name, " +
-            "        artist_name as secondary_name, gender_id, " +
-            "        ROW_NUMBER() OVER (PARTITION BY period_key ORDER BY SUM(play_count) DESC) as rn " +
-            "    FROM base_plays " +
-            "    WHERE album_id IS NOT NULL " +
-            "    GROUP BY period_key, album_id, album_name, artist_name, gender_id " +
-            "), " +
-            "top_songs AS ( " +
-            "    SELECT period_key, song_id as item_id, song_name as item_name, " +
-            "        artist_name as secondary_name, song_gender_id as gender_id, " +
-            "        ROW_NUMBER() OVER (PARTITION BY period_key ORDER BY SUM(play_count) DESC) as rn " +
-            "    FROM base_plays " +
-            "    GROUP BY period_key, song_id, song_name, artist_name, song_gender_id " +
-            ") " +
-            "SELECT 'artist' as item_type, period_key, item_id, item_name, secondary_name, gender_id FROM top_artists WHERE rn = 1 " +
-            "UNION ALL " +
-            "SELECT 'album' as item_type, period_key, item_id, item_name, secondary_name, gender_id FROM top_albums WHERE rn = 1 " +
-            "UNION ALL " +
-            "SELECT 'song' as item_type, period_key, item_id, item_name, secondary_name, gender_id FROM top_songs WHERE rn = 1";
-
-        // All 3 parts use the same placeholders (period keys + date bounds)
-        List<Object> allParamsList = new ArrayList<>(periodKeys);
-        allParamsList.addAll(extraParams);
-        Object[] allParams = allParamsList.toArray();
-
-        // Build a lookup map for fast assignment
-        Map<String, TimeframeCardDTO> tfMap = new HashMap<>();
-        for (TimeframeCardDTO tf : timeframes) {
-            if (tf.getPeriodKey() != null) {
-                tfMap.put(tf.getPeriodKey(), tf);
-            }
-        }
-
-        jdbcTemplate.query(combinedSql, (rs) -> {
-            String itemType = rs.getString("item_type");
-            String periodKey = rs.getString("period_key");
-            int itemId = rs.getInt("item_id");
-            String itemName = rs.getString("item_name");
-            String secondaryName = rs.getString("secondary_name");
-            Integer genderId = rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null;
-
-            TimeframeCardDTO tf = tfMap.get(periodKey);
-            if (tf == null) return;
-
-            switch (itemType) {
-                case "artist" -> {
-                    tf.setTopArtistId(itemId);
-                    tf.setTopArtistName(itemName);
-                    tf.setTopArtistGenderId(genderId);
-                }
-                case "album" -> {
-                    tf.setTopAlbumId(itemId);
-                    tf.setTopAlbumName(itemName);
-                    tf.setTopAlbumArtistName(secondaryName);
-                    tf.setTopAlbumGenderId(genderId);
-                }
-                case "song" -> {
-                    tf.setTopSongId(itemId);
-                    tf.setTopSongName(itemName);
-                    tf.setTopSongArtistName(secondaryName);
-                    tf.setTopSongGenderId(genderId);
-                }
-            }
-        }, allParams);
     }
 
     /**

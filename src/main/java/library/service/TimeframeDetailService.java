@@ -1,10 +1,10 @@
 package library.service;
 
-import library.service.CatalogDetailService.BreakdownRow;
 import library.service.CatalogDetailService.Dimension;
 import library.service.CatalogDetailService.GenderSplit;
 import library.service.CatalogDetailService.HeroBar;
-import library.service.CatalogDetailService.MixCard;
+import library.service.CatalogDetailService.MixUnit;
+import library.service.CatalogDetailService.MixTab;
 import library.service.CatalogDetailService.PeerRow;
 import library.service.CatalogDetailService.Rhythm;
 import library.service.CatalogDetailService.Stream;
@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -61,16 +62,34 @@ public class TimeframeDetailService {
             "weeks", List.of("days", "sessions"), "days", List.of("sessions", "hours"));
     private static final Map<String, Integer> COMEBACK_DAYS = Map.of(
             "decades", 730, "years", 365, "seasons", 182, "months", 182, "weeks", 90, "days", 90);
-    private static final List<Dimension> MIX_DIMS = List.of(Dimension.LANGUAGE, Dimension.ETHNICITY, Dimension.COUNTRY);
+    /** The Mix tabs and the river's breakdowns, in this order. */
+    private static final List<Dimension> MIX_DIMS = List.of(Dimension.GENRE, Dimension.LANGUAGE, Dimension.ETHNICITY, Dimension.COUNTRY);
+    /** The river gives the period's most played values a band each; the rest is folded into Other. */
+    private static final int RIVER_BANDS = 5;
+    /**
+     * One teal in five shades, deepest for the most played value: a single hue reads calmer than a set of colours, steps
+     * stay apart in lightness (checked against the card), and it never clashes with the gender blue and pink.
+     */
+    private static final String[] RIVER_COLORS = {"#1d6e63", "#278a7c", "#3aa898", "#62c9b8", "#9ae6d8"};
+    private static final String RIVER_OTHER = "#5b6170", RIVER_EMPTY = "#26272d";
+    /** Slices past this many label every few on the river's axis, so the labels never overlap. */
+    private static final int RIVER_LABELS = 16;
 
     public record NavLink(String label, String href) {}
     /** One hero standing: a big rank ({@code top} = podium, drawn gold), what it ranks against and a short note. */
     public record Standing(String value, String label, String note, boolean top) {}
     public record ChartLink(String text, String href) {}
-    /** {@code male} is the male share of the slice's plays (two decimals, no % sign), {@code maleCount} those male plays. */
-    public record Pill(String label, String plays, String time, String male, String maleCount, boolean best, String href, String title) {}
-    /** One step of the Across card (months, weeks, days, hours): plays and time streams with a pill per slice. */
-    public record Step(String id, String label, Stream plays, Stream time, List<Pill> pills) {}
+    /**
+     * One measure of a slice pill: its total, the male share of it (two decimals, no % sign) and the male part, both blank
+     * when the total is 0; {@code best} = the slice with the most of that measure.
+     */
+    public record PillValue(String measure, String value, String male, String maleCount, boolean best) {}
+    /** One slice of the Across card: a value per measure, its page link (null without plays) and tooltip. */
+    public record Pill(String label, String href, String title, List<PillValue> values) {}
+    /** One measure's gender stream of an Across step. */
+    public record MeasureStream(String measure, Stream stream) {}
+    /** One step of the Across card (months, weeks, days, hours): a stream per measure with a pill per slice. */
+    public record Step(String id, String label, List<MeasureStream> streams, List<Pill> pills) {}
     /** Session strip under the hours of a Day page; positions are percentages of the day. */
     public record Segment(double left, double width, String label, String title) {}
     public record Tally(String label, int male, int female, int ties, int malePct, String note) {}
@@ -85,19 +104,48 @@ public class TimeframeDetailService {
     /** {@code split} is the tooltip of the inside vs since bar (counts and the inside share). */
     public record Discovery(String name, String gender, String first, String plays, String since, int insidePct, String split,
                             boolean faded, String href, String img) {}
-    public record Discoveries(String note, boolean showSince, List<Discovery> artists, List<Discovery> songs) {}
+    /**
+     * {@code artists} is the top of the list only; {@code newBy} counts every artist first played in the period
+     * {male, female, other}, so the hero's New artists bar is never capped by the list size.
+     */
+    public record Discoveries(String note, boolean showSince, List<Discovery> artists, List<Discovery> songs, long[] newBy) {}
     public record Comeback(String name, String gender, String sub, String gap, int gapPx, String plays, String href, String img) {}
     public record Farewell(String name, String gender, String sub, String lifetime, String href, String img) {}
     public record DateBar(String label, int height, int malePct, boolean self, String href, String title) {}
+    /** A #1 album or song: {@code gender} is m / f / o, {@code plays} its plays in the slice. */
+    public record Leader(int id, String name, String artist, String plays, String gender, String href, String img) {}
+    /**
+     * One slice of the Number ones strip. On a year: a month and its most played album and song. On a decade: a year,
+     * its yearly chart #1s ({@code album} / {@code song}, null when not charted) and its most played album and song
+     * for reference ({@code playsAlbum} / {@code playsSong}).
+     */
+    public record NumberOne(String label, String href, String chartHref, boolean draft, Leader album, Leader song,
+                            Leader playsAlbum, Leader playsSong) {}
+
+    /**
+     * One band of the river: an SVG path over a 1000 x 220 box and its share of the whole period ("45.82%");
+     * {@code empty} = the band filling slices with nothing to count.
+     */
+    public record RiverBand(String name, String color, String path, String share, String values, boolean empty) {}
+    /** One slice under the river: its axis label (blank when skipped), page link (null without plays), tooltip and total ("14 plays", null when 0). */
+    public record RiverSlice(String label, String href, String title, String name, String total) {}
+    /** Share of each slice's {@code measure} per catalog value, for one catalog ({@code dim}) and one Across step. */
+    public record River(String dim, String step, String measure, List<RiverBand> bands, List<RiverSlice> slices) {}
 
     public record Detail(TimeframePeriod period, String name, String eyebrow, String sub, String theme, String listLabel,
                          NavLink prev, NavLink next, List<NavLink> partOf, String containsLabel, List<NavLink> contains,
-                         List<Standing> standing, List<HeroBar> bars, List<BreakdownRow> genres,
-                         List<MixCard> mixes, List<Tally> tallies, List<Step> steps, List<Segment> sessionStrip,
+                         List<Standing> standing, List<HeroBar> bars, List<MixTab> mix, String mixCompare,
+                         List<River> rivers, List<Tally> tallies, List<Step> steps, List<Segment> sessionStrip,
                          Streaks streaks, Sessions sessions, String topNote, ChartLink chart, List<TopColumn> tops,
-                         Discoveries discoveries, List<Comeback> comebacks, String comebackNote, List<Farewell> farewells,
+                         List<NumberOne> numberOnes, String numberOnesNote, Discoveries discoveries, List<Comeback> comebacks,
+                         String comebackNote, List<Farewell> farewells,
                          String peersCaption, String peersNote, List<PeerRow> byPlays, List<PeerRow> byMale, List<DateBar> sameDate,
-                         Rhythm rhythm, boolean showWeek, boolean showMonth, long plays, boolean inProgress) {}
+                         Rhythm rhythm, boolean showWeek, boolean showMonth, long plays, boolean inProgress) {
+        /** The measures of the Across card and Mix over time, as The Mix names them. */
+        public List<CatalogDetailService.MixMeasure> measures() {
+            return CatalogDetailService.MIX_MEASURES;
+        }
+    }
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -188,14 +236,41 @@ public class TimeframeDetailService {
         }
         splits[3] = CatalogDetailService.split(playsBy, TimeframeDetailService::fmt, null, null);
         splits[4] = CatalogDetailService.split(timeBy, TimeFormatUtils::formatTime, null, null);
-        List<BreakdownRow> genres = breakdown(rows, Dimension.GENRE, names, range, plays, time);
-        List<MixCard> mixes = new ArrayList<>();
-        for (Dimension d : MIX_DIMS) mixes.add(new MixCard(d.plural, breakdown(rows, d, names, range, plays, time)));
-
-        // Slices, sessions and the Across card
-        List<Session> sessions = sessions(all, period);
+        // The Mix compares each value's share with the hero's comparison period (to the same day while in progress)
+        TimeframePeriod comparison = period.comparison();
+        LocalDate compEnd = inProgress ? comparison.from().plusDays(elapsed - 1) : comparison.to();
+        String compName = comparison.name() + (inProgress ? " to date" : "");
+        List<MixUnit> units = rows.stream().map(p -> new MixUnit(p.keys, p.artist, p.album, songKey.applyAsInt(p.song), 1, p.len,
+                p.gender, p.artistGender)).toList();
+        List<MixUnit> before = comparisonUnits(comparison.from(), compEnd, songKey);
+        // Artists and albums as the period's lists show them: whoever was played, by their own values
+        CatalogDetailService.MixLevels levels = CatalogDetailService.MixLevels.load(jdbcTemplate);
+        CatalogDetailService.MixScope scope = CatalogDetailService.MixScope.played(units);
+        List<MixTab> mix = new ArrayList<>();
+        for (Dimension dim : MIX_DIMS) {
+            mix.add(CatalogDetailService.mixTab(units, dim, k -> label(dim, k, names), k -> CatalogDetailService.mixQuery(range, dim, k), scope, before, levels));
+        }
+        // The river's bands go by each measure's period totals, worked out once for every step
+        Map<String, Map<String, Long>> periodTotals = new HashMap<>();
+        int[] whole = new int[rows.size()];
+        for (Dimension d : MIX_DIMS) {
+            for (int m = 0; m < MEASURE_COUNT; m++) periodTotals.put(d.param + m, measureCounts(rows, whole, 1, m, d, levels, songKey).get(0));
+        }
+        List<River> rivers = new ArrayList<>();
         List<Step> steps = new ArrayList<>();
-        for (String step : STEPS.get(type)) steps.add(step(rows, period, step, last));
+        for (String step : STEPS.get(type)) {
+            List<String[]> slices = slices(period, step, last);
+            int[] sliceOf = sliceIndex(rows, slices, step);
+            for (Dimension d : MIX_DIMS) {
+                for (int m = 0; m < MEASURE_COUNT; m++) {
+                    rivers.add(river(rows, slices, sliceOf, step, d, m, periodTotals.get(d.param + m), levels, songKey, names));
+                }
+            }
+            steps.add(step(rows, slices, sliceOf, step, songKey));
+        }
+
+        // Slices, sessions and who won each slice
+        List<Session> sessions = sessions(all, period);
         List<Tally> tallies = new ArrayList<>();
         for (String slice : SLICES.get(type)) tallies.add(tally(rows, sessions, period, slice));
         List<Segment> strip = "days".equals(type) ? strip(sessions, period) : List.of();
@@ -212,6 +287,7 @@ public class TimeframeDetailService {
 
         List<TopColumn> tops = tops(rows, artistNames);
         String topNote = TopLists.maleNote(tops.get(0));
+        List<NumberOne> numberOnes = numberOnes(period, rows, last);
 
         Discoveries discoveries = discoveries(period, rows, life, inside, artistNames, inProgress);
         List<Comeback> comebacks = comebacks(period, life, inside, firstInside, artistNames);
@@ -237,13 +313,10 @@ public class TimeframeDetailService {
         List<DateBar> sameDate = "days".equals(type) ? sameDate(period, daily) : List.of();
 
         // Hero
-        TimeframePeriod comparison = period.comparison();
-        LocalDate compEnd = inProgress ? comparison.from().plusDays(elapsed - 1) : comparison.to();
         long[] compTotals = sum(daily, comparison.from(), compEnd);
         long[] compDistinct = distinctCounts(comparison.from(), compEnd);
-        String compName = comparison.name() + (inProgress ? " to date" : "");
         List<HeroBar> bars = bars(period, plays, time, artists.size(), albums.size(), songs.size(), splits,
-                discoveries.artists(), compTotals, compDistinct, compName, range);
+                discoveries.newBy(), compTotals, compDistinct, compName, range);
         List<Standing> standing = standing(period, ranks, peerTotals.size(), playsBy, inProgress);
 
         String sub;
@@ -270,9 +343,9 @@ public class TimeframeDetailService {
         boolean showMonth = "decades".equals(type);
         return Optional.of(new Detail(period, period.name(), eyebrow, sub, theme, capitalize(type), prevLink, nextLink,
                 partOf(period), "days".equals(type) ? "Same date" : "Contains", contains(period, daily, today),
-                standing, bars, genres, mixes, tallies, steps, strip, streaks, sessionCard, topNote, chartLink(period), tops,
-                discoveries, comebacks, comebackNote(type), farewells, peersCaption, peersNote, trim(byPlays), trim(byMale),
-                sameDate, rhythm, showWeek, showMonth, plays, inProgress));
+                standing, bars, mix, "vs " + compName, rivers, tallies, steps, strip, streaks, sessionCard, topNote, chartLink(period), tops,
+                numberOnes, numberOnesNote(numberOnes), discoveries, comebacks, comebackNote(type), farewells, peersCaption,
+                peersNote, trim(byPlays), trim(byMale), sameDate, rhythm, showWeek, showMonth, plays, inProgress));
     }
 
     // ── Data ──
@@ -381,42 +454,164 @@ public class TimeframeDetailService {
 
     // ── Breakdowns ──
 
-    private static final class Agg {
-        final String key;
-        long plays, time;
-        final long[] by = new long[3], timeBy = new long[3];
-
-        Agg(String key) {
-            this.key = key;
-        }
+    /**
+     * The comparison period's plays between two days (inclusive), one unit per song with its plays and time, so The Mix
+     * can count the same artists, albums, songs, plays and time there.
+     */
+    private List<MixUnit> comparisonUnits(LocalDate from, LocalDate to, java.util.function.IntUnaryOperator songKey) {
+        String keys = MIX_DIMS.stream().map(d -> d.songExpr + " AS k_" + d.param).collect(Collectors.joining(", "));
+        return jdbcTemplate.query("SELECT s.id AS sid, s.artist_id AS aid, s.album_id AS alid, gn.name AS gname, ag.name AS agname, "
+                + keys + ", COUNT(*) AS n, SUM(COALESCE(s.length_seconds, 0)) AS secs"
+                + " FROM Play p JOIN Song s ON s.id = p.song_id JOIN Artist ar ON ar.id = s.artist_id"
+                + " LEFT JOIN Album al ON al.id = s.album_id"
+                + " LEFT JOIN Gender gn ON gn.id = COALESCE(s.override_gender_id, ar.gender_id)"
+                + " LEFT JOIN Gender ag ON ag.id = ar.gender_id"
+                + " WHERE p.play_date >= ? AND p.play_date < ? GROUP BY s.id", (rs, i) -> {
+                    Map<Dimension, String> k = new HashMap<>();
+                    for (Dimension d : MIX_DIMS) k.put(d, rs.getString("k_" + d.param));
+                    int album = rs.getInt("alid");
+                    Integer albumId = rs.wasNull() ? null : album;
+                    return new MixUnit(k, rs.getInt("aid"), albumId, songKey.applyAsInt(rs.getInt("sid")), rs.getLong("n"),
+                            rs.getLong("secs"), CatalogDetailService.bucket(rs.getString("gname")),
+                            CatalogDetailService.bucket(rs.getString("agname")));
+                }, sqlTime(from.atStartOfDay()), sqlTime(to.plusDays(1).atStartOfDay()));
     }
 
-    private static List<Agg> aggregate(List<P> rows, Dimension by) {
-        Map<String, Agg> map = new LinkedHashMap<>();
-        for (P p : rows) {
-            String k = p.keys.get(by);
-            Agg a = map.computeIfAbsent(k == null ? "\u0000" : k, x -> new Agg(k));
-            a.plays++;
-            a.time += p.len;
-            if (p.gender >= 0) {
-                a.by[p.gender]++;
-                a.timeBy[p.gender] += p.len;
-            }
-        }
-        return map.values().stream().sorted(Comparator.comparing((Agg a) -> a.key == null).thenComparingLong(a -> -a.plays)).toList();
-    }
+    // ── How the mix moved: the river ──
 
-    /** The genre breakdown and each mix card: one row per value, most played first. */
-    private static List<BreakdownRow> breakdown(List<P> rows, Dimension dim, Map<Dimension, Map<String, String>> names, String range,
-                                                long plays, long time) {
-        List<Agg> aggs = aggregate(rows, dim);
-        long max = aggs.stream().mapToLong(a -> a.plays).max().orElse(0);
-        List<BreakdownRow> out = new ArrayList<>();
-        for (Agg a : aggs) {
-            out.add(CatalogDetailService.breakdownRow(label(dim, a.key, names), songsHref(range, dim, a.key), a.key == null,
-                    a.plays, a.time, a.by, a.timeBy, plays, time, max));
+    /** Measures counted per slice, in The Mix's order: artists, albums, songs, plays, time. */
+    private static final int MEASURE_COUNT = CatalogDetailService.MIX_MEASURES.size();
+
+    /** Slice of each row for a step: its index in {@code slices}, -1 when outside them. */
+    private static int[] sliceIndex(List<P> rows, List<String[]> slices, String step) {
+        Map<String, Integer> index = new HashMap<>();
+        for (int i = 0; i < slices.size(); i++) index.put(slices.get(i)[0], i);
+        Map<LocalDate, String> cache = new HashMap<>();
+        int[] out = new int[rows.size()];
+        for (int j = 0; j < rows.size(); j++) {
+            P p = rows.get(j);
+            String k = "hours".equals(step) ? sliceKey(p, step) : cache.computeIfAbsent(p.day(), d -> TimeframePeriod.of(step, d).key());
+            out[j] = index.getOrDefault(k, -1);
         }
         return out;
+    }
+
+    /**
+     * Measure {@code m} per value of {@code dim} (null = unset) in each of {@code n} slices, as The Mix counts it: artists by
+     * the artist's own value and albums by the album's (each once per slice), songs (once per slice), plays and time by the
+     * song's value.
+     */
+    private static List<Map<String, Long>> measureCounts(List<P> rows, int[] sliceOf, int n, int m, Dimension dim,
+                                                         CatalogDetailService.MixLevels levels, java.util.function.IntUnaryOperator songKey) {
+        List<Map<String, Long>> out = new ArrayList<>();
+        List<Set<Integer>> seen = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(new HashMap<>());
+            seen.add(new HashSet<>());
+        }
+        for (int j = 0; j < rows.size(); j++) {
+            int i = sliceOf[j];
+            if (i < 0) continue;
+            P p = rows.get(j);
+            String v;
+            long w = 1;
+            if (m == 0) {
+                if (!seen.get(i).add(p.artist)) continue;
+                v = levels.artistValue(p.artist, dim);
+            } else if (m == 1) {
+                if (p.album == null || !seen.get(i).add(p.album)) continue;
+                v = levels.albumValue(p.album, dim);
+            } else if (m == 2) {
+                if (!seen.get(i).add(songKey.applyAsInt(p.song))) continue;
+                v = p.keys.get(dim);
+            } else {
+                v = p.keys.get(dim);
+                if (m == 4) w = p.len;
+            }
+            out.get(i).merge(v, w, Long::sum);
+        }
+        return out;
+    }
+
+    /** A measure's amount with its unit: "14 plays", "1 artist", "2h 05m listened". */
+    private static String amount(int m, long v) {
+        if (m == 4) return TimeFormatUtils.formatTime(v) + " listened";
+        String unit = CatalogDetailService.MIX_MEASURES.get(m).id();
+        return fmt(v) + " " + (v == 1 ? unit.substring(0, unit.length() - 1) : unit);
+    }
+
+    /**
+     * Share of each slice's measure {@code m} per value of {@code dim}: the period's {@value #RIVER_BANDS} top values (by
+     * {@code periodTotals}) get a band each, the rest (unset included) is Other, and slices with nothing to count fill an
+     * empty band so the chart never dips. Points sit in the middle of each slice so they line up with the slice links.
+     */
+    private static River river(List<P> rows, List<String[]> slices, int[] sliceOf, String step, Dimension dim, int m,
+                               Map<String, Long> periodTotals, CatalogDetailService.MixLevels levels,
+                               java.util.function.IntUnaryOperator songKey, Map<Dimension, Map<String, String>> names) {
+        int n = slices.size();
+        List<String> top = periodTotals.entrySet().stream().filter(e -> e.getKey() != null && e.getValue() > 0)
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(RIVER_BANDS).map(Map.Entry::getKey).toList();
+        int other = top.size();
+        long all = periodTotals.values().stream().mapToLong(Long::longValue).sum();
+        long[] bandTotals = new long[top.size() + 1];
+        for (int b = 0; b < top.size(); b++) bandTotals[b] = periodTotals.get(top.get(b));
+        bandTotals[other] = all - java.util.Arrays.stream(bandTotals, 0, other).sum();
+        long[][] counts = new long[n][top.size() + 1];
+        long[] totals = new long[n], plays = new long[n];
+        for (int i : sliceOf) if (i >= 0) plays[i]++;
+        List<Map<String, Long>> perSlice = measureCounts(rows, sliceOf, n, m, dim, levels, songKey);
+        for (int i = 0; i < n; i++) {
+            for (Map.Entry<String, Long> e : perSlice.get(i).entrySet()) {
+                int b = top.indexOf(e.getKey());
+                counts[i][b < 0 ? other : b] += e.getValue();
+                totals[i] += e.getValue();
+            }
+        }
+
+        // x: the middle of each slice, plus both edges so the bands fill the whole width
+        double[] x = new double[n + 2];
+        x[0] = 0;
+        x[n + 1] = 1000;
+        for (int i = 0; i < n; i++) x[i + 1] = (i + 0.5) * 1000.0 / n;
+        double[] lower = new double[n + 2];
+        java.util.Arrays.fill(lower, 220);
+        List<RiverBand> bands = new ArrayList<>();
+        boolean anyEmpty = java.util.Arrays.stream(totals).anyMatch(t -> t == 0);
+        // Only albums and time can be 0 in a slice with plays (songs without an album or a length)
+        String emptyName = m == 1 ? "No albums" : m == 4 ? "No time" : "No plays";
+        for (int b = 0; b <= top.size() + (anyEmpty ? 1 : 0); b++) {
+            boolean empty = b == top.size() + 1;
+            if (!empty && bandTotals[b] == 0) continue;
+            double[] upper = new double[n + 2];
+            StringJoiner values = new StringJoiner(",");
+            for (int i = 0; i < n; i++) {
+                double s = totals[i] == 0 ? (empty ? 1 : 0) : (empty ? 0 : counts[i][b] / (double) totals[i]);
+                upper[i + 1] = Math.max(0, lower[i + 1] - s * 220);
+                values.add(String.format(Locale.US, "%.2f", s * 100));
+            }
+            upper[0] = upper[1];
+            upper[n + 1] = upper[n];
+            String name = empty ? emptyName : b == other ? "Other" : label(dim, top.get(b), names);
+            String color = empty ? RIVER_EMPTY : b == other ? RIVER_OTHER : RIVER_COLORS[b];
+            bands.add(new RiverBand(name, color, CatalogDetailService.area(x, lower, upper),
+                    empty ? "" : CatalogDetailService.pct2(bandTotals[b], all) + "%", values.toString(), empty));
+            lower = upper;
+        }
+
+        int every = n > RIVER_LABELS ? (int) Math.ceil(n / (double) RIVER_LABELS) : 1;
+        List<RiverSlice> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            String[] s = slices.get(i);
+            StringBuilder title = new StringBuilder(s[3]).append(": ").append(amount(m, totals[i]));
+            final int row = i;
+            java.util.stream.IntStream.range(0, top.size() + 1).boxed().filter(b -> counts[row][b] > 0)
+                    .sorted(Comparator.comparingLong(b -> -counts[row][b]))
+                    .forEach(b -> title.append(" · ").append(b == other ? "Other" : label(dim, top.get(b), names)).append(' ')
+                            .append(CatalogDetailService.pct2(counts[row][b], totals[row])).append('%'));
+            out.add(new RiverSlice(i % every == 0 ? s[1] : "", plays[i] == 0 ? null : s[2], title.toString(), s[3],
+                    totals[i] == 0 ? null : amount(m, totals[i])));
+        }
+        return new River(dim.param, step, CatalogDetailService.MIX_MEASURES.get(m).id(), bands, out);
     }
 
     // ── Across the period and who won each slice ──
@@ -439,44 +634,72 @@ public class TimeframeDetailService {
         return out;
     }
 
-    private static Step step(List<P> rows, TimeframePeriod period, String step, LocalDate last) {
-        Map<String, long[][]> data = bySlice(rows, step);
-        List<String> keys = new ArrayList<>(), labels = new ArrayList<>(), hrefs = new ArrayList<>(), names = new ArrayList<>();
+    /** The slices of a step up to {@code last}, each as {key, short label, page link (null for hours), full name}. */
+    private static List<String[]> slices(TimeframePeriod period, String step, LocalDate last) {
+        List<String[]> out = new ArrayList<>();
         if ("hours".equals(step)) {
-            for (int h = 0; h < 24; h++) {
-                keys.add(String.valueOf(h));
-                labels.add(String.valueOf(h));
-                hrefs.add(null);
-                names.add(String.format("%02d:00", h));
-            }
+            for (int h = 0; h < 24; h++) out.add(new String[]{String.valueOf(h), String.valueOf(h), null, String.format("%02d:00", h)});
         } else {
             for (TimeframePeriod c : period.children(step)) {
                 if (c.from().isAfter(last)) break;
-                keys.add(c.key());
-                labels.add(c.shortName(period.type()));
-                hrefs.add(c.href());
-                names.add(c.name());
+                out.add(new String[]{c.key(), c.shortName(period.type()), c.href(), c.name()});
             }
         }
-        List<long[]> playsSeries = new ArrayList<>(), timeSeries = new ArrayList<>();
-        long best = 0;
-        for (String k : keys) {
-            long[][] v = data.getOrDefault(k, new long[2][3]);
-            playsSeries.add(v[0]);
-            timeSeries.add(v[1]);
-            best = Math.max(best, v[0][0] + v[0][1] + v[0][2]);
+        return out;
+    }
+
+    /**
+     * The Across card's step: per slice and measure the {male, female, other} split, artists and albums by the artist's
+     * gender (each once per slice), songs (once per slice), plays and time by the song's gender.
+     */
+    private static Step step(List<P> rows, List<String[]> slices, int[] sliceOf, String step, java.util.function.IntUnaryOperator songKey) {
+        int n = slices.size();
+        long[][][] by = new long[n][MEASURE_COUNT][3];
+        long[] plays = new long[n];
+        List<List<Set<Integer>>> seen = new ArrayList<>();
+        for (int i = 0; i < n; i++) seen.add(List.of(new HashSet<>(), new HashSet<>(), new HashSet<>()));
+        for (int j = 0; j < rows.size(); j++) {
+            int i = sliceOf[j];
+            if (i < 0) continue;
+            P p = rows.get(j);
+            int g = p.gender < 0 ? 2 : p.gender, ag = p.artistGender < 0 ? 2 : p.artistGender;
+            if (seen.get(i).get(0).add(p.artist)) by[i][0][ag]++;
+            if (p.album != null && seen.get(i).get(1).add(p.album)) by[i][1][ag]++;
+            if (seen.get(i).get(2).add(songKey.applyAsInt(p.song))) by[i][2][g]++;
+            by[i][3][g]++;
+            by[i][4][g] += p.len;
+            plays[i]++;
+        }
+        long[] best = new long[MEASURE_COUNT];
+        List<MeasureStream> streams = new ArrayList<>();
+        for (int m = 0; m < MEASURE_COUNT; m++) {
+            List<long[]> series = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                series.add(by[i][m]);
+                best[m] = Math.max(best[m], total(by[i][m]));
+            }
+            streams.add(new MeasureStream(CatalogDetailService.MIX_MEASURES.get(m).id(), CatalogDetailService.paths(series)));
         }
         List<Pill> pills = new ArrayList<>();
-        for (int i = 0; i < keys.size(); i++) {
-            long[] pv = playsSeries.get(i), tv = timeSeries.get(i);
-            long total = pv[0] + pv[1] + pv[2];
-            String male = CatalogDetailService.malePct2(pv);
-            String time = TimeFormatUtils.formatHoursMinutes(tv[0] + tv[1] + tv[2]);
-            pills.add(new Pill(labels.get(i), fmt(total), time, male, fmt(pv[0]), best > 0 && total == best, total == 0 ? null : hrefs.get(i),
-                    names.get(i) + ": " + fmt(total) + " plays" + (total == 0 ? "" : " · " + time + " listened · " + fmt(pv[0])
-                            + " plays by male artists · " + male + "%")));
+        for (int i = 0; i < n; i++) {
+            String[] s = slices.get(i);
+            List<PillValue> values = new ArrayList<>();
+            StringJoiner title = new StringJoiner(" · ", s[3] + ": ", "");
+            for (int m = 0; m < MEASURE_COUNT; m++) {
+                long[] v = by[i][m];
+                long total = total(v);
+                java.util.function.LongFunction<String> f = m == 4 ? TimeFormatUtils::formatHoursMinutes : TimeframeDetailService::fmt;
+                values.add(new PillValue(CatalogDetailService.MIX_MEASURES.get(m).id(), f.apply(total),
+                        total == 0 ? "" : CatalogDetailService.malePct2(v), total == 0 ? "" : f.apply(v[0]), best[m] > 0 && total == best[m]));
+                if (plays[i] > 0) title.add(amount(m, total));
+            }
+            pills.add(new Pill(s[1], plays[i] == 0 ? null : s[2], plays[i] == 0 ? s[3] + ": no plays" : title.toString(), values));
         }
-        return new Step(step, capitalize(step), CatalogDetailService.paths(playsSeries), CatalogDetailService.paths(timeSeries), pills);
+        return new Step(step, capitalize(step), streams, pills);
+    }
+
+    private static long total(long[] v) {
+        return v[0] + v[1] + v[2];
     }
 
     private static Tally tally(List<P> rows, List<Session> sessions, TimeframePeriod period, String slice) {
@@ -778,13 +1001,135 @@ public class TimeframeDetailService {
                 TopLists.column("Songs", bySong, id -> songNames.getOrDefault(id, new String[]{"Unknown", null}), "/songs/"));
     }
 
+    // ── Number ones ──
+
+    /**
+     * The #1 album and song of each month of a year by plays, or of each year of a decade by its yearly chart, with the
+     * most played album and song of that year for reference. Other period types have no strip.
+     */
+    private List<NumberOne> numberOnes(TimeframePeriod period, List<P> rows, LocalDate last) {
+        String step = switch (period.type()) {
+            case "years" -> "months";
+            case "decades" -> "years";
+            default -> null;
+        };
+        if (step == null) return List.of();
+        boolean decade = "decades".equals(period.type());
+
+        // Plays per slice; rows come in play order and ties keep the first played, as in the Top of lists. A linked
+        // group counts as one song with "Combine linked songs" on, shown as its most played version in that slice.
+        java.util.function.IntUnaryOperator songKey = library.util.LinkedSongSql.songKeys(jdbcTemplate, combineLinkedSongs());
+        Map<LocalDate, String> slices = new HashMap<>();
+        Map<String, Map<Integer, Long>> albumPlays = new HashMap<>();
+        Map<String, Map<Integer, Map<Integer, Long>>> songPlays = new HashMap<>();
+        for (P p : rows) {
+            String k = slices.computeIfAbsent(p.day(), d -> TimeframePeriod.of(step, d).key());
+            if (p.album != null) albumPlays.computeIfAbsent(k, x -> new LinkedHashMap<>()).merge(p.album, 1L, Long::sum);
+            songPlays.computeIfAbsent(k, x -> new LinkedHashMap<>()).computeIfAbsent(songKey.applyAsInt(p.song), x -> new LinkedHashMap<>())
+                    .merge(p.song, 1L, Long::sum);
+        }
+        List<TimeframePeriod> children = period.children(step).stream().filter(c -> !c.from().isAfter(last)).toList();
+        Map<String, long[]> topAlbum = new HashMap<>(), topSong = new HashMap<>();
+        for (TimeframePeriod c : children) {
+            long[] album = best(albumPlays.getOrDefault(c.key(), Map.of()));
+            if (album != null) topAlbum.put(c.key(), album);
+            long[] song = null;
+            for (Map<Integer, Long> versions : songPlays.getOrDefault(c.key(), Map.of()).values()) {
+                long total = versions.values().stream().mapToLong(Long::longValue).sum();
+                if (song == null || total > song[1]) song = new long[]{best(versions)[0], total};
+            }
+            if (song != null) topSong.put(c.key(), song);
+        }
+
+        // Yearly chart #1s of a decade: {id, plays that year, finalized}, the lowest entry id on a shared #1. Plays come
+        // from the year itself, since hand-made yearly charts store none (a linked group counts all its versions).
+        Map<String, long[]> chartAlbum = new HashMap<>(), chartSong = new HashMap<>();
+        if (decade && !children.isEmpty()) {
+            String keys = children.stream().map(c -> "'" + c.key() + "'").collect(Collectors.joining(","));
+            jdbcTemplate.query("SELECT ch.chart_type AS t, ch.period_key AS k, ch.is_finalized AS fin, e.song_id AS sid,"
+                    + " e.album_id AS alid FROM Chart ch JOIN ChartEntry e ON e.chart_id = ch.id AND e.position = 1"
+                    + " WHERE ch.period_type = 'yearly' AND ch.period_key IN (" + keys + ") ORDER BY e.id", (RowCallbackHandler) rs -> {
+                        boolean album = "album".equals(rs.getString("t"));
+                        int id = rs.getInt(album ? "alid" : "sid");
+                        if (rs.wasNull()) return;
+                        String k = rs.getString("k");
+                        long plays = album ? albumPlays.getOrDefault(k, Map.of()).getOrDefault(id, 0L)
+                                : songPlays.getOrDefault(k, Map.of()).getOrDefault(songKey.applyAsInt(id), Map.of()).values().stream()
+                                        .mapToLong(Long::longValue).sum();
+                        (album ? chartAlbum : chartSong).putIfAbsent(k, new long[]{id, plays, rs.getInt("fin")});
+                    });
+        }
+
+        Set<Integer> albumIds = new HashSet<>(), songIds = new HashSet<>();
+        for (Map<String, long[]> m : List.of(topAlbum, chartAlbum)) m.values().forEach(v -> albumIds.add((int) v[0]));
+        for (Map<String, long[]> m : List.of(topSong, chartSong)) m.values().forEach(v -> songIds.add((int) v[0]));
+        Map<Integer, String[]> albums = itemInfo("Album", albumIds), songs = itemInfo("Song", songIds);
+
+        List<NumberOne> out = new ArrayList<>();
+        for (TimeframePeriod c : children) {
+            Leader album = leader(topAlbum.get(c.key()), albums, "/albums/");
+            Leader song = leader(topSong.get(c.key()), songs, "/songs/");
+            if (!decade) {
+                out.add(new NumberOne(c.shortName(period.type()), c.href(), null, false, album, song, null, null));
+                continue;
+            }
+            long[] ca = chartAlbum.get(c.key()), cs = chartSong.get(c.key());
+            boolean charted = ca != null || cs != null;
+            boolean draft = charted && ((ca != null && ca[2] == 0) || (cs != null && cs[2] == 0));
+            out.add(new NumberOne(c.shortName(period.type()), c.href(), charted ? "/charts/yearly/" + c.key() : null, draft,
+                    leader(ca, albums, "/albums/"), leader(cs, songs, "/songs/"), album, song));
+        }
+        return out;
+    }
+
+    /** {id, plays} of the most played id; the first one wins a tie. */
+    private static long[] best(Map<Integer, Long> plays) {
+        long[] out = null;
+        for (var e : plays.entrySet()) {
+            if (out == null || e.getValue() > out[1]) out = new long[]{e.getKey(), e.getValue()};
+        }
+        return out;
+    }
+
+    /** {id: {name, artist, gender code}} of albums or songs; albums go by the artist's gender, songs by their override. */
+    private Map<Integer, String[]> itemInfo(String table, Set<Integer> ids) {
+        Map<Integer, String[]> out = new HashMap<>();
+        if (ids.isEmpty()) return out;
+        String gender = "Song".equals(table) ? "COALESCE(x.override_gender_id, ar.gender_id)" : "ar.gender_id";
+        String in = ids.stream().map(String::valueOf).collect(Collectors.joining(","));
+        jdbcTemplate.query("SELECT x.id, x.name, ar.name AS artist, gn.name AS gname FROM " + table + " x"
+                + " JOIN Artist ar ON ar.id = x.artist_id LEFT JOIN Gender gn ON gn.id = " + gender
+                + " WHERE x.id IN (" + in + ")", (RowCallbackHandler) rs -> out.put(rs.getInt("id"), new String[]{
+                rs.getString("name"), rs.getString("artist"), genderCode(CatalogDetailService.bucket(rs.getString("gname")))}));
+        return out;
+    }
+
+    private static Leader leader(long[] top, Map<Integer, String[]> info, String hrefBase) {
+        if (top == null) return null;
+        int id = (int) top[0];
+        String[] i = info.getOrDefault(id, new String[]{"Unknown", null, "o"});
+        String img = "/songs/".equals(hrefBase) ? CoverUrls.songCover(id) : CoverUrls.album(id);
+        return new Leader(id, i[0], i[1], fmt(top[1]), i[2], hrefBase + id, img);
+    }
+
+    /** "8 of 12 song #1s male · 9 of 12 album #1s male", over the main leaders of each slice. */
+    private static String numberOnesNote(List<NumberOne> ones) {
+        List<String> parts = new ArrayList<>();
+        for (String kind : List.of("song", "album")) {
+            List<Leader> leaders = ones.stream().map(o -> "song".equals(kind) ? o.song() : o.album()).filter(java.util.Objects::nonNull).toList();
+            long male = leaders.stream().filter(l -> "m".equals(l.gender())).count();
+            if (!leaders.isEmpty()) parts.add(male + " of " + leaders.size() + " " + kind + " #1s male");
+        }
+        return parts.isEmpty() ? null : String.join(" · ", parts);
+    }
+
     // ── Discoveries, comebacks, farewells ──
 
     private Discoveries discoveries(TimeframePeriod period, List<P> rows, Map<Integer, String[]> life, Map<Integer, Long> inside,
                                     Map<Integer, Object[]> names, boolean inProgress) {
         boolean oneDay = "days".equals(period.type());
         List<Discovery> artists = new ArrayList<>();
-        long[] byGender = new long[3];
+        long[] byGender = new long[3], newBy = new long[3];
         for (var e : life.entrySet()) {
             LocalDateTime first = parse(e.getValue()[0]);
             if (!period.contains(first.toLocalDate())) continue;
@@ -792,6 +1137,7 @@ public class TimeframeDetailService {
             Object[] info = names.getOrDefault(e.getKey(), new Object[]{"Unknown", -1});
             int g = (int) info[1];
             if (g >= 0) byGender[g]++;
+            newBy[g >= 0 ? g : 2]++;
             artists.add(new Discovery(String.valueOf(info[0]), genderCode(g), oneDay ? first.format(HM) : first.toLocalDate().format(DMY),
                     fmt(in), inProgress ? null : fmt(later), (int) Math.round(in * 100.0 / Math.max(1, in + later)),
                     fmt(in) + " plays inside · " + CatalogDetailService.pct2(in, in + later) + "% · " + fmt(later) + " since",
@@ -822,7 +1168,7 @@ public class TimeframeDetailService {
                 + (byGender[0] + byGender[1] + byGender[2] == 0 ? "" : " · " + byGender[0] + " male · " + byGender[1] + " female"
                 + (byGender[2] > 0 ? " · " + byGender[2] + " other" : ""))
                 + (songs.isEmpty() ? "" : " · " + songs.size() + (songs.size() == 1 ? " first-ever song" : " first-ever songs"));
-        return new Discoveries(note, !inProgress, artists.size() > TOP_SIZE ? artists.subList(0, TOP_SIZE) : artists, songs);
+        return new Discoveries(note, !inProgress, artists.size() > TOP_SIZE ? artists.subList(0, TOP_SIZE) : artists, songs, newBy);
     }
 
     private static List<Comeback> comebacks(TimeframePeriod period, Map<Integer, String[]> life, Map<Integer, Long> inside,
@@ -939,16 +1285,15 @@ public class TimeframeDetailService {
 
     /** Hero bars: the card's five gender-split totals (with the change against the comparison period), then new artists and releases. */
     private List<HeroBar> bars(TimeframePeriod period, long plays, long time, int artists, int albums, int songs, GenderSplit[] splits,
-                               List<Discovery> discovered, long[] comp, long[] compDistinct, String compName, String range) {
+                               long[] newBy, long[] comp, long[] compDistinct, String compName, String range) {
         List<HeroBar> out = new ArrayList<>();
         out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", "/artists?" + range + "&view=table", TimeframeDetailService::fmt, splits[0]));
         out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", "/albums?" + range + "&view=table", TimeframeDetailService::fmt, splits[1]));
         out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", "/songs?" + range + "&view=table", TimeframeDetailService::fmt, splits[2]));
         out.add(delta("Plays", fmt(plays), plays, comp[0], comp[0] > 0 ? " vs " + compName : "", null, TimeframeDetailService::fmt, splits[3]));
         out.add(delta("Time listened", hours(time), time, comp[3], "", null, TimeframeDetailService::hours, splits[4]));
-        long[] newBy = new long[3];
-        for (Discovery d : discovered) newBy["m".equals(d.gender()) ? 0 : "f".equals(d.gender()) ? 1 : 2]++;
-        out.add(new HeroBar("New artists", fmt(discovered.size()), "first play ever", "", discovered.isEmpty() ? null : "#tf-discoveries",
+        long discovered = newBy[0] + newBy[1] + newBy[2];
+        out.add(new HeroBar("New artists", fmt(discovered), "first play ever", "", discovered == 0 ? null : "#tf-discoveries",
                 CatalogDetailService.split(newBy, TimeframeDetailService::fmt, null, null)));
         String released = "releaseDateMode=between&releaseDateFrom=" + period.from().format(DMY) + "&releaseDateTo="
                 + period.to().format(DMY) + "&sortby=release_date&sortdir=asc&view=table";
@@ -1150,11 +1495,6 @@ public class TimeframeDetailService {
         if (key == null) return "Not set";
         if (d.byName()) return key;
         return names.get(d).getOrDefault(key, "Unknown");
-    }
-
-    private static String songsHref(String range, Dimension by, String key) {
-        String row = key == null ? by.param + "Mode=isnull" : by.param + "=" + enc(key) + "&" + by.param + "Mode=includes";
-        return "/songs?" + range + "&" + row + "&view=table";
     }
 
     /** Thumbnail of an artist or album page; songs use {@link CoverUrls#songCover} (album art first). */

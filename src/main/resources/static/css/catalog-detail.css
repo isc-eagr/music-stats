@@ -167,7 +167,17 @@
     gap: 16px 24px;
 }
 
-.cd-bar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cd-bar { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* The hero box of the measure The Mix shows: a soft panel just outside the box, inside the grid gap */
+.cd-bar.is-hl::before {
+    content: '';
+    position: absolute;
+    inset: -8px -10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 0 0 1px var(--ad-bd, rgba(161, 161, 170, 0.3));
+    pointer-events: none;
+}
 .cd-bar-hd { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: inherit; text-decoration: none; }
 
 .cd-bar-l {
@@ -323,37 +333,54 @@
 .cd-when-grid.is-pair { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
 .cd-when-grid.is-pair .cd-when-hours { grid-column: auto; }
 
-/* ── Mix cards ── */
-/* The breakdown leads the row and every card gets the same width; the cards wrap and each row stretches
-   to fill, so no gaps are left whatever the number of mix cards */
-.cd-mixes { display: flex; flex-wrap: wrap; gap: 16px; }
-.cd-mixes > * { flex: 1 1 280px; min-width: 0; margin: 0; }
-
-/* One layout for the breakdown and mix cards: name with its gender split bar, then Plays, Time, Male (plays) and
-   Male time, each value with its share under it */
-.cd-mrow {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(4, minmax(48px, auto));
-    gap: 8px;
-    align-items: center;
-    padding: 6px 4px;
-    border-radius: 8px;
-    font-size: 12.5px;
+/* ── The mix: one table per catalog, every stat its own sortable column (mix-table.js) ── */
+.cd-mix-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.cd-mix-t th {
+    height: 34px;
+    padding: 0 10px;
+    text-align: right;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--ad-hair);
+    /* Opaque so rows never show through the floating header */
+    background: var(--ad-bg, #18181a);
 }
-
-.cd-page a.cd-mrow:hover { background: rgba(255, 255, 255, 0.04); }
-.cd-mrow > :not(:first-child) { text-align: right; }
-.cd-mrow.is-unset .cd-mname > span:first-child { color: #8b8b93; font-style: italic; }
-.cd-mhead { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; }
-.cd-mname-h { color: var(--ad-lbl); letter-spacing: 0.12em; }
-.cd-mname { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.cd-mname > span:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-mix-t td {
+    height: 40px;
+    padding: 0 10px;
+    text-align: right;
+    white-space: nowrap;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    font-family: var(--ad-num);
+    font-variant-numeric: tabular-nums;
+}
+.cd-mix-t th:first-child, .cd-mix-t td:first-child { padding-left: 4px; text-align: left; }
+.cd-mix-t tbody tr:last-child td { border-bottom: 0; }
+.cd-mix-t tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+.cd-mix-t td.cd-mn { width: 28%; max-width: 0; font-family: inherit; }
+.cd-mix-t td.cd-mn > a, .cd-mix-t td.cd-mn > span:not(.cd-bbar) { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f2f2f4; }
+.cd-mix-t td.cd-mn .cd-bbar { margin-top: 5px; }
+.cd-mix-t tr.is-unset td.cd-mn > span:not(.cd-bbar) { color: #8b8b93; font-style: italic; }
+/* Counts open their list in a new tab, like the overview tables; they keep the cell's colour until hovered */
+.cd-mix-t a.cd-mix-n { color: inherit; text-decoration: none; }
+.cd-mix-t a.cd-mix-n:hover { text-decoration: underline; }
+.cd-mix-t td.is-male { color: #93c5fd; }
+.cd-mix-t td.is-up { color: #86efac; }
+.cd-mix-t td.is-down { color: #fdba74; }
+/* Show buttons: one measure's columns and its bar, or every column and no bar */
+.cd-mix[data-show="all"] .cd-bbar,
+.cd-mix[data-show="artists"] [data-m]:not([data-m="artists"]),
+.cd-mix[data-show="albums"] [data-m]:not([data-m="albums"]),
+.cd-mix[data-show="songs"] [data-m]:not([data-m="songs"]),
+.cd-mix[data-show="plays"] [data-m]:not([data-m="plays"]),
+.cd-mix[data-show="time"] [data-m]:not([data-m="time"]) { display: none; }
+.cd-mix:not([data-show="all"]) .cd-mix-t { min-width: 620px; }
+.cd-mix[data-show="all"] .cd-mix-t { width: max-content; min-width: 100%; }
+.cd-mix[data-show="all"] .cd-mix-t td.cd-mn { min-width: 180px; max-width: 260px; }
+.cd-mix-t .dt-th-btn.is-active::after { content: '\2193'; }
+.cd-mix-t .dt-th-btn.is-active[data-dir="asc"]::after { content: '\2191'; }
 
 /* ── Two-decimal shares with the count behind them ── */
-.cd-pc { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-.cd-pc small,
 .cd-peer > b small { font-size: 10.5px; font-weight: 500; color: #8b8b93; white-space: nowrap; }
-.cd-male.cd-pc small,
 .cd-peer > b.is-m small { color: rgba(147, 197, 253, 0.7); }
 .dp-band small { margin-right: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #8b8b93; }
 .dp-sband small { margin-right: 0; }

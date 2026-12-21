@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-/** Data-driven ranked lists and charts about male artists for the Playground "Male fun facts" tab. */
+/** Data-driven charts and ranked lists about male artists for the Playground "Male fun facts" tab. */
 @Service
 public class MaleFunFactsService {
     private static final int MALE = 2;
@@ -37,9 +38,11 @@ public class MaleFunFactsService {
     private static final int LIST_SIZE = 10;
     private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String GENDER = "COALESCE(s.override_gender_id, ar.gender_id)";
-    private static final long[] MILESTONE_STEPS = {100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000};
     private static final List<String> WEEKDAYS = List.of("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday");
     private static final List<Integer> WEEKDAY_ORDER = List.of(1, 2, 3, 4, 5, 6, 0);
+    /** Memorial timeline: the line's height and the label rows (px from the top), alternating above and below it. */
+    private static final int MEMORIAL_LINE = 130;
+    private static final int[] MEMORIAL_LEVELS = {0, 158, 46, 204, 92};
     /**
      * 13/02/2005 is the robertlover initial Last.fm load (about 9,600 plays stacked into a few minutes), so it is left out
      * of every fact here. Remove this exclusion once that day's play dates are repaired (see AGENTS.md, Known data issues).
@@ -72,120 +75,134 @@ public class MaleFunFactsService {
                 (rs, row) -> new MalePlay(rs.getString("play_date"), rs.getInt("song_id"), rs.getInt("artist_id"),
                         rs.getObject("album_id") == null ? null : rs.getInt("album_id"), rs.getLong("length_seconds")));
         Map<Integer, ArtistInfo> artists = new HashMap<>();
-        jdbcTemplate.query("SELECT id, name, is_band, country, birth_date, death_date FROM Artist", rs -> {
+        jdbcTemplate.query("SELECT id, name, is_band, birth_date, death_date FROM Artist", rs -> {
             artists.put(rs.getInt("id"), new ArtistInfo(rs.getString("name"), rs.getInt("is_band") == 1,
-                    rs.getString("country"), rs.getString("birth_date"), rs.getString("death_date")));
+                    rs.getString("birth_date"), rs.getString("death_date")));
         });
         Buckets buckets = buckets(year, period);
+        LocalDate today = LocalDate.now(clock);
 
         Aggregates totals = aggregate(plays);
         Map<Integer, String[]> globalRange = year == null ? totals.ranges : globalArtistRanges();
-        Map<Integer, String> songNames = names("Song", totals.songPlays.keySet());
-        Map<Integer, String> albumNames = names("Album", totals.albumPlays.keySet());
         Function<Integer, String> artistName = id -> artists.containsKey(id) ? artists.get(id).name() : "Unknown artist";
         Function<Integer, String> artistImage = id -> "/artists/" + id + "/image?thumbnail=true";
-        // The app's cover rule (album art, then the song's own art); the page shows the generic note when neither exists
-        Function<Integer, String> songImage = library.util.CoverUrls::songCover;
+        Function<Integer, String> artistHref = id -> "/artists/" + id;
         long malePlays = plays.size();
 
         List<Stat> stats = List.of(
                 new Stat("Male plays", formatCount(malePlays), percent(malePlays, buckets.total) + " of all plays"),
-                new Stat("Male artists played", formatCount(totals.artistPlays.size()), null),
-                new Stat("Male songs played", formatCount(totals.songPlays.size()), null),
-                new Stat("Male albums played", formatCount(totals.albumPlays.size()), null),
-                new Stat("Time with the men", formatDuration(totals.seconds), null));
+                new Stat("Time with the men", formatDuration(totals.seconds), nonstop(totals.seconds)),
+                new Stat("Men played", formatCount(totals.artistPlays.size()),
+                        formatCount(totals.songPlays.size()) + " songs · " + formatCount(totals.albumPlays.size()) + " albums"));
         long groupPlays = sum(totals.artistPlays, id -> artists.containsKey(id) && artists.get(id).band());
         GenderSplit split = new GenderSplit(share(malePlays, buckets.total), share(buckets.female, buckets.total),
                 share(buckets.total - malePlays - buckets.female, buckets.total), share(malePlays - groupPlays, malePlays),
                 formatCount(malePlays - groupPlays), formatCount(groupPlays));
 
-        Function<Integer, String> artistHref = id -> "/artists/" + id, songHref = id -> "/songs/" + id;
-        Function<Integer, String> noContext = id -> null;
-        Function<Integer, String> songName = id -> songNames.getOrDefault(id, "Unknown song");
-        Function<Integer, String> songArtist = id -> artistName.apply(totals.songArtist.get(id));
-        Map<String, Long> countryPlays = new HashMap<>();
-        Map<String, Set<Integer>> countryArtists = new HashMap<>();
-        totals.artistPlays.forEach((id, count) -> {
-            String country = artists.containsKey(id) && artists.get(id).country() != null && !artists.get(id).country().isBlank()
-                    ? artists.get(id).country() : "Unknown";
-            countryPlays.merge(country, count, Long::sum);
-            countryArtists.computeIfAbsent(country, key -> new HashSet<>()).add(id);
-        });
-        List<FactGroup> groups = new ArrayList<>();
-        groups.add(new FactGroup("Most played", List.of(
-                FactList.ranked("Top male artists", "Plays", rows(top(totals.artistPlays), artistName, artistHref, artistImage,
-                        entry -> percent(entry.getValue(), malePlays) + " of male plays", MaleFunFactsService::formatCount)),
-                FactList.ranked("Top male songs", "Plays", rows(top(totals.songPlays), songName, songHref, songImage,
-                        entry -> songArtist.apply(entry.getKey()), MaleFunFactsService::formatCount)),
-                FactList.ranked("Top male albums", "Plays", rows(top(totals.albumPlays), id -> albumNames.getOrDefault(id, "Unknown album"),
-                        id -> "/albums/" + id, id -> "/albums/" + id + "/image?thumbnail=true",
-                        entry -> artistName.apply(totals.albumArtist.get(entry.getKey())), MaleFunFactsService::formatCount)),
-                FactList.ranked("Top countries for men", "Plays", rows(top(countryPlays), Function.identity(), country -> null, country -> null,
-                        entry -> formatCount(countryArtists.get(entry.getKey()).size()) + " artists", MaleFunFactsService::formatCount)))));
+        Map<Integer, String> songNames = names("Song", totals.songPlays.keySet()), albumNames = names("Album", totals.albumPlays.keySet());
+        List<TopList> top = List.of(
+                new TopList("artists", "Top male artists", "artist", ranked(totals.artistPlays, artistName, artistHref, artistImage, id -> null)),
+                new TopList("songs", "Top male songs", "cover", ranked(totals.songPlays, id -> songNames.getOrDefault(id, "Unknown song"),
+                        id -> "/songs/" + id, library.util.CoverUrls::songCover, id -> artistName.apply(totals.songArtist.get(id)))),
+                new TopList("albums", "Top male albums", "cover", ranked(totals.albumPlays, id -> albumNames.getOrDefault(id, "Unknown album"),
+                        id -> "/albums/" + id, library.util.CoverUrls::album, id -> artistName.apply(totals.albumArtist.get(id)))));
 
         // Days, weeks and months the period covers, from its first recorded play to today (or the end of the selected year).
-        LocalDate today = LocalDate.now(clock);
         String firstPlay = jdbcTemplate.queryForObject("SELECT MIN(p.play_date) FROM Play p WHERE p.play_date IS NOT NULL" + period, String.class);
         LocalDate from = firstPlay == null ? today : LocalDate.parse(firstPlay.substring(0, 10));
         LocalDate to = year == null || year >= today.getYear() ? today : LocalDate.of(year, 12, 31);
         long days = Math.max(1, ChronoUnit.DAYS.between(from, to) + 1);
         long weeks = Math.max(1, ChronoUnit.WEEKS.between(from.with(DayOfWeek.MONDAY), to.with(DayOfWeek.MONDAY)) + 1);
         long months = Math.max(1, ChronoUnit.MONTHS.between(from.withDayOfMonth(1), to.withDayOfMonth(1)) + 1);
-        Map<Integer, Long> streakDays = totals.bestStreaks.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().days()));
-        groups.add(new FactGroup("Always around", List.of(
-                FactList.ranked("Most days with a play", "Days", rows(top(totals.artistDays.active), artistName, artistHref, artistImage,
-                        entry -> percent(entry.getValue(), days) + " of " + formatCount(days) + " days", MaleFunFactsService::formatCount)),
-                FactList.ranked("Most weeks with a play", "Weeks", rows(top(totals.artistWeeks.active), artistName, artistHref, artistImage,
-                        entry -> percent(entry.getValue(), weeks) + " of " + formatCount(weeks) + " weeks", MaleFunFactsService::formatCount)),
-                FactList.ranked("Most months with a play", "Months", rows(top(totals.artistMonths.active), artistName, artistHref, artistImage,
-                        entry -> percent(entry.getValue(), months) + " of " + formatCount(months) + " months", MaleFunFactsService::formatCount)),
-                FactList.ranked("Longest daily streaks", "Days in a row", rows(top(streakDays), artistName, artistHref, artistImage,
-                        entry -> display(totals.bestStreaks.get(entry.getKey()).start()) + " to " + display(totals.bestStreaks.get(entry.getKey()).end()),
-                        MaleFunFactsService::formatCount)),
-                spans(totals, artistName, artistImage))));
+        List<Coverage> coverage = List.of(
+                coverage("days", "Days", "days", totals.artistDays.active, days, artistName, artistHref, artistImage),
+                coverage("weeks", "Weeks", "weeks", totals.artistWeeks.active, weeks, artistName, artistHref, artistImage),
+                coverage("months", "Months", "months", totals.artistMonths.active, months, artistName, artistHref, artistImage));
+        List<Row> streaks = top(totals.bestStreaks.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().days()))).stream().map(entry -> {
+            Streak streak = totals.bestStreaks.get(entry.getKey());
+            return new Row(artistName.apply(entry.getKey()), artistHref.apply(entry.getKey()), artistImage.apply(entry.getKey()),
+                    display(streak.start()) + " to " + display(streak.end()), formatCount(streak.days()), streak.days(), 0);
+        }).toList();
 
-        groups.add(new FactGroup("Binges", List.of(
-                peaks("Biggest single days", "Plays that day", totals.artistDays, artistName, artistHref, artistImage, noContext, MaleFunFactsService::display),
-                peaks("Biggest single weeks", "Plays that week", totals.artistWeeks, artistName, artistHref, artistImage, noContext, MaleFunFactsService::weekOf),
-                peaks("Biggest single months", "Plays that month", totals.artistMonths, artistName, artistHref, artistImage, noContext, MaleFunFactsService::monthOf),
-                peaks("Song obsessions: one day", "Plays that day", totals.songDays, songName, songHref, songImage, songArtist, MaleFunFactsService::display),
-                peaks("Song obsessions: one week", "Plays that week", totals.songWeeks, songName, songHref, songImage, songArtist, MaleFunFactsService::weekOf))));
-
-        Map<Integer, Long> catalogSizes = totals.artistSongs.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> (long) entry.getValue().size()));
-        groups.add(new FactGroup("Catalog depth", List.of(
-                FactList.ranked("Deepest catalogs", "Songs played", rows(top(catalogSizes), artistName, artistHref, artistImage,
-                        entry -> formatCount(totals.artistPlays.get(entry.getKey())) + " plays", MaleFunFactsService::formatCount)),
-                FactList.ranked("One-song men", "Plays", rows(top(filter(totals.artistPlays, id -> totals.artistSongs.get(id).size() == 1)),
-                        artistName, artistHref, artistImage,
-                        entry -> songName.apply(totals.artistSongs.get(entry.getKey()).iterator().next()), MaleFunFactsService::formatCount)))));
-
-        List<FactList> history = new ArrayList<>();
         String cutoff = today.minusYears(3).toString();
-        history.add(FactList.ranked("Not played in 3+ years", "Plays", rows(top(filter(totals.artistPlays,
-                        id -> globalRange.containsKey(id) && globalRange.get(id)[1].compareTo(cutoff) < 0)), artistName, artistHref, artistImage,
-                entry -> "Last played " + displayDay(globalRange.get(entry.getKey())[1]), MaleFunFactsService::formatCount)));
-        if (year != null) {
-            String yearStart = year + "-01-01";
-            history.add(FactList.ranked("First heard in " + year, "Plays", rows(top(filter(totals.artistPlays,
-                            id -> globalRange.containsKey(id) && globalRange.get(id)[0].compareTo(yearStart) >= 0)), artistName, artistHref, artistImage,
-                    entry -> "First play " + displayDay(globalRange.get(entry.getKey())[0]), MaleFunFactsService::formatCount)));
-        }
-        history.add(FactList.ranked("Men who have passed", "Plays", rows(top(filter(totals.artistPlays,
-                        id -> artists.containsKey(id) && hasDate(artists.get(id).deathDate()))), artistName, artistHref, artistImage,
-                entry -> "Died " + displayDay(artists.get(entry.getKey()).deathDate()), MaleFunFactsService::formatCount)));
-        String monthDay = today.toString().substring(5);
-        history.add(FactList.ranked("Born on " + today.format(DateTimeFormatter.ofPattern("dd/MM")), "Plays", rows(top(filter(totals.artistPlays,
-                        id -> artists.containsKey(id) && hasDate(artists.get(id).birthDate()) && artists.get(id).birthDate().substring(5, 10).equals(monthDay))),
-                artistName, artistHref, artistImage,
-                entry -> "Born " + displayDay(artists.get(entry.getKey()).birthDate()), MaleFunFactsService::formatCount)));
-        history.add(milestones(plays, songNames, artistName, songImage));
-        groups.add(new FactGroup("Then and now", history));
+        List<Map.Entry<Integer, Long>> gone = top(filter(totals.artistPlays,
+                id -> globalRange.containsKey(id) && globalRange.get(id)[1].compareTo(cutoff) < 0));
+        double longestGone = gone.stream().mapToDouble(entry -> yearsSince(globalRange.get(entry.getKey())[1], today)).max().orElse(1);
+        List<Row> missing = gone.stream().map(entry -> {
+            double years = yearsSince(globalRange.get(entry.getKey())[1], today);
+            return new Row(artistName.apply(entry.getKey()), artistHref.apply(entry.getKey()), artistImage.apply(entry.getKey()),
+                    "Last played " + displayDay(globalRange.get(entry.getKey())[1]), String.format("%.1f yrs", years), entry.getValue(),
+                    round(years / Math.max(longestGone, 0.1) * 100));
+        }).toList();
 
-        return new MaleFunFacts(year, stats, split, groups, year == null ? "Male plays by year" : "Male plays by month",
-                buckets.timeline, buckets.hours, buckets.weekdays, buckets.heatmap, buckets.monthsOfYear,
-                chartFacts(year, artistName, artistImage, songImage));
+        return new MaleFunFacts(year, stats, split, waffle(split), top, year == null ? "Male plays by year" : "Male plays by month",
+                buckets.timeline, buckets.sharePath, buckets.timeline.size() * 10, timelineNotes(buckets.timeline, year),
+                buckets.heatmap, buckets.heatNotes, months(buckets.monthsOfYear, split.male()), coverage, streaks,
+                rides(totals, artistName, artistHref), chartFacts(year, artistName, artistImage), missing,
+                memorials(totals.artistPlays, artists, artistHref));
+    }
+
+    /** The most played items, each bar relative to the first. */
+    private static List<Row> ranked(Map<Integer, Long> counts, Function<Integer, String> name, Function<Integer, String> href,
+                                    Function<Integer, String> image, Function<Integer, String> detail) {
+        List<Map.Entry<Integer, Long>> entries = top(counts);
+        double most = entries.isEmpty() ? 1 : Math.max(1, entries.getFirst().getValue());
+        return entries.stream().map(entry -> new Row(name.apply(entry.getKey()), href.apply(entry.getKey()), image.apply(entry.getKey()),
+                detail.apply(entry.getKey()), formatCount(entry.getValue()), entry.getValue(), round(entry.getValue() / most * 100))).toList();
+    }
+
+    private static Coverage coverage(String key, String label, String unit, Map<Integer, Long> active, long periodUnits,
+                                     Function<Integer, String> name, Function<Integer, String> href, Function<Integer, String> image) {
+        List<Row> rows = top(active).stream().map(entry -> new Row(name.apply(entry.getKey()), href.apply(entry.getKey()), image.apply(entry.getKey()),
+                percent(entry.getValue(), periodUnits) + " of " + formatCount(periodUnits) + " " + unit, formatCount(entry.getValue()),
+                entry.getValue(), round(share(entry.getValue(), periodUnits)))).toList();
+        return new Coverage(key, label, label + " with at least one play, out of " + formatCount(periodUnits) + " " + unit + ".", rows);
+    }
+
+    private static List<String> waffle(GenderSplit split) {
+        int male = (int) Math.round(split.male()), female = Math.min(100 - male, (int) Math.round(split.female()));
+        List<String> squares = new ArrayList<>(100);
+        for (int i = 0; i < 100; i++) squares.add(i < male ? "male" : i < male + female ? "female" : "other");
+        return squares;
+    }
+
+    private static List<Highlight> timelineNotes(List<TimelineBar> bars, Integer year) {
+        List<TimelineBar> played = bars.stream().filter(bar -> bar.total() > 0).toList();
+        if (played.isEmpty()) return List.of();
+        String unit = year == null ? "year" : "month";
+        TimelineBar first = played.getFirst();
+        TimelineBar most = played.stream().max(Comparator.comparingDouble(TimelineBar::share)).orElseThrow();
+        TimelineBar least = played.stream().min(Comparator.comparingDouble(TimelineBar::share)).orElseThrow();
+        TimelineBar busiest = played.stream().max(Comparator.comparingLong(TimelineBar::male)).orElseThrow();
+        List<Highlight> notes = new ArrayList<>();
+        notes.add(new Highlight(String.format("%.1f%%", first.share()), "in " + first.label() + ", where it starts"));
+        notes.add(new Highlight(String.format("%.1f%%", most.share()), "in " + most.label() + ", the most male " + unit));
+        if (least != first) notes.add(new Highlight(String.format("%.1f%%", least.share()), "in " + least.label() + ", the least male " + unit));
+        notes.add(new Highlight(busiest.label(), "busiest " + unit + ", " + formatCount(busiest.male()) + " male plays"));
+        return notes;
+    }
+
+    /** Month-of-year dots placed above or below the period's male share; dot size follows the month's play count. */
+    private static List<MonthTile> months(List<long[]> months, double average) {
+        if (months.isEmpty()) return List.of();
+        double maxDelta = 0.5;
+        long low = Long.MAX_VALUE, high = 0;
+        for (long[] month : months) {
+            if (month[0] == 0) continue;
+            maxDelta = Math.max(maxDelta, Math.abs(share(month[1], month[0]) - average));
+            low = Math.min(low, month[0]);
+            high = Math.max(high, month[0]);
+        }
+        List<MonthTile> tiles = new ArrayList<>();
+        for (int i = 0; i < months.size(); i++) {
+            long[] month = months.get(i);
+            double value = share(month[1], month[0]), delta = month[0] == 0 ? 0 : value - average;
+            double size = high <= low ? 42 : 36 + (month[0] - low) * 14.0 / (high - low);
+            tiles.add(new MonthTile(Month.of(i + 1).getDisplayName(TextStyle.FULL, Locale.ENGLISH), round(value), formatCount(month[0]),
+                    round(delta), round(50 - delta / maxDelta * 40), Math.round(size), month[0] > 0 && delta >= 0));
+        }
+        return tiles;
     }
 
     private Buckets buckets(Integer year, String period) {
@@ -207,15 +224,7 @@ public class MaleFunFactsService {
         });
         Buckets result = new Buckets();
         // Month of year only adds something over the monthly timeline when looking at all time.
-        if (year == null) {
-            double low = 100, high = 0;
-            for (long[] month : months) if (month[0] > 0) { low = Math.min(low, share(month[1], month[0])); high = Math.max(high, share(month[1], month[0])); }
-            for (int month = 0; month < 12; month++) {
-                double value = share(months[month][1], months[month][0]);
-                result.monthsOfYear.add(new MonthTile(Month.of(month + 1).getDisplayName(TextStyle.FULL, Locale.ENGLISH), round(value),
-                        formatCount(months[month][0]), months[month][0] == 0 ? 0 : level(value, low, high)));
-            }
-        }
+        if (year == null) Collections.addAll(result.monthsOfYear, months);
         timeline.values().forEach(values -> { result.total += values[0]; result.female += values[2]; });
 
         List<String> keys = new ArrayList<>();
@@ -224,78 +233,108 @@ public class MaleFunFactsService {
             for (int value = Integer.parseInt(timeline.firstKey()); value <= Integer.parseInt(timeline.lastKey()); value++) keys.add(String.valueOf(value));
         }
         long timelineMax = timeline.values().stream().mapToLong(values -> values[0]).max().orElse(0);
-        for (String key : keys) {
-            long[] values = timeline.getOrDefault(key, new long[3]);
-            String label = year == null ? key : Month.of(Integer.parseInt(key)).getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
-            result.timeline.add(bar(label, values[1], values[0], timelineMax));
+        double low = 100, high = 0;
+        for (long[] values : timeline.values()) if (values[0] > 0) { low = Math.min(low, share(values[1], values[0])); high = Math.max(high, share(values[1], values[0])); }
+        // The share line uses its own scale (a little padding around the lowest and highest share) so small swings still read.
+        double floor = Math.max(0, low - 5), ceiling = Math.min(100, high + 5);
+        StringBuilder path = new StringBuilder();
+        boolean drawing = false;
+        for (int i = 0; i < keys.size(); i++) {
+            long[] values = timeline.getOrDefault(keys.get(i), new long[3]);
+            String label = year == null ? keys.get(i) : Month.of(Integer.parseInt(keys.get(i))).getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+            double value = share(values[1], values[0]);
+            double line = values[0] == 0 ? 0 : ceiling <= floor ? 50 : 10 + (value - floor) / (ceiling - floor) * 80;
+            result.timeline.add(new TimelineBar(label, values[1], values[0], round(value), round(timelineMax == 0 ? 0 : values[0] * 100.0 / timelineMax), round(line)));
+            if (values[0] == 0) { drawing = false; continue; }
+            path.append(drawing ? " L " : (path.isEmpty() ? "M " : " M ")).append(i * 10 + 5).append(' ').append(round(100 - line));
+            drawing = true;
         }
+        result.sharePath = path.toString();
+
         long[][] hours = new long[24][2], weekdays = new long[7][2];
         for (int day = 0; day < 7; day++) for (int hour = 0; hour < 24; hour++) {
             hours[hour][0] += cells[day][hour][0]; hours[hour][1] += cells[day][hour][1];
             weekdays[day][0] += cells[day][hour][0]; weekdays[day][1] += cells[day][hour][1];
         }
-        long hourMax = 0, weekdayMax = 0;
-        for (long[] hour : hours) hourMax = Math.max(hourMax, hour[0]);
-        for (long[] day : weekdays) weekdayMax = Math.max(weekdayMax, day[0]);
-        for (int hour = 0; hour < 24; hour++) result.hours.add(bar(String.format("%02d:00", hour), hours[hour][1], hours[hour][0], hourMax));
-        for (int day : WEEKDAY_ORDER) result.weekdays.add(bar(WEEKDAYS.get(day), weekdays[day][1], weekdays[day][0], weekdayMax));
 
         // Heatmap shades compare cells against each other; cells under a tenth of the average volume stay muted.
         double minVolume = Math.max(1, result.total / 168.0 / 10);
-        double low = 100, high = 0;
+        double cellLow = 100, cellHigh = 0;
         for (long[][] day : cells) for (long[] cell : day) if (cell[0] >= minVolume) {
-            low = Math.min(low, share(cell[1], cell[0])); high = Math.max(high, share(cell[1], cell[0]));
+            cellLow = Math.min(cellLow, share(cell[1], cell[0])); cellHigh = Math.max(cellHigh, share(cell[1], cell[0]));
+        }
+        int mostMaleDay = -1, leastMaleDay = -1;
+        for (int day : WEEKDAY_ORDER) {
+            if (weekdays[day][0] == 0) continue;
+            if (mostMaleDay < 0 || share(weekdays[day][1], weekdays[day][0]) > share(weekdays[mostMaleDay][1], weekdays[mostMaleDay][0])) mostMaleDay = day;
+            if (leastMaleDay < 0 || share(weekdays[day][1], weekdays[day][0]) < share(weekdays[leastMaleDay][1], weekdays[leastMaleDay][0])) leastMaleDay = day;
         }
         for (int day : WEEKDAY_ORDER) {
             List<HeatCell> row = new ArrayList<>();
             for (int hour = 0; hour < 24; hour++) {
                 long[] cell = cells[day][hour];
                 double value = share(cell[1], cell[0]);
-                int level = cell[0] < minVolume ? 0 : level(value, low, high);
+                int level = cell[0] < minVolume ? 0 : level(value, cellLow, cellHigh);
                 row.add(new HeatCell(WEEKDAYS.get(day) + " " + String.format("%02d:00", hour) + ": " + String.format("%.1f", value)
                         + "% male of " + formatCount(cell[0]) + " plays", level));
             }
-            result.heatmap.add(new HeatRow(WEEKDAYS.get(day).substring(0, 3), row));
+            String tone = day == mostMaleDay ? "high" : day == leastMaleDay ? "low" : "";
+            result.heatmap.add(new HeatRow(WEEKDAYS.get(day).substring(0, 3), String.format("%.1f%%", share(weekdays[day][1], weekdays[day][0])), tone, row));
         }
+        // The most male hour among hours with at least a quarter of an average hour's plays
+        double busyHour = result.total / 24.0 / 4;
+        int bestHour = -1;
+        for (int hour = 0; hour < 24; hour++) {
+            if (hours[hour][0] == 0 || hours[hour][0] < busyHour) continue;
+            if (bestHour < 0 || share(hours[hour][1], hours[hour][0]) > share(hours[bestHour][1], hours[bestHour][0])) bestHour = hour;
+        }
+        if (bestHour >= 0) result.heatNotes.add(new Highlight(String.format("%02d:00", bestHour),
+                "is your most male hour, " + percent(hours[bestHour][1], hours[bestHour][0])));
+        if (mostMaleDay >= 0) result.heatNotes.add(new Highlight(WEEKDAYS.get(mostMaleDay),
+                "is the most male day, " + percent(weekdays[mostMaleDay][1], weekdays[mostMaleDay][0])));
+        if (leastMaleDay >= 0 && leastMaleDay != mostMaleDay) result.heatNotes.add(new Highlight(WEEKDAYS.get(leastMaleDay),
+                "is the least male day, " + percent(weekdays[leastMaleDay][1], weekdays[leastMaleDay][0])));
         return result;
     }
 
-    private FactList spans(Aggregates totals, Function<Integer, String> artistName, Function<Integer, String> artistImage) {
+    /** Longest first-to-latest play spans (artists with 10+ plays), shown as cards sized by plays. */
+    private static List<Ride> rides(Aggregates totals, Function<Integer, String> artistName, Function<Integer, String> artistHref) {
         List<Map.Entry<Integer, String[]>> ranked = totals.ranges.entrySet().stream()
                 .filter(entry -> totals.artistPlays.get(entry.getKey()) >= 10)
                 .sorted(Comparator.comparingLong((Map.Entry<Integer, String[]> entry) -> spanDays(entry.getValue())).reversed()
                         .thenComparing(entry -> -totals.artistPlays.get(entry.getKey())))
                 .limit(LIST_SIZE).toList();
-        String first = totals.ranges.values().stream().map(range -> range[0]).min(String::compareTo).orElse(null);
-        String last = totals.ranges.values().stream().map(range -> range[1]).max(String::compareTo).orElse(null);
-        double axis = first == null ? 1 : Math.max(1, spanDays(new String[] {first, last}));
-        List<FactRow> rows = ranked.stream().map(entry -> {
-            String[] range = entry.getValue();
-            double start = spanDays(new String[] {first, range[0]}) / axis * 100;
-            return new FactRow(artistName.apply(entry.getKey()), "/artists/" + entry.getKey(), artistImage.apply(entry.getKey()),
-                    displayDay(range[0]) + " to " + displayDay(range[1]) + " · " + formatCount(totals.artistPlays.get(entry.getKey())) + " plays",
-                    String.format("%.1f", spanDays(range) / 365.25), round(start), round(Math.max(1, spanDays(range) / axis * 100)));
+        long most = ranked.stream().mapToLong(entry -> totals.artistPlays.get(entry.getKey())).max().orElse(1);
+        return ranked.stream().map(entry -> {
+            long plays = totals.artistPlays.get(entry.getKey());
+            return new Ride(artistName.apply(entry.getKey()), artistHref.apply(entry.getKey()),
+                    displayDay(entry.getValue()[0]), displayDay(entry.getValue()[1]), formatCount(plays),
+                    String.format("%.1f", spanDays(entry.getValue()) / 365.25), Math.round(14 + Math.sqrt((double) plays / most) * 42));
         }).toList();
-        return new FactList("Longest time listening", "Years", "spans",
-                first == null ? null : first.substring(0, 4), last == null ? null : last.substring(0, 4), rows);
     }
 
-    private FactList milestones(List<MalePlay> plays, Map<Integer, String> songNames, Function<Integer, String> artistName,
-                                Function<Integer, String> songImage) {
-        long total = plays.size();
-        long step = MILESTONE_STEPS[MILESTONE_STEPS.length - 1];
-        for (long candidate : MILESTONE_STEPS) if (total / candidate < LIST_SIZE - 1) { step = candidate; break; }
-        List<FactRow> rows = new ArrayList<>();
-        for (long number = 1; number <= total && rows.size() < LIST_SIZE; number = number == 1 ? step : number + step) {
-            MalePlay play = plays.get((int) number - 1);
-            rows.add(new FactRow("Male play #" + formatCount(number), "/songs/" + play.songId(), songImage.apply(play.songId()),
-                    songNames.getOrDefault(play.songId(), "Unknown song") + " · " + artistName.apply(play.artistId()), displayDay(play.date()), 0, 0));
+    /**
+     * Men who have died, the most played in the period, spaced evenly in order of death (a real time axis gets crushed by one
+     * long-dead composer). Labels alternate above and below the line so neighbours never collide.
+     */
+    private static List<Memorial> memorials(Map<Integer, Long> artistPlays, Map<Integer, ArtistInfo> artists, Function<Integer, String> artistHref) {
+        List<Map.Entry<Integer, Long>> ranked = top(filter(artistPlays, id -> artists.containsKey(id) && parseDay(artists.get(id).deathDate()) != null));
+        if (ranked.isEmpty()) return List.of();
+        List<Map.Entry<Integer, Long>> byDate = ranked.stream()
+                .sorted(Comparator.comparing(entry -> parseDay(artists.get(entry.getKey()).deathDate()))).toList();
+        long most = ranked.getFirst().getValue();
+        List<Memorial> rows = new ArrayList<>();
+        for (int i = 0; i < byDate.size(); i++) {
+            int id = byDate.get(i).getKey();
+            LocalDate died = parseDay(artists.get(id).deathDate());
+            long size = Math.round(10 + Math.sqrt((double) byDate.get(i).getValue() / most) * 26);
+            int label = MEMORIAL_LEVELS[i % MEMORIAL_LEVELS.length];
+            boolean above = label < MEMORIAL_LINE;
+            rows.add(new Memorial(artists.get(id).name(), artistHref.apply(id), display(died), String.valueOf(died.getYear()),
+                    formatCount(byDate.get(i).getValue()), round((i + 0.5) * 100 / byDate.size()), size, MEMORIAL_LINE - size / 2.0, label,
+                    above ? label + 34 : MEMORIAL_LINE, above ? MEMORIAL_LINE - label - 34 : label - MEMORIAL_LINE));
         }
-        if (total > 0) {
-            long next = (total / step + 1) * step;
-            rows.add(new FactRow("Male play #" + formatCount(next), null, null, formatCount(next - total) + " plays to go", "Next", 0, 0));
-        }
-        return new FactList("Milestones", "Date", "milestones", null, null, rows);
+        return rows;
     }
 
     private Aggregates aggregate(List<MalePlay> plays) {
@@ -306,19 +345,15 @@ public class MaleFunFactsService {
             result.artistPlays.merge(play.artistId(), 1L, Long::sum);
             result.songPlays.merge(play.songId(), 1L, Long::sum);
             result.songArtist.putIfAbsent(play.songId(), play.artistId());
-            result.artistSongs.computeIfAbsent(play.artistId(), key -> new HashSet<>()).add(play.songId());
             if (play.albumId() != null) {
                 result.albumPlays.merge(play.albumId(), 1L, Long::sum);
                 result.albumArtist.putIfAbsent(play.albumId(), play.artistId());
             }
             result.ranges.computeIfAbsent(play.artistId(), key -> new String[] {play.date(), play.date()})[1] = play.date();
             LocalDate date = LocalDate.parse(play.date().substring(0, 10));
-            LocalDate week = date.with(DayOfWeek.MONDAY);
             result.artistDays.add(play.artistId(), date);
-            result.artistWeeks.add(play.artistId(), week);
+            result.artistWeeks.add(play.artistId(), date.with(DayOfWeek.MONDAY));
             result.artistMonths.add(play.artistId(), date.withDayOfMonth(1));
-            result.songDays.add(play.songId(), date);
-            result.songWeeks.add(play.songId(), week);
             Streak streak = currentStreaks.get(play.artistId());
             if (streak == null || date.isAfter(streak.end().plusDays(1))) streak = new Streak(date, date, 1);
             else if (date.equals(streak.end().plusDays(1))) streak = new Streak(streak.start(), date, streak.days() + 1);
@@ -329,20 +364,8 @@ public class MaleFunFactsService {
         return result;
     }
 
-    /** Each id's busiest bucket, with the optional context (such as a song's artist) before the bucket's date. */
-    private static FactList peaks(String title, String valueLabel, Peaks peaks, Function<Integer, String> name, Function<Integer, String> href,
-                                  Function<Integer, String> image, Function<Integer, String> context, Function<LocalDate, String> when) {
-        Map<Integer, Long> plays = peaks.best.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue()[0]));
-        return FactList.ranked(title, valueLabel, rows(top(plays), name, href, image, entry -> {
-            String date = when.apply(LocalDate.ofEpochDay(peaks.best.get(entry.getKey())[1]));
-            String prefix = context.apply(entry.getKey());
-            return prefix == null ? date : prefix + " · " + date;
-        }, MaleFunFactsService::formatCount));
-    }
-
     /** Male facts from the stored weekly charts (top 20 songs, top 10 albums), skipping the chart week that covers EXCLUDED_DAY. */
-    private ChartFacts chartFacts(Integer year, Function<Integer, String> artistName, Function<Integer, String> artistImage,
-                                  Function<Integer, String> songImage) {
+    private ChartFacts chartFacts(Integer year, Function<Integer, String> artistName, Function<Integer, String> artistImage) {
         String filter = " AND NOT (c.period_start_date <= '" + EXCLUDED_DAY + "' AND c.period_end_date >= '" + EXCLUDED_DAY + "')"
                 + (year == null ? "" : " AND c.period_start_date >= '" + year + "-01-01' AND c.period_start_date < '" + (year + 1) + "-01-01'");
         List<ChartRow> songRows = jdbcTemplate.query("""
@@ -369,8 +392,6 @@ public class MaleFunFactsService {
         Map<Integer, Integer> songArtist = new HashMap<>(), albumArtist = new HashMap<>();
         maleSongs.forEach(row -> songArtist.put(row.itemId(), row.artistId()));
         maleAlbums.forEach(row -> albumArtist.put(row.itemId(), row.artistId()));
-        Function<Integer, String> songName = id -> songNames.getOrDefault(id, "Unknown song");
-        Function<Integer, String> albumName = id -> albumNames.getOrDefault(id, "Unknown album");
 
         Map<Integer, Long> songNumberOnes = count(maleSongs, row -> row.position() == 1, ChartRow::itemId);
         Map<Integer, Long> artistNumberOnes = count(maleSongs, row -> row.position() == 1, ChartRow::artistId);
@@ -403,32 +424,53 @@ public class MaleFunFactsService {
         long albumNumberOneWeeks = albumRows.stream().filter(row -> row.position() == 1).count();
         long maleNumberOneWeeks = songNumberOnes.values().stream().mapToLong(Long::longValue).sum();
         long maleAlbumNumberOneWeeks = albumNumberOnes.values().stream().mapToLong(Long::longValue).sum();
-        List<Stat> stats = List.of(
-                new Stat("Weeks with a male #1 song", formatCount(maleNumberOneWeeks), percent(maleNumberOneWeeks, numberOneWeeks) + " of " + formatCount(numberOneWeeks) + " weeks"),
-                new Stat("Weeks with a male #1 album", formatCount(maleAlbumNumberOneWeeks), percent(maleAlbumNumberOneWeeks, albumNumberOneWeeks) + " of " + formatCount(albumNumberOneWeeks) + " weeks"),
-                new Stat("Male songs that hit #1", formatCount(songNumberOnes.size()), formatCount(songWeeks.size()) + " male songs charted"),
-                new Stat("Male albums that hit #1", formatCount(albumNumberOnes.size()), formatCount(albumWeeks.size()) + " male albums charted"));
+        List<Gauge> gauges = List.of(
+                new Gauge("Weeks with a male #1 song", formatCount(maleNumberOneWeeks), round(share(maleNumberOneWeeks, numberOneWeeks)),
+                        percent(maleNumberOneWeeks, numberOneWeeks) + " of " + formatCount(numberOneWeeks) + " weeks"),
+                new Gauge("Weeks with a male #1 album", formatCount(maleAlbumNumberOneWeeks), round(share(maleAlbumNumberOneWeeks, albumNumberOneWeeks)),
+                        percent(maleAlbumNumberOneWeeks, albumNumberOneWeeks) + " of " + formatCount(albumNumberOneWeeks) + " weeks"),
+                new Gauge("Male songs that hit #1", formatCount(songNumberOnes.size()), round(share(songNumberOnes.size(), songWeeks.size())),
+                        "of " + formatCount(songWeeks.size()) + " male songs charted"),
+                new Gauge("Male albums that hit #1", formatCount(albumNumberOnes.size()), round(share(albumNumberOnes.size(), albumWeeks.size())),
+                        "of " + formatCount(albumWeeks.size()) + " male albums charted"));
         Function<Integer, String> songHref = id -> "/songs/" + id, albumHref = id -> "/albums/" + id, artistHref = id -> "/artists/" + id;
-        Function<Integer, String> albumImage = id -> "/albums/" + id + "/image?thumbnail=true";
-        List<FactList> lists = List.of(
-                FactList.ranked("Most weeks at #1: songs", "Weeks", rows(top(songNumberOnes), songName, songHref, songImage,
-                        entry -> artistName.apply(songArtist.get(entry.getKey())), MaleFunFactsService::formatCount)),
-                FactList.ranked("Most weeks at #1: artists", "Weeks", rows(top(artistNumberOnes), artistName, artistHref, artistImage,
-                        entry -> formatCount(maleSongs.stream().filter(row -> row.position() == 1 && row.artistId() == entry.getKey())
-                                .map(ChartRow::itemId).distinct().count()) + " different #1 songs", MaleFunFactsService::formatCount)),
-                FactList.ranked("Longest #1 runs", "Weeks in a row", rows(top(runLengths), songName, songHref, songImage,
-                        entry -> artistName.apply(songArtist.get(entry.getKey())) + " · " + displayDay(bestRuns.get(entry.getKey())[0])
-                                + " to " + displayDay(bestRuns.get(entry.getKey())[1]), MaleFunFactsService::formatCount)),
-                FactList.ranked("Most weeks on the song chart", "Weeks", rows(top(songWeeks), songName, songHref, songImage,
-                        entry -> artistName.apply(songArtist.get(entry.getKey())) + " · peak #" + peaks.get(entry.getKey()), MaleFunFactsService::formatCount)),
-                FactList.ranked("Most charted songs: artists", "Songs", rows(top(artistSongs.entrySet().stream()
-                                .collect(Collectors.toMap(Map.Entry::getKey, entry -> (long) entry.getValue().size()))), artistName, artistHref, artistImage,
-                        entry -> formatCount(artistChartWeeks.get(entry.getKey())) + " chart weeks", MaleFunFactsService::formatCount)),
-                FactList.ranked("Most weeks at #1: albums", "Weeks", rows(top(albumNumberOnes), albumName, albumHref, albumImage,
-                        entry -> artistName.apply(albumArtist.get(entry.getKey())), MaleFunFactsService::formatCount)),
-                FactList.ranked("Most weeks on the album chart", "Weeks", rows(top(albumWeeks), albumName, albumHref, albumImage,
-                        entry -> artistName.apply(albumArtist.get(entry.getKey())), MaleFunFactsService::formatCount)));
-        return new ChartFacts(stats, lists);
+        Function<Integer, String> songName = id -> songNames.getOrDefault(id, "Unknown song");
+        Function<Integer, String> albumName = id -> albumNames.getOrDefault(id, "Unknown album");
+
+        List<Row> crowns = top(artistNumberOnes).stream().map(entry -> new Row(artistName.apply(entry.getKey()), artistHref.apply(entry.getKey()),
+                artistImage.apply(entry.getKey()), formatCount(maleSongs.stream().filter(row -> row.position() == 1 && row.artistId() == entry.getKey())
+                .map(ChartRow::itemId).distinct().count()) + " different #1 songs", formatCount(entry.getValue()), entry.getValue(), 0)).toList();
+        List<Row> songCrowns = top(songNumberOnes).stream().map(entry -> new Row(songName.apply(entry.getKey()), songHref.apply(entry.getKey()),
+                library.util.CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · "
+                + formatCount(songWeeks.get(entry.getKey())) + " weeks charted", formatCount(entry.getValue()), entry.getValue(), 0)).toList();
+        List<Row> runs = top(runLengths).stream().map(entry -> new Row(songName.apply(entry.getKey()), songHref.apply(entry.getKey()),
+                library.util.CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · "
+                + displayDay(bestRuns.get(entry.getKey())[0]) + " to " + displayDay(bestRuns.get(entry.getKey())[1]),
+                formatCount(entry.getValue()), entry.getValue(), 0)).toList();
+
+        Map<Integer, Long> songsPerArtist = artistSongs.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> (long) entry.getValue().size()));
+        List<Map.Entry<Integer, Long>> chartedArtists = top(songsPerArtist);
+        double mostSongs = chartedArtists.isEmpty() ? 1 : chartedArtists.getFirst().getValue();
+        double mostArtistWeeks = chartedArtists.stream().mapToLong(entry -> artistChartWeeks.get(entry.getKey())).max().orElse(1);
+        List<Charted> charted = chartedArtists.stream().map(entry -> new Charted(artistName.apply(entry.getKey()), artistHref.apply(entry.getKey()),
+                formatCount(entry.getValue()), formatCount(artistChartWeeks.get(entry.getKey())), round(entry.getValue() / mostSongs * 100),
+                round(artistChartWeeks.get(entry.getKey()) / mostArtistWeeks * 100))).toList();
+
+        List<Map.Entry<Integer, Long>> stayingSongs = top(songWeeks);
+        double mostSongWeeks = stayingSongs.isEmpty() ? 1 : stayingSongs.getFirst().getValue();
+        List<Row> staying = stayingSongs.stream().map(entry -> new Row(songName.apply(entry.getKey()), songHref.apply(entry.getKey()),
+                library.util.CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · peak #" + peaks.get(entry.getKey()),
+                formatCount(entry.getValue()), peaks.get(entry.getKey()), round(entry.getValue() / mostSongWeeks * 100))).toList();
+
+        List<Map.Entry<Integer, Long>> albumLives = top(albumWeeks);
+        double mostAlbumWeeks = albumLives.isEmpty() ? 1 : albumLives.getFirst().getValue();
+        List<AlbumLife> albums = albumLives.stream().map(entry -> {
+            long tops = albumNumberOnes.getOrDefault(entry.getKey(), 0L);
+            return new AlbumLife(albumName.apply(entry.getKey()), albumHref.apply(entry.getKey()),
+                    artistName.apply(albumArtist.get(entry.getKey())), formatCount(tops), formatCount(entry.getValue()),
+                    round(entry.getValue() / mostAlbumWeeks * 100), round(share(tops, entry.getValue())));
+        }).toList();
+        return new ChartFacts(gauges, crowns, songCrowns, runs, charted, staying, albums);
     }
 
     private static ChartRow chartRow(ResultSet rs, int row) throws SQLException {
@@ -465,14 +507,6 @@ public class MaleFunFactsService {
         return names;
     }
 
-    /** Ranked rows whose bar width is relative to the first (largest) value. */
-    private static <K> List<FactRow> rows(List<Map.Entry<K, Long>> entries, Function<K, String> name, Function<K, String> href,
-                                          Function<K, String> image, Function<Map.Entry<K, Long>, String> detail, Function<Long, String> value) {
-        double max = entries.isEmpty() ? 1 : Math.max(1, entries.getFirst().getValue());
-        return entries.stream().map(entry -> new FactRow(name.apply(entry.getKey()), href.apply(entry.getKey()), image.apply(entry.getKey()),
-                detail.apply(entry), value.apply(entry.getValue()), 0, round(entry.getValue() / max * 100))).toList();
-    }
-
     private static <K> List<Map.Entry<K, Long>> top(Map<K, Long> counts) {
         return counts.entrySet().stream()
                 .sorted(Map.Entry.<K, Long>comparingByValue().reversed().thenComparing(entry -> String.valueOf(entry.getKey())))
@@ -492,8 +526,8 @@ public class MaleFunFactsService {
         return ChronoUnit.DAYS.between(LocalDate.parse(range[0].substring(0, 10)), LocalDate.parse(range[1].substring(0, 10)));
     }
 
-    private static ShareBar bar(String label, long male, long total, long max) {
-        return new ShareBar(label, male, total, round(share(male, total)), round(max == 0 ? 0 : total * 100.0 / max));
+    private static double yearsSince(String day, LocalDate today) {
+        return ChronoUnit.DAYS.between(LocalDate.parse(day.substring(0, 10)), today) / 365.25;
     }
 
     /** Shade 1-5 for a male share relative to the lowest and highest shares in the same chart. */
@@ -501,17 +535,32 @@ public class MaleFunFactsService {
         return high <= low ? 3 : 1 + (int) Math.min(4, Math.max(0, Math.floor((value - low) / (high - low) * 5)));
     }
 
+    /** A full yyyy-MM-dd date, or null for blanks and partial dates. */
+    private static LocalDate parseDay(String value) {
+        if (value == null || value.length() < 10) return null;
+        try {
+            return LocalDate.parse(value.substring(0, 10));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** The listening time put in plain words: years, days or hours of nonstop music. */
+    public static String nonstop(long seconds) {
+        double days = seconds / 86400.0;
+        if (days >= 365.25) return String.format("%.1f years of nonstop music", days / 365.25);
+        if (days >= 1) return String.format("%.1f days of nonstop music", days);
+        return String.format("%.1f hours of nonstop music", seconds / 3600.0);
+    }
+
     private static double share(long part, long total) { return total == 0 ? 0 : part * 100.0 / total; }
     private static double round(double value) { return Math.round(value * 10) / 10.0; }
-    private static boolean hasDate(String value) { return value != null && value.length() >= 10; }
     private static String display(LocalDate date) { return date.format(DISPLAY_DATE); }
-    private static String weekOf(LocalDate monday) { return "week of " + display(monday); }
-    private static String monthOf(LocalDate first) { return first.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)); }
     private static String displayDay(String value) { return display(LocalDate.parse(value.substring(0, 10))); }
     private static String formatCount(long value) { return String.format("%,d", value); }
     private static String percent(long part, long total) { return String.format("%.1f%%", share(part, total)); }
 
-    static String formatDuration(long seconds) {
+    public static String formatDuration(long seconds) {
         if (seconds >= 86400) return (seconds / 86400) + "d " + (seconds % 86400 / 3600) + "h";
         if (seconds >= 3600) return (seconds / 3600) + "h " + (seconds % 3600 / 60) + "m";
         return (seconds / 60) + "m";
@@ -519,21 +568,16 @@ public class MaleFunFactsService {
 
     private record MalePlay(String date, int songId, int artistId, Integer albumId, long lengthSeconds) {}
     private record ChartRow(String start, String end, int position, int itemId, int artistId, int gender) {}
-    private record ArtistInfo(String name, boolean band, String country, String birthDate, String deathDate) {}
+    private record ArtistInfo(String name, boolean band, String birthDate, String deathDate) {}
     private record Streak(LocalDate start, LocalDate end, long days) {}
 
-    /** Play counts per (id, day/week/month bucket), keeping each id's busiest bucket as {plays, epochDay}. */
+    /** How many distinct buckets (days, weeks or months) each id has at least one play in. */
     private static final class Peaks {
-        final Map<Long, Long> counts = new HashMap<>();
-        final Map<Integer, long[]> best = new HashMap<>();
-        /** How many distinct buckets each id has at least one play in. */
+        final Set<Long> seen = new HashSet<>();
         final Map<Integer, Long> active = new HashMap<>();
 
         void add(int id, LocalDate bucket) {
-            long plays = counts.merge(id * 100_000L + bucket.toEpochDay(), 1L, Long::sum);
-            if (plays == 1) active.merge(id, 1L, Long::sum);
-            long[] current = best.get(id);
-            if (current == null || plays > current[0]) best.put(id, new long[] {plays, bucket.toEpochDay()});
+            if (seen.add(id * 100_000L + bucket.toEpochDay())) active.merge(id, 1L, Long::sum);
         }
     }
 
@@ -542,39 +586,50 @@ public class MaleFunFactsService {
         final Map<Integer, Long> artistPlays = new HashMap<>();
         final Map<Integer, Long> songPlays = new HashMap<>();
         final Map<Integer, Long> albumPlays = new HashMap<>();
-        final Map<Integer, Integer> songArtist = new HashMap<>();
-        final Map<Integer, Integer> albumArtist = new HashMap<>();
-        final Map<Integer, Set<Integer>> artistSongs = new HashMap<>();
+        final Map<Integer, Integer> songArtist = new HashMap<>(), albumArtist = new HashMap<>();
         final Map<Integer, String[]> ranges = new HashMap<>();
         final Map<Integer, Streak> bestStreaks = new HashMap<>();
         final Peaks artistDays = new Peaks(), artistWeeks = new Peaks(), artistMonths = new Peaks();
-        final Peaks songDays = new Peaks(), songWeeks = new Peaks();
     }
 
     private static final class Buckets {
         long total, female;
-        final List<ShareBar> timeline = new ArrayList<>();
-        final List<ShareBar> hours = new ArrayList<>();
-        final List<ShareBar> weekdays = new ArrayList<>();
+        String sharePath = "";
+        final List<TimelineBar> timeline = new ArrayList<>();
         final List<HeatRow> heatmap = new ArrayList<>();
-        final List<MonthTile> monthsOfYear = new ArrayList<>();
+        final List<Highlight> heatNotes = new ArrayList<>();
+        /** {total, male, female} per calendar month, all time only. */
+        final List<long[]> monthsOfYear = new ArrayList<>();
     }
 
     public record Stat(String label, String value, String detail) {}
-    /** barStart and barWidth are percentages: ranked rows start at 0, spans sit on a shared time axis. */
-    public record FactRow(String name, String href, String imageUrl, String detail, String value, double barStart, double barWidth) {}
-    public record FactList(String title, String valueLabel, String style, String axisStart, String axisEnd, List<FactRow> rows) {
-        static FactList ranked(String title, String valueLabel, List<FactRow> rows) { return new FactList(title, valueLabel, "ranked", null, null, rows); }
-    }
-    /** share is the male percentage; height is total volume relative to the busiest bar in the same chart. */
-    public record ShareBar(String label, long male, long total, double share, double height) {}
+    /** One ranked item; count feeds unit charts (squares, peak position) and width is a 0-100 bar or meter. */
+    public record Row(String name, String href, String imageUrl, String detail, String value, long count, double width) {}
+    /** shape: "artist" for 2:3 portraits, "cover" for square album and song art. */
+    public record TopList(String key, String title, String shape, List<Row> rows) {}
+    /** A Days / Weeks / Months tab of the "always around" meters; each row's width is its share of the period. */
+    public record Coverage(String key, String label, String foot, List<Row> rows) {}
+    /** share is the male percentage, height the total volume against the busiest bar, lineBottom where the share line sits (0-100). */
+    public record TimelineBar(String label, long male, long total, double share, double height, double lineBottom) {}
+    public record Highlight(String value, String text) {}
     public record HeatCell(String label, int level) {}
-    public record HeatRow(String label, List<HeatCell> cells) {}
-    public record MonthTile(String label, double share, String plays, int level) {}
+    /** tone marks the most ("high") and least ("low") male weekday. */
+    public record HeatRow(String label, String share, String tone, List<HeatCell> cells) {}
+    /** delta is the share minus the period's male share; position is the dot's top in percent; size its diameter in px. */
+    public record MonthTile(String label, double share, String plays, double delta, double position, long size, boolean above) {}
     public record GenderSplit(double male, double female, double other, double solo, String soloPlays, String groupPlays) {}
-    public record FactGroup(String title, List<FactList> lists) {}
-    public record ChartFacts(List<Stat> stats, List<FactList> lists) {}
-    public record MaleFunFacts(Integer year, List<Stat> stats, GenderSplit split, List<FactGroup> groups, String timelineTitle,
-                               List<ShareBar> timeline, List<ShareBar> hours, List<ShareBar> weekdays, List<HeatRow> heatmap,
-                               List<MonthTile> monthsOfYear, ChartFacts charts) {}
+    public record Ride(String name, String href, String since, String latest, String plays, String years, long size) {}
+    /** x is the dot's left in percent; dotTop, labelTop, stemTop and stemHeight are px in a 250px-tall box. */
+    public record Memorial(String name, String href, String died, String year, String plays, double x, long size, double dotTop,
+                           int labelTop, int stemTop, int stemHeight) {}
+    public record Gauge(String label, String value, double percent, String detail) {}
+    public record Charted(String name, String href, String songs, String weeks, double songsWidth, double weeksWidth) {}
+    public record AlbumLife(String name, String href, String artist, String numberOneWeeks, String chartWeeks,
+                            double width, double numberOneShare) {}
+    /** gauges: weeks with a male #1 song / album, then male songs / albums that hit #1. */
+    public record ChartFacts(List<Gauge> gauges, List<Row> crowns, List<Row> songCrowns, List<Row> runs, List<Charted> charted, List<Row> staying, List<AlbumLife> albums) {}
+    public record MaleFunFacts(Integer year, List<Stat> stats, GenderSplit split, List<String> waffle, List<TopList> top, String timelineTitle,
+                               List<TimelineBar> timeline, String sharePath, int timelineWidth, List<Highlight> timelineNotes,
+                               List<HeatRow> heatmap, List<Highlight> heatNotes, List<MonthTile> monthsOfYear, List<Coverage> coverage,
+                               List<Row> streaks, List<Ride> rides, ChartFacts charts, List<Row> missing, List<Memorial> memorials) {}
 }
