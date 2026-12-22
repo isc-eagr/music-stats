@@ -7,9 +7,8 @@
     let request = null;
     let allTimePeaks = new Map();
     let clickedTooltip = null;
-    // One teal in shades, deepest for the biggest category (same ten steps as the catalog Share over time); the
-    // categories shown spread over the whole ramp, so a few of them sit far apart. Gender keeps blue and pink.
-    const SHADES = ['#16554b', '#30665c', '#47786e', '#5d8a81', '#739c93', '#89afa7', '#a0c2ba', '#b7d5cf', '#cee9e3', '#e6fdf8'];
+    // Categories are shades of the breakdown's measure colour (js/measure-colors.js), the biggest at full strength,
+    // spread over the whole ramp. Gender keeps blue and pink; Unknown and Remaining use the palette's greys.
     let shadeByName = new Map();
     const INITIAL_IMPORT_DATE = '2005-02-01';
     const displayDate = date => date.split('-').reverse().join('/');
@@ -26,20 +25,13 @@
         if (get('breakdown').value === 'gender') {
             return name === 'Male' ? '#4a9eff' : name === 'Female' ? '#ff6b9d' : '#85858e';
         }
-        if (name === 'Unknown') return '#b1b1ba';
-        if (name === 'Remaining categories') return '#73737f';
-        return shadeByName.get(name) || SHADES[SHADES.length - 1];
+        if (name === 'Unknown') return '#52525b';
+        if (name === 'Remaining categories') return '#71717a';
+        return shadeByName.get(name) || shadeAt(1);
     }
 
-    /** A point t (0 to 1) along the teal ramp, blending the two nearest steps. */
-    function shadeAt(t) {
-        const x = Math.max(0, Math.min(1, t)) * (SHADES.length - 1);
-        const i = Math.min(Math.floor(x), SHADES.length - 2);
-        const f = x - i;
-        const rgb = hex => [1, 3, 5].map(k => Number.parseInt(hex.slice(k, k + 2), 16));
-        const [a, b] = [rgb(SHADES[i]), rgb(SHADES[i + 1])];
-        return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * f).toString(16).padStart(2, '0')).join('');
-    }
+    /** A point t (0 = biggest, 1 = last) along the breakdown's measure colour ramp. */
+    const shadeAt = t => MeasureColors.hex(MeasureColors.shadeAt(get('breakdown').value, t)) || '#85858e';
 
     /** Ranks the categories on the chart as the category picker does: the biggest gets the deepest shade. */
     function assignShades(shown) {

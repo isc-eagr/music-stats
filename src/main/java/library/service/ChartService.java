@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -28,9 +27,6 @@ public class ChartService {
     private final ItunesService itunesService;
     private final AppConfigService appConfigService;
     private final SongLinkService songLinkService;
-    
-    // Progress tracking for bulk generation
-    private final ConcurrentHashMap<String, ChartGenerationProgressDTO> generationProgress = new ConcurrentHashMap<>();
     
     public ChartService(ChartRepository chartRepository, ChartEntryRepository chartEntryRepository, JdbcTemplate jdbcTemplate, ItunesService itunesService,
                         AppConfigService appConfigService, SongLinkService songLinkService) {
@@ -99,6 +95,11 @@ public class ChartService {
     public boolean isWeekComplete(String periodKey) {
         LocalDate[] dateRange = parsePeriodKeyToDateRange(periodKey);
         return dateRange[1].isBefore(LocalDate.now());
+    }
+
+    /** Weekly period key of the week in progress (today's week), the target of the weekly chart's "This week" button. */
+    public String getCurrentWeekPeriodKey() {
+        return jdbcTemplate.queryForObject("SELECT " + weekKeySql("?"), String.class, LocalDate.now().toString());
     }
 
     /**
@@ -174,73 +175,6 @@ public class ChartService {
         }
 
         return result;
-    }
-
-    /**
-     * Generate both weekly song and album charts for a period.
-     */
-    @Transactional
-    public void generateWeeklyCharts(String periodKey) {
-        generateWeeklySongChart(periodKey);
-        generateWeeklyAlbumChart(periodKey);
-    }
-
-    /**
-     * Generate or replace the weekly song chart for a period.
-     */
-    @Transactional
-    public void generateWeeklySongChart(String periodKey) {
-        LocalDate[] dateRange = parsePeriodKeyToDateRange(periodKey);
-        Chart chart = chartRepository.findByChartTypeAndPeriodKey("song", periodKey)
-            .orElseGet(() -> chartRepository.save(new Chart("song", periodKey, dateRange[0], dateRange[1])));
-
-        chart.setPeriodStartDate(dateRange[0].toString());
-        chart.setPeriodEndDate(dateRange[1].toString());
-        chart.setPeriodType("weekly");
-        chart.setIsFinalized(true);
-        chart = chartRepository.save(chart);
-        Integer chartId = chart.getId();
-
-        chartEntryRepository.deleteByChartId(chartId);
-
-        List<ChartEntry> entries = getWeeklySongChartPreview(periodKey).stream()
-            .filter(entry -> entry.getSongId() != null)
-            .map(entry -> ChartEntry.forSong(chartId, entry.getPosition(), entry.getSongId(), entry.getPlayCount()))
-            .toList();
-
-        if (!entries.isEmpty()) {
-            chartEntryRepository.saveAll(entries);
-        }
-        clearPendingRegeneration(periodKey, "song");
-    }
-
-    /**
-     * Generate or replace the weekly album chart for a period.
-     */
-    @Transactional
-    public void generateWeeklyAlbumChart(String periodKey) {
-        LocalDate[] dateRange = parsePeriodKeyToDateRange(periodKey);
-        Chart chart = chartRepository.findByChartTypeAndPeriodKey("album", periodKey)
-            .orElseGet(() -> chartRepository.save(new Chart("album", periodKey, dateRange[0], dateRange[1])));
-
-        chart.setPeriodStartDate(dateRange[0].toString());
-        chart.setPeriodEndDate(dateRange[1].toString());
-        chart.setPeriodType("weekly");
-        chart.setIsFinalized(true);
-        chart = chartRepository.save(chart);
-        Integer chartId = chart.getId();
-
-        chartEntryRepository.deleteByChartId(chartId);
-
-        List<ChartEntry> entries = getWeeklyAlbumChartPreview(periodKey).stream()
-            .filter(entry -> entry.getAlbumId() != null)
-            .map(entry -> ChartEntry.forAlbum(chartId, entry.getPosition(), entry.getAlbumId(), entry.getPlayCount()))
-            .toList();
-
-        if (!entries.isEmpty()) {
-            chartEntryRepository.saveAll(entries);
-        }
-        clearPendingRegeneration(periodKey, "album");
     }
 
     public List<ChartEntryDTO> getWeeklyChartFallOffs(String periodKey, List<ChartEntryDTO> currentEntries) {
@@ -367,7 +301,7 @@ public class ChartService {
     }
 
     /**
-     * Get a PREVIEW of the weekly song chart for an in-progress week (chart not yet generated).
+     * Get a PREVIEW of the weekly song chart for the week in progress (no stored chart yet).
      * This shows what the chart would look like based on plays so far.
      * Only shows basic info: artist, album, song, plays - no chart history stats.
      */
@@ -377,15 +311,16 @@ public class ChartService {
 
     /**
      * Get a weekly song preview with a display-specific result limit.
-     * Official chart generation continues to use the default top-20 overload.
+     * The stored charts use the default top-20 size.
      */
     public List<ChartEntryDTO> getWeeklySongChartPreview(String periodKey, int resultLimit) {
         return buildWeeklySongChartPreview(periodKey, resultLimit, true);
     }
 
     /**
-     * Ranks the week's songs exactly like chart generation does. With enrich=false only the
-     * positions and play counts are filled (no chart history stats), which is all a staleness check needs.
+     * Ranks the week's songs. With enrich=false only the positions and play counts matter (no chart history
+     * stats), which is all the stored charts need. Ties go to the earliest last play, then the earliest first play of the
+     * week, then the lower id (plays are timed to the minute, so all of those can match).
      */
     private List<ChartEntryDTO> buildWeeklySongChartPreview(String periodKey, int resultLimit, boolean enrich) {
         if (resultLimit < 1) {
@@ -424,10 +359,10 @@ public class ChartService {
             INNER JOIN Artist ar ON s.artist_id = ar.id
             LEFT JOIN Album al ON s.album_id = al.id
             LEFT JOIN Gender g ON COALESCE(s.override_gender_id, ar.gender_id) = g.id
-            WHERE DATE(p.play_date) >= ? AND DATE(p.play_date) <= ?
+            WHERE p.play_date >= ? AND p.play_date < ?
               AND p.song_id IS NOT NULL
             GROUP BY s.id
-            ORDER BY play_count DESC, MAX(p.play_date) ASC
+            ORDER BY play_count DESC, MAX(p.play_date) ASC, MIN(p.play_date) ASC, s.id ASC
             LIMIT ?
             """;
 
@@ -449,7 +384,7 @@ public class ChartService {
             dto.setAlbumHasImage(rs.getInt("album_has_image") == 1);
             dto.setGenreName(rs.getString("genre_name"));
             result.add(dto);
-        }, startDate.toString(), endDate.toString(), resultLimit);
+        }, startDate.toString(), endDate.plusDays(1).toString(), resultLimit);
 
         if (enrich) {
             enrichWeeklySongPreviewStats(result, periodKey);
@@ -478,11 +413,11 @@ public class ChartService {
                 INNER JOIN Artist ar ON s.artist_id = ar.id
                 LEFT JOIN Album al ON s.album_id = al.id
                 LEFT JOIN song_link_group_member slgm ON slgm.song_id = s.id
-                WHERE DATE(p.play_date) >= ? AND DATE(p.play_date) <= ?
+                WHERE p.play_date >= ? AND p.play_date < ?
                   AND p.song_id IS NOT NULL
             ),
             group_stats AS (
-                SELECT entity_key, COUNT(*) as play_count, MAX(play_date) as last_play
+                SELECT entity_key, COUNT(*) as play_count, MAX(play_date) as last_play, MIN(play_date) as first_play
                 FROM play_rows
                 GROUP BY entity_key
             ),
@@ -490,6 +425,7 @@ public class ChartService {
                 SELECT pr.*,
                        gs.play_count,
                        gs.last_play,
+                       gs.first_play,
                        ROW_NUMBER() OVER (
                            PARTITION BY pr.entity_key
                            ORDER BY
@@ -512,7 +448,7 @@ public class ChartService {
                    play_count, has_image, album_has_image, genre_name
             FROM candidates
             WHERE representative_rank = 1
-            ORDER BY play_count DESC, last_play ASC
+            ORDER BY play_count DESC, last_play ASC, first_play ASC, song_id ASC
             LIMIT ?
             """;
 
@@ -533,9 +469,7 @@ public class ChartService {
             dto.setAlbumHasImage(rs.getInt("album_has_image") == 1);
             dto.setGenreName(rs.getString("genre_name"));
             result.add(dto);
-        }, startDate.toString(), endDate.toString(), resultLimit);
-
-        enrichWeeklySongPreviewStats(result, startDate);
+        }, startDate.toString(), endDate.plusDays(1).toString(), resultLimit);
         return result;
     }
 
@@ -797,7 +731,7 @@ public class ChartService {
     }
 
     /**
-     * Get a PREVIEW of the weekly album chart for an in-progress week (chart not yet generated).
+     * Get a PREVIEW of the weekly album chart for the week in progress (no stored chart yet).
      * This shows what the chart would look like based on plays so far.
      * Only shows basic info: artist, album, plays - no chart history stats.
      */
@@ -826,11 +760,11 @@ public class ChartService {
             INNER JOIN Album al ON s.album_id = al.id
             INNER JOIN Artist ar ON al.artist_id = ar.id
             LEFT JOIN Gender g ON ar.gender_id = g.id
-            WHERE DATE(p.play_date) >= ? AND DATE(p.play_date) <= ?
+            WHERE p.play_date >= ? AND p.play_date < ?
               AND p.song_id IS NOT NULL
               AND s.album_id IS NOT NULL
             GROUP BY al.id
-            ORDER BY play_count DESC, MAX(p.play_date) ASC
+            ORDER BY play_count DESC, MAX(p.play_date) ASC, MIN(p.play_date) ASC, al.id ASC
             LIMIT ?
             """;
 
@@ -849,7 +783,7 @@ public class ChartService {
             dto.setHasImage(rs.getInt("has_image") == 1);
             dto.setGenreName(rs.getString("genre_name"));
             result.add(dto);
-        }, startDate.toString(), endDate.toString(), TOP_ALBUMS_COUNT);
+        }, startDate.toString(), endDate.plusDays(1).toString(), TOP_ALBUMS_COUNT);
 
         if (enrich) {
             enrichWeeklyAlbumPreviewStats(result, periodKey);
@@ -1230,202 +1164,6 @@ public class ChartService {
         return dto;
     }
     
-    /**
-     * Get all weeks that have plays but no chart generated yet.
-     * Only returns weeks that have completely passed (not the current ongoing week).
-     * Excludes W00 (days before first Monday of year) since those are covered by the last week of the previous year.
-     */
-    public List<String> getWeeksWithoutCharts() {
-        // Loose index scan: one seek per distinct week on idx_play_period_week_song instead of
-        // reading every play. Runs on every rendered page (missing-charts banner).
-        String sql = """
-            WITH RECURSIVE play_weeks(period_key) AS (
-                SELECT (SELECT strftime('%Y-W%W', p.play_date) FROM Play p
-                        WHERE p.play_date IS NOT NULL AND p.song_id IS NOT NULL
-                          AND strftime('%Y-W%W', p.play_date) IS NOT NULL
-                        ORDER BY strftime('%Y-W%W', p.play_date) LIMIT 1)
-                UNION ALL
-                SELECT (SELECT strftime('%Y-W%W', p.play_date) FROM Play p
-                        WHERE p.play_date IS NOT NULL AND p.song_id IS NOT NULL
-                          AND strftime('%Y-W%W', p.play_date) > play_weeks.period_key
-                        ORDER BY strftime('%Y-W%W', p.play_date) LIMIT 1)
-                FROM play_weeks
-                WHERE play_weeks.period_key IS NOT NULL
-            )
-            SELECT period_key
-            FROM play_weeks
-            WHERE period_key IS NOT NULL
-              AND period_key NOT IN (
-                  SELECT period_key FROM Chart WHERE chart_type = 'song'
-              )
-            ORDER BY period_key ASC
-            """;
-        List<String> allWeeks = jdbcTemplate.queryForList(sql, String.class);
-        
-        // Filter out:
-        // 1. Weeks that haven't completed yet
-        // 2. W00 entries (days before first Monday are covered by the last week of previous year)
-        return allWeeks.stream()
-            .filter(week -> !week.endsWith("-W00"))
-            .filter(this::isWeekComplete)
-            .toList();
-    }
-    
-    /**
-     * Generate all missing charts asynchronously.
-     * Returns a session ID for tracking progress.
-     */
-    public String startBulkGeneration() {
-        String sessionId = UUID.randomUUID().toString();
-        List<String> missingWeeks = getWeeksWithoutCharts();
-        
-        ChartGenerationProgressDTO progress = new ChartGenerationProgressDTO(
-            missingWeeks.size(), 0, null, false
-        );
-        generationProgress.put(sessionId, progress);
-        
-        // Start generation in a separate thread
-        Thread generationThread = new Thread(() -> {
-            try {
-                for (int i = 0; i < missingWeeks.size(); i++) {
-                    String week = missingWeeks.get(i);
-                    progress.setCurrentWeek(week);
-                    progress.setCompletedWeeks(i);
-                    
-                    try {
-                        // Generate both song and album charts
-                        generateWeeklyCharts(week);
-                    } catch (Exception e) {
-                        // Log but continue with other weeks
-                        System.err.println("Error generating chart for " + week + ": " + e.getMessage());
-                    }
-                    
-                    progress.setCompletedWeeks(i + 1);
-                }
-                progress.setComplete(true);
-                progress.setCurrentWeek(null);
-            } catch (Exception e) {
-                progress.setError(e.getMessage());
-                progress.setComplete(true);
-            }
-        });
-        generationThread.start();
-
-        return sessionId;
-    }
-
-    // ---------------------------------------------------------------------------------------------
-    // Weekly charts waiting for a regeneration (flagged by song merges, cleared by any regeneration)
-
-    @jakarta.annotation.PostConstruct
-    public void initializePendingRegenerationTable() {
-        jdbcTemplate.execute("""
-            CREATE TABLE IF NOT EXISTS chart_regeneration_pending (
-                period_key TEXT NOT NULL,
-                chart_type TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                PRIMARY KEY (period_key, chart_type)
-            )
-            """);
-    }
-
-    /**
-     * Weekly chart periods whose stored chart could change when these songs' plays move:
-     * the song had plays inside the chart's dates, or sits in the chart. W00 is never charted.
-     */
-    public List<String> getWeeklyChartKeysTouchingSongs(Collection<Integer> songIds) {
-        if (songIds == null || songIds.isEmpty()) {
-            return List.of();
-        }
-        String placeholders = String.join(",", Collections.nCopies(songIds.size(), "?"));
-        List<Object> params = new ArrayList<>(songIds);
-        params.addAll(songIds);
-        return jdbcTemplate.queryForList("""
-            SELECT DISTINCT c.period_key
-            FROM Chart c
-            WHERE c.period_type = 'weekly'
-              AND c.chart_type IN ('song', 'album')
-              AND c.period_key NOT LIKE '%%-W00'
-              AND (EXISTS (SELECT 1 FROM Play p
-                           WHERE p.song_id IN (%1$s)
-                             AND DATE(p.play_date) BETWEEN c.period_start_date AND c.period_end_date)
-                   OR EXISTS (SELECT 1 FROM ChartEntry ce WHERE ce.chart_id = c.id AND ce.song_id IN (%1$s)))
-            ORDER BY c.period_key
-            """.formatted(placeholders), String.class, params.toArray());
-    }
-
-    /**
-     * Compares each period's stored song and album charts with a fresh ranking and flags the ones
-     * that would come out different. Returns how many periods are now waiting for a regeneration.
-     */
-    public int flagStaleWeeklyCharts(Collection<String> periodKeys) {
-        if (periodKeys == null || periodKeys.isEmpty()) {
-            return 0;
-        }
-        String now = java.time.LocalDateTime.now().toString();
-        Set<String> flagged = new LinkedHashSet<>();
-        for (String periodKey : periodKeys) {
-            if (chartExists("song", periodKey) && !storedEntries("song", periodKey).equals(
-                    buildWeeklySongChartPreview(periodKey, TOP_SONGS_COUNT, false).stream()
-                            .filter(entry -> entry.getSongId() != null)
-                            .map(entry -> List.of(entry.getSongId(), entry.getPlayCount()))
-                            .toList())) {
-                markPendingRegeneration(periodKey, "song", now);
-                flagged.add(periodKey);
-            }
-            if (chartExists("album", periodKey) && !storedEntries("album", periodKey).equals(
-                    buildWeeklyAlbumChartPreview(periodKey, false).stream()
-                            .filter(entry -> entry.getAlbumId() != null)
-                            .map(entry -> List.of(entry.getAlbumId(), entry.getPlayCount()))
-                            .toList())) {
-                markPendingRegeneration(periodKey, "album", now);
-                flagged.add(periodKey);
-            }
-        }
-        return flagged.size();
-    }
-
-    /** Periods (oldest first) with a song or album chart still waiting for a regeneration. */
-    public List<String> getWeeksPendingRegeneration() {
-        return jdbcTemplate.queryForList("""
-            SELECT DISTINCT pr.period_key
-            FROM chart_regeneration_pending pr
-            WHERE EXISTS (SELECT 1 FROM Chart c
-                          WHERE c.period_key = pr.period_key AND c.chart_type = pr.chart_type AND c.period_type = 'weekly')
-            ORDER BY pr.period_key
-            """, String.class);
-    }
-
-    private boolean chartExists(String chartType, String periodKey) {
-        Integer count = jdbcTemplate.queryForObject(
-            "SELECT COUNT(*) FROM Chart WHERE chart_type = ? AND period_key = ? AND period_type = 'weekly'",
-            Integer.class, chartType, periodKey);
-        return count != null && count > 0;
-    }
-
-    private List<List<Integer>> storedEntries(String chartType, String periodKey) {
-        String idColumn = "song".equals(chartType) ? "ce.song_id" : "ce.album_id";
-        return jdbcTemplate.query("""
-            SELECT %s AS item_id, ce.play_count
-            FROM ChartEntry ce
-            JOIN Chart c ON c.id = ce.chart_id
-            WHERE c.chart_type = ? AND c.period_key = ? AND c.period_type = 'weekly'
-            ORDER BY ce.position
-            """.formatted(idColumn), (rs, i) -> List.of(rs.getInt("item_id"), rs.getInt("play_count")),
-            chartType, periodKey);
-    }
-
-    private void markPendingRegeneration(String periodKey, String chartType, String now) {
-        jdbcTemplate.update(
-            "INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at) VALUES (?, ?, ?)",
-            periodKey, chartType, now);
-    }
-
-    private void clearPendingRegeneration(String periodKey, String chartType) {
-        jdbcTemplate.update("DELETE FROM chart_regeneration_pending WHERE period_key = ? AND chart_type = ?",
-            periodKey, chartType);
-    }
-
     // ---------------------------------------------------------------------------------------------
     // Seasonal / yearly charts to review (hand-curated, so a song merge flags them instead of regenerating)
 
@@ -1560,168 +1298,41 @@ public class ChartService {
         jdbcTemplate.update("DELETE FROM period_chart_review_pending WHERE chart_id = ?", chartId);
     }
 
-    /**
-     * Get progress of bulk generation.
-     */
-    public ChartGenerationProgressDTO getGenerationProgress(String sessionId) {
-        return generationProgress.getOrDefault(sessionId, 
-            ChartGenerationProgressDTO.error("Session not found"));
+    // ---------------------------------------------------------------------------------------------
+    // Weekly charts keep themselves up to date (WeeklyChartSyncService); these are its building blocks
+
+    /** Weekly period key of a play date column: the key of its Monday, so 1-6 January can sit in the old year's last week. */
+    static String weekKeySql(String dateColumn) {
+        return "strftime('%Y-W%W', date(" + dateColumn + ", 'weekday 0', '-6 days'))";
     }
 
-    /**
-     * Get all weeks that have charts (for regeneration).
-     */
-    public List<String> getWeeksWithCharts() {
-        String sql = """
-            SELECT DISTINCT period_key
-            FROM Chart
-            WHERE chart_type = 'song' AND period_type = 'weekly'
-            ORDER BY period_key ASC
-            """;
-        return jdbcTemplate.queryForList(sql, String.class);
+    /** The week's top songs straight from the plays (positions and play counts only). */
+    public List<ChartEntryDTO> rankWeeklySongs(String periodKey) {
+        return buildWeeklySongChartPreview(periodKey, TOP_SONGS_COUNT, false);
     }
 
-    @Transactional
-    public void regenerateAffectedWeeklySongChartsForLinkedSongs() {
-        regenerateWeeklySongCharts(songLinkService.getAffectedWeeklyPeriodKeysForLinkedSongs());
+    /** The week's top albums straight from the plays (positions and play counts only). */
+    public List<ChartEntryDTO> rankWeeklyAlbums(String periodKey) {
+        return buildWeeklyAlbumChartPreview(periodKey, false);
     }
 
-    @Transactional
-    public void regenerateAffectedWeeklySongChartsForSongIds(Set<Integer> songIds) {
-        regenerateWeeklySongCharts(songLinkService.getAffectedWeeklyPeriodKeysForSongIds(songIds));
+    /** Queues the song charts of every linked song's weeks, after linked songs start or stop counting together. */
+    public void queueWeeklySongChartsForLinkedSongs() {
+        queueWeeklySongCharts(songLinkService.getAffectedWeeklyPeriodKeysForLinkedSongs());
     }
 
-    private void regenerateWeeklySongCharts(List<String> periodKeys) {
-        if (periodKeys == null || periodKeys.isEmpty()) {
-            return;
-        }
+    /** Queues the song charts of the weeks these songs were played in, after their link group changed. */
+    public void queueWeeklySongChartsForSongIds(Set<Integer> songIds) {
+        queueWeeklySongCharts(songLinkService.getAffectedWeeklyPeriodKeysForSongIds(songIds));
+    }
+
+    private void queueWeeklySongCharts(List<String> periodKeys) {
         for (String periodKey : periodKeys) {
-            if (periodKey != null && !periodKey.endsWith("-W00") && chartRepository.existsByChartTypeAndPeriodKey("song", periodKey)) {
-                generateWeeklySongChart(periodKey);
-            }
+            jdbcTemplate.update("""
+                INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at)
+                VALUES (?, 'song', datetime('now'))
+                """, periodKey);
         }
-    }
-
-    /**
-     * Delete all weekly chart data for a specific period.
-     * This includes both song and album charts and their entries.
-     */
-    @Transactional
-    public void deleteWeeklyCharts(String periodKey) {
-        // Delete chart entries first (foreign key constraint)
-        jdbcTemplate.update("""
-            DELETE FROM ChartEntry 
-            WHERE chart_id IN (
-                SELECT id FROM Chart 
-                WHERE period_key = ? AND (chart_type = 'song' OR chart_type = 'album') AND period_type = 'weekly'
-            )
-            """, periodKey);
-
-        // Delete the charts
-        jdbcTemplate.update("""
-            DELETE FROM Chart 
-            WHERE period_key = ? AND (chart_type = 'song' OR chart_type = 'album') AND period_type = 'weekly'
-            """, periodKey);
-    }
-
-    /**
-     * Delete ALL weekly charts from the database.
-     * This includes both song and album charts and their entries.
-     */
-    @Transactional
-    public void deleteAllWeeklyCharts() {
-        // Delete chart entries first (foreign key constraint)
-        jdbcTemplate.update("""
-            DELETE FROM ChartEntry 
-            WHERE chart_id IN (
-                SELECT id FROM Chart 
-                WHERE (chart_type = 'song' OR chart_type = 'album') AND period_type = 'weekly'
-            )
-            """);
-
-        // Delete the charts
-        jdbcTemplate.update("""
-            DELETE FROM Chart 
-            WHERE (chart_type = 'song' OR chart_type = 'album') AND period_type = 'weekly'
-            """);
-    }
-
-    /**
-     * Get all weeks that have play data (for regeneration).
-     * Excludes W00 (days before first Monday are covered by the last week of previous year).
-     * Only includes weeks that have completely passed.
-     */
-    public List<String> getAllWeeksWithPlayData() {
-        String sql = """
-            SELECT DISTINCT strftime('%Y-W%W', p.play_date) as period_key
-            FROM Play p
-            WHERE p.play_date IS NOT NULL
-              AND p.song_id IS NOT NULL
-            ORDER BY period_key ASC
-            """;
-        List<String> allWeeks = jdbcTemplate.queryForList(sql, String.class);
-        
-        // Filter out:
-        // 1. Weeks that haven't completed yet
-        // 2. W00 entries (days before first Monday are covered by the last week of previous year)
-        return allWeeks.stream()
-            .filter(week -> !week.endsWith("-W00"))
-            .filter(this::isWeekComplete)
-            .toList();
-    }
-
-    /**
-     * Regenerate all weekly charts asynchronously.
-     * Deletes ALL existing weekly charts first, then regenerates from scratch using play data.
-     * This ensures any buggy charts (like W00) are cleaned up.
-     * Returns a session ID for tracking progress.
-     */
-    public String startBulkRegeneration() {
-        String sessionId = UUID.randomUUID().toString();
-        
-        // Get all weeks from play data (properly filtered, excluding W00)
-        List<String> weeksToGenerate = getAllWeeksWithPlayData();
-
-        ChartGenerationProgressDTO progress = new ChartGenerationProgressDTO(
-            weeksToGenerate.size(), 0, "Deleting existing charts...", false
-        );
-        generationProgress.put(sessionId, progress);
-
-        // Start regeneration in a separate thread
-        Thread generationThread = new Thread(() -> {
-            try {
-                // First, delete ALL weekly charts (including any buggy ones like W00)
-                deleteAllWeeklyCharts();
-                
-                // Now generate fresh charts from play data
-                for (int i = 0; i < weeksToGenerate.size(); i++) {
-                    String week = weeksToGenerate.get(i);
-                    progress.setCurrentWeek(week);
-                    progress.setCompletedWeeks(i);
-
-                    try {
-                        // Generate both song and album charts
-                        generateWeeklySongChart(week);
-                        generateWeeklyAlbumChart(week);
-                    } catch (Exception e) {
-                        // Log but continue with other weeks
-                        System.err.println("Error generating chart for " + week + ": " + e.getMessage());
-                    }
-
-                    progress.setCompletedWeeks(i + 1);
-                }
-                // Every weekly chart was rebuilt from scratch, so nothing is waiting anymore
-                jdbcTemplate.update("DELETE FROM chart_regeneration_pending");
-                progress.setComplete(true);
-                progress.setCurrentWeek(null);
-            } catch (Exception e) {
-                progress.setError(e.getMessage());
-                progress.setComplete(true);
-            }
-        });
-        generationThread.start();
-
-        return sessionId;
     }
 
     /**
@@ -1734,7 +1345,7 @@ public class ChartService {
      * - Week 01: Starts from the first Monday of the year
      * - Week N: Starts from first Monday + (N-1)*7 days
      */
-    private LocalDate[] parsePeriodKeyToDateRange(String periodKey) {
+    LocalDate[] parsePeriodKeyToDateRange(String periodKey) {
         // Format: YYYY-WXX where XX is week number (00-53)
         String[] parts = periodKey.split("-W");
         int year = Integer.parseInt(parts[0]);

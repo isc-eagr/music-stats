@@ -1,9 +1,13 @@
 package library.service;
 
+import library.util.CoverUrls;
+import library.util.MeasureColors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -36,6 +40,8 @@ public class MaleFunFactsService {
     private static final int MALE = 2;
     private static final int FEMALE = 1;
     private static final int LIST_SIZE = 10;
+    /** Rows of each "Where the men rule" list shown before its Show all button. */
+    private static final int TERRITORY_SIZE = 12;
     private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String GENDER = "COALESCE(s.override_gender_id, ar.gender_id)";
     private static final List<String> WEEKDAYS = List.of("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday");
@@ -103,9 +109,9 @@ public class MaleFunFactsService {
         List<TopList> top = List.of(
                 new TopList("artists", "Top male artists", "artist", ranked(totals.artistPlays, artistName, artistHref, artistImage, id -> null)),
                 new TopList("songs", "Top male songs", "cover", ranked(totals.songPlays, id -> songNames.getOrDefault(id, "Unknown song"),
-                        id -> "/songs/" + id, library.util.CoverUrls::songCover, id -> artistName.apply(totals.songArtist.get(id)))),
+                        id -> "/songs/" + id, CoverUrls::songCover, id -> artistName.apply(totals.songArtist.get(id)))),
                 new TopList("albums", "Top male albums", "cover", ranked(totals.albumPlays, id -> albumNames.getOrDefault(id, "Unknown album"),
-                        id -> "/albums/" + id, library.util.CoverUrls::album, id -> artistName.apply(totals.albumArtist.get(id)))));
+                        id -> "/albums/" + id, CoverUrls::album, id -> artistName.apply(totals.albumArtist.get(id)))));
 
         // Days, weeks and months the period covers, from its first recorded play to today (or the end of the selected year).
         String firstPlay = jdbcTemplate.queryForObject("SELECT MIN(p.play_date) FROM Play p WHERE p.play_date IS NOT NULL" + period, String.class);
@@ -138,7 +144,8 @@ public class MaleFunFactsService {
 
         return new MaleFunFacts(year, stats, split, waffle(split), top, year == null ? "Male plays by year" : "Male plays by month",
                 buckets.timeline, buckets.sharePath, buckets.timeline.size() * 10, timelineNotes(buckets.timeline, year),
-                buckets.heatmap, buckets.heatNotes, months(buckets.monthsOfYear, split.male()), coverage, streaks,
+                buckets.heatmap, buckets.heatNotes, months(buckets.monthsOfYear, split.male()), territories(period),
+                year == null ? menOfTheYear(plays, totals, artistName, today.getYear()) : null, coverage, streaks,
                 rides(totals, artistName, artistHref), chartFacts(year, artistName, artistImage), missing,
                 memorials(totals.artistPlays, artists, artistHref));
     }
@@ -151,6 +158,137 @@ public class MaleFunFactsService {
         return entries.stream().map(entry -> new Row(name.apply(entry.getKey()), href.apply(entry.getKey()), image.apply(entry.getKey()),
                 detail.apply(entry.getKey()), formatCount(entry.getValue()), entry.getValue(), round(entry.getValue() / most * 100))).toList();
     }
+
+    /** Male share of plays per genre, language, ethnicity and country, the most male plays first (songs without a value go last). */
+    private List<Territory> territories(String period) {
+        List<TerritoryPlays> plays = jdbcTemplate.query("""
+                SELECT COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id) AS genre_id,
+                       COALESCE(s.override_language_id, al.override_language_id, ar.language_id) AS language_id,
+                       COALESCE(s.override_ethnicity_id, ar.ethnicity_id) AS ethnicity_id, ar.country,
+                       SUM(CASE WHEN\s""" + GENDER + " = " + MALE + " THEN sp.plays ELSE 0 END) AS male, SUM(sp.plays) AS total "
+                + "FROM (SELECT p.song_id, COUNT(*) AS plays FROM Play p WHERE p.play_date IS NOT NULL" + period + " GROUP BY p.song_id) sp "
+                + "JOIN Song s ON s.id = sp.song_id JOIN Artist ar ON ar.id = s.artist_id LEFT JOIN Album al ON al.id = s.album_id "
+                + "GROUP BY 1, 2, 3, 4",
+                (rs, row) -> new TerritoryPlays(rs.getInt("genre_id"), rs.getInt("language_id"), rs.getInt("ethnicity_id"),
+                        rs.getString("country"), rs.getLong("male"), rs.getLong("total")));
+        return List.of(
+                territory("genre", "Genre", plays, TerritoryPlays::genreId, lookup("Genre"), id -> "/genres/" + id),
+                territory("language", "Language", plays, TerritoryPlays::languageId, lookup("Language"), id -> "/languages/" + id),
+                territory("ethnicity", "Ethnicity", plays, TerritoryPlays::ethnicityId, lookup("Ethnicity"), id -> "/ethnicities/" + id),
+                territory("country", "Country", plays, TerritoryPlays::country, null,
+                        name -> "/countries/" + UriUtils.encodePathSegment(name, StandardCharsets.UTF_8)));
+    }
+
+    /** @param names id to display name, or null when the key already is the name */
+    private static <K> Territory territory(String key, String label, List<TerritoryPlays> plays, Function<TerritoryPlays, K> value,
+                                           Map<K, String> names, Function<K, String> href) {
+        Map<K, long[]> counts = new HashMap<>();
+        long[] unknown = new long[2];
+        for (TerritoryPlays row : plays) {
+            K id = value.apply(row);
+            boolean known = id != null && (names == null ? !id.toString().isBlank() : names.containsKey(id));
+            long[] count = known ? counts.computeIfAbsent(id, k -> new long[2]) : unknown;
+            count[0] += row.male();
+            count[1] += row.total();
+        }
+        Function<K, String> name = id -> names == null ? id.toString() : names.get(id);
+        List<Map.Entry<K, long[]>> ranked = counts.entrySet().stream()
+                .sorted(Comparator.comparingLong((Map.Entry<K, long[]> entry) -> -entry.getValue()[0])
+                        .thenComparing(entry -> -entry.getValue()[1]).thenComparing(entry -> name.apply(entry.getKey()))).toList();
+        List<TerritoryRow> rows = new ArrayList<>();
+        for (Map.Entry<K, long[]> entry : ranked) {
+            rows.add(territoryRow(name.apply(entry.getKey()), href.apply(entry.getKey()), entry.getValue(),
+                    MeasureColors.shade(key, rows.size(), ranked.size())));
+        }
+        if (unknown[1] > 0) rows.add(territoryRow("Unknown", null, unknown, MeasureColors.UNKNOWN));
+        return new Territory(key, label, rows, TERRITORY_SIZE);
+    }
+
+    private static TerritoryRow territoryRow(String name, String href, long[] count, String color) {
+        return new TerritoryRow(name, href, formatCount(count[0]), formatCount(count[1]), round(share(count[0], count[1])), color);
+    }
+
+    private Map<Integer, String> lookup(String table) {
+        Map<Integer, String> names = new HashMap<>();
+        jdbcTemplate.query("SELECT id, name FROM " + table, rs -> { names.put(rs.getInt("id"), rs.getString("name")); });
+        return names;
+    }
+
+    /** All time only: the most played man of every year with plays, his runner-up, and the most played man first heard that year. */
+    private ManOfTheYear menOfTheYear(List<MalePlay> plays, Aggregates totals, Function<Integer, String> artistName, int currentYear) {
+        TreeMap<Integer, Map<Integer, Long>> byYear = new TreeMap<>();
+        for (MalePlay play : plays) byYear.computeIfAbsent(yearOf(play.date()), key -> new HashMap<>()).merge(play.artistId(), 1L, Long::sum);
+        if (byYear.isEmpty()) return null;
+
+        TreeMap<Integer, List<Map.Entry<Integer, Long>>> ranked = new TreeMap<>();
+        byYear.forEach((year, counts) -> ranked.put(year, top(counts)));
+        Map<Integer, List<Integer>> titles = new HashMap<>();
+        ranked.forEach((year, men) -> titles.computeIfAbsent(men.getFirst().getKey(), key -> new ArrayList<>()).add(year));
+        Map<Integer, String> covers = mostPlayedCovers(titles.keySet(), totals);
+
+        List<YearWinner> winners = ranked.entrySet().stream().map(entry -> {
+            int year = entry.getKey();
+            Map.Entry<Integer, Long> first = entry.getValue().getFirst();
+            YearRival second = entry.getValue().size() < 2 ? null : rival(entry.getValue().get(1), artistName);
+            // Everybody is new in the first year, so it has no newcomer.
+            YearRival newcomer = year == ranked.firstKey() ? null : top(filter(byYear.get(year), id -> yearOf(totals.ranges.get(id)[0]) == year))
+                    .stream().findFirst().map(man -> rival(man, artistName)).orElse(null);
+            return new YearWinner(year, artistName.apply(first.getKey()), "/artists/" + first.getKey(), "/artists/" + first.getKey() + "/image?thumbnail=true",
+                    covers.get(first.getKey()), formatCount(first.getValue()), second, newcomer, titles.get(first.getKey()).size() > 1);
+        }).toList();
+        String title = winners.size() + (winners.size() == 1 ? " year, " : " years, ") + titles.size() + (titles.size() == 1 ? " man" : " different men");
+        return new ManOfTheYear(title, winners.getFirst().year(), winners, yearNotes(ranked, titles, artistName, currentYear));
+    }
+
+    private static YearRival rival(Map.Entry<Integer, Long> man, Function<Integer, String> artistName) {
+        return new YearRival(artistName.apply(man.getKey()), "/artists/" + man.getKey(), formatCount(man.getValue()));
+    }
+
+    private static List<Highlight> yearNotes(TreeMap<Integer, List<Map.Entry<Integer, Long>>> ranked, Map<Integer, List<Integer>> titles,
+                                             Function<Integer, String> artistName, int currentYear) {
+        List<Highlight> notes = new ArrayList<>();
+        int runMan = -1, runEnd = 0, runLength = 1, length = 0, previousMan = -1, previousYear = 0;
+        int biggestYear = ranked.firstKey();
+        for (int year : ranked.keySet()) {
+            Map.Entry<Integer, Long> winner = ranked.get(year).getFirst();
+            length = winner.getKey() == previousMan && year == previousYear + 1 ? length + 1 : 1;
+            if (length > runLength) { runMan = winner.getKey(); runEnd = year; runLength = length; }
+            if (winner.getValue() > ranked.get(biggestYear).getFirst().getValue()) biggestYear = year;
+            previousMan = winner.getKey();
+            previousYear = year;
+        }
+        if (runLength > 1) notes.add(new Highlight(runLength + " years", artistName.apply(runMan) + ", " + (runEnd - runLength + 1) + " to " + runEnd + " in a row"));
+        // The most titles overall, unless they are exactly the run above.
+        int longestRunMan = runMan, longestRun = runLength;
+        titles.entrySet().stream().filter(entry -> entry.getValue().size() > 1 && !(entry.getKey() == longestRunMan && entry.getValue().size() == longestRun))
+                .max(Comparator.comparingInt((Map.Entry<Integer, List<Integer>> entry) -> entry.getValue().size()).thenComparing(entry -> entry.getValue().getLast()))
+                .ifPresent(entry -> notes.add(new Highlight(entry.getValue().size() + " years", artistName.apply(entry.getKey()) + ": "
+                        + entry.getValue().stream().map(String::valueOf).collect(Collectors.joining(", ")))));
+        List<Map.Entry<Integer, Long>> current = ranked.getOrDefault(currentYear, List.of());
+        if (current.size() > 1) {
+            long lead = current.getFirst().getValue() - current.get(1).getValue();
+            notes.add(new Highlight(formatCount(lead) + (lead == 1 ? " play" : " plays"), "between " + artistName.apply(current.getFirst().getKey()) + " and "
+                    + artistName.apply(current.get(1).getKey()) + " in " + currentYear + " so far"));
+        }
+        Map.Entry<Integer, Long> biggest = ranked.get(biggestYear).getFirst();
+        notes.add(new Highlight(formatCount(biggest.getValue()), artistName.apply(biggest.getKey()) + " in " + biggestYear + ", the biggest year any man has had"));
+        return notes;
+    }
+
+    /** Each man's most played album that has art, for the men without a photo. */
+    private Map<Integer, String> mostPlayedCovers(Set<Integer> artistIds, Aggregates totals) {
+        List<Integer> albums = totals.albumPlays.entrySet().stream().filter(entry -> artistIds.contains(totals.albumArtist.get(entry.getKey())))
+                .sorted(Map.Entry.<Integer, Long>comparingByValue().reversed().thenComparing(Map.Entry::getKey)).map(Map.Entry::getKey).toList();
+        if (albums.isEmpty()) return Map.of();
+        Set<Integer> withArt = new HashSet<>(jdbcTemplate.queryForList("SELECT al.id FROM Album al WHERE al.id IN ("
+                + String.join(",", Collections.nCopies(albums.size(), "?")) + ") AND " + CoverUrls.albumHasImageSql("al") + " = 1",
+                Integer.class, albums.toArray()));
+        Map<Integer, String> covers = new HashMap<>();
+        for (int album : albums) if (withArt.contains(album)) covers.putIfAbsent(totals.albumArtist.get(album), CoverUrls.album(album));
+        return covers;
+    }
+
+    private static int yearOf(String day) { return Integer.parseInt(day.substring(0, 4)); }
 
     private static Coverage coverage(String key, String label, String unit, Map<Integer, Long> active, long periodUnits,
                                      Function<Integer, String> name, Function<Integer, String> href, Function<Integer, String> image) {
@@ -441,10 +579,10 @@ public class MaleFunFactsService {
                 artistImage.apply(entry.getKey()), formatCount(maleSongs.stream().filter(row -> row.position() == 1 && row.artistId() == entry.getKey())
                 .map(ChartRow::itemId).distinct().count()) + " different #1 songs", formatCount(entry.getValue()), entry.getValue(), 0)).toList();
         List<Row> songCrowns = top(songNumberOnes).stream().map(entry -> new Row(songName.apply(entry.getKey()), songHref.apply(entry.getKey()),
-                library.util.CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · "
+                CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · "
                 + formatCount(songWeeks.get(entry.getKey())) + " weeks charted", formatCount(entry.getValue()), entry.getValue(), 0)).toList();
         List<Row> runs = top(runLengths).stream().map(entry -> new Row(songName.apply(entry.getKey()), songHref.apply(entry.getKey()),
-                library.util.CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · "
+                CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · "
                 + displayDay(bestRuns.get(entry.getKey())[0]) + " to " + displayDay(bestRuns.get(entry.getKey())[1]),
                 formatCount(entry.getValue()), entry.getValue(), 0)).toList();
 
@@ -459,7 +597,7 @@ public class MaleFunFactsService {
         List<Map.Entry<Integer, Long>> stayingSongs = top(songWeeks);
         double mostSongWeeks = stayingSongs.isEmpty() ? 1 : stayingSongs.getFirst().getValue();
         List<Row> staying = stayingSongs.stream().map(entry -> new Row(songName.apply(entry.getKey()), songHref.apply(entry.getKey()),
-                library.util.CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · peak #" + peaks.get(entry.getKey()),
+                CoverUrls.songCover(entry.getKey()), artistName.apply(songArtist.get(entry.getKey())) + " · peak #" + peaks.get(entry.getKey()),
                 formatCount(entry.getValue()), peaks.get(entry.getKey()), round(entry.getValue() / mostSongWeeks * 100))).toList();
 
         List<Map.Entry<Integer, Long>> albumLives = top(albumWeeks);
@@ -567,6 +705,7 @@ public class MaleFunFactsService {
     }
 
     private record MalePlay(String date, int songId, int artistId, Integer albumId, long lengthSeconds) {}
+    private record TerritoryPlays(int genreId, int languageId, int ethnicityId, String country, long male, long total) {}
     private record ChartRow(String start, String end, int position, int itemId, int artistId, int gender) {}
     private record ArtistInfo(String name, boolean band, String birthDate, String deathDate) {}
     private record Streak(LocalDate start, LocalDate end, long days) {}
@@ -617,6 +756,15 @@ public class MaleFunFactsService {
     public record HeatRow(String label, String share, String tone, List<HeatCell> cells) {}
     /** delta is the share minus the period's male share; position is the dot's top in percent; size its diameter in px. */
     public record MonthTile(String label, double share, String plays, double delta, double position, long size, boolean above) {}
+    /** One "Where the men rule" tab; rows after the first size stay folded behind Show all. */
+    public record Territory(String key, String label, List<TerritoryRow> rows, int size) {}
+    /** share is the male percentage, color the measure shade by rank; href is null for the Unknown row. */
+    public record TerritoryRow(String name, String href, String male, String total, double share, String color) {}
+    public record ManOfTheYear(String title, int since, List<YearWinner> years, List<Highlight> notes) {}
+    /** coverUrl stands in when the man has no photo (null when none of his albums has art); repeat means more than one year on top. */
+    public record YearWinner(int year, String name, String href, String imageUrl, String coverUrl, String plays, YearRival runnerUp,
+                             YearRival newcomer, boolean repeat) {}
+    public record YearRival(String name, String href, String plays) {}
     public record GenderSplit(double male, double female, double other, double solo, String soloPlays, String groupPlays) {}
     public record Ride(String name, String href, String since, String latest, String plays, String years, long size) {}
     /** x is the dot's left in percent; dotTop, labelTop, stemTop and stemHeight are px in a 250px-tall box. */
@@ -630,6 +778,7 @@ public class MaleFunFactsService {
     public record ChartFacts(List<Gauge> gauges, List<Row> crowns, List<Row> songCrowns, List<Row> runs, List<Charted> charted, List<Row> staying, List<AlbumLife> albums) {}
     public record MaleFunFacts(Integer year, List<Stat> stats, GenderSplit split, List<String> waffle, List<TopList> top, String timelineTitle,
                                List<TimelineBar> timeline, String sharePath, int timelineWidth, List<Highlight> timelineNotes,
-                               List<HeatRow> heatmap, List<Highlight> heatNotes, List<MonthTile> monthsOfYear, List<Coverage> coverage,
+                               List<HeatRow> heatmap, List<Highlight> heatNotes, List<MonthTile> monthsOfYear, List<Territory> territories,
+                               ManOfTheYear manOfTheYear, List<Coverage> coverage,
                                List<Row> streaks, List<Ride> rides, ChartFacts charts, List<Row> missing, List<Memorial> memorials) {}
 }

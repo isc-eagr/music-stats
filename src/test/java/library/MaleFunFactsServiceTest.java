@@ -48,6 +48,19 @@ class MaleFunFactsServiceTest {
         jdbc.execute("""
                 INSERT INTO Song VALUES (1, 1, 1, 'A', 200, NULL), (2, 1, 1, 'B', 100, NULL), (3, 2, NULL, 'C', 300, NULL),
                     (4, 3, NULL, 'D', 100, NULL), (5, 3, NULL, 'E', 100, 2), (6, 4, 2, 'F', 60, NULL)""");
+        jdbc.execute("CREATE TABLE AlbumImage (id INTEGER PRIMARY KEY, album_id INTEGER, image BLOB)");
+        for (String table : new String[] {"Genre", "Language", "Ethnicity"}) {
+            jdbc.execute("CREATE TABLE " + table + " (id INTEGER PRIMARY KEY, name TEXT)");
+            jdbc.execute("ALTER TABLE Artist ADD COLUMN " + table.toLowerCase() + "_id INTEGER");
+            jdbc.execute("ALTER TABLE Song ADD COLUMN override_" + table.toLowerCase() + "_id INTEGER");
+        }
+        jdbc.execute("ALTER TABLE Album ADD COLUMN override_genre_id INTEGER");
+        jdbc.execute("ALTER TABLE Album ADD COLUMN override_language_id INTEGER");
+        jdbc.execute("ALTER TABLE Album ADD COLUMN image BLOB");
+        jdbc.execute("INSERT INTO Genre VALUES (1, 'Reggaeton'), (2, 'Tejano'), (3, 'Rap')");
+        jdbc.execute("INSERT INTO Language VALUES (1, 'Spanish'), (2, 'English')");
+        jdbc.execute("INSERT INTO Ethnicity VALUES (1, 'Latino')");
+        jdbc.execute("UPDATE Artist SET genre_id = CASE id WHEN 3 THEN 2 ELSE 1 END, language_id = 1, ethnicity_id = CASE id WHEN 4 THEN NULL ELSE 1 END");
         String[][] plays = {
                 {"2024-01-01 10:00", "1"}, {"2024-01-02 11:00", "2"}, {"2024-01-03 09:00", "1"}, {"2024-01-05 09:00", "1"},
                 {"2020-05-01 10:00", "3"}, {"2020-05-01 11:00", "3"}, {"2019-02-01 08:00", "6"},
@@ -217,6 +230,57 @@ class MaleFunFactsServiceTest {
     }
 
     @Test
+    void manOfTheYearNamesTheWinnerRunnerUpAndNewcomerOfEachYear() {
+        // Banda takes 2020 and 2021 in a row; Rauw takes 2024 and 2026, with no plays in 2025.
+        jdbc.update("INSERT INTO Play (play_date, song_id) VALUES ('2021-01-01 10:00', 3), ('2026-01-01 10:00', 1), ('2026-01-02 10:00', 1), ('2026-01-03 10:00', 3)");
+        jdbc.update("INSERT INTO AlbumImage (album_id) VALUES (1)");
+        var men = service.getFacts(null).manOfTheYear();
+        assertThat(men.title()).isEqualTo("5 years, 3 different men");
+        assertThat(men.since()).isEqualTo(2019);
+        assertThat(men.years()).extracting(MaleFunFactsService.YearWinner::year, MaleFunFactsService.YearWinner::name,
+                MaleFunFactsService.YearWinner::plays, MaleFunFactsService.YearWinner::repeat).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(2019, "Gone", "1", false), org.assertj.core.groups.Tuple.tuple(2020, "Banda", "2", true),
+                org.assertj.core.groups.Tuple.tuple(2021, "Banda", "1", true), org.assertj.core.groups.Tuple.tuple(2024, "Rauw", "4", true),
+                org.assertj.core.groups.Tuple.tuple(2026, "Rauw", "2", true));
+        // The first year has no newcomer, and nobody was new in 2021
+        assertThat(men.years()).extracting(year -> year.newcomer() == null ? null : year.newcomer().name()).containsExactly(null, "Banda", null, "Rauw", null);
+        assertThat(men.years()).extracting(year -> year.runnerUp() == null ? null : year.runnerUp().name()).containsExactly(null, null, null, "Selena", "Banda");
+        // Only an album with art can stand in for a missing photo
+        assertThat(men.years()).extracting(MaleFunFactsService.YearWinner::coverUrl)
+                .containsExactly(null, null, null, "/albums/1/image?thumbnail=true", "/albums/1/image?thumbnail=true");
+        assertThat(men.notes()).extracting(note -> note.value() + " " + note.text()).containsExactly("2 years Banda, 2020 to 2021 in a row",
+                "2 years Rauw: 2024, 2026", "1 play between Rauw and Banda in 2026 so far", "4 Rauw in 2024, the biggest year any man has had");
+        assertThat(service.getFacts(2024).manOfTheYear()).isNull();
+    }
+
+    @Test
+    void whereTheMenRuleFollowsOverridesAndRanksByMalePlays() {
+        var territories = service.getFacts(null).territories();
+        assertThat(territories).extracting(MaleFunFactsService.Territory::key).containsExactly("genre", "language", "ethnicity", "country");
+        // Selena's own song D is female, her song E counts as male through its gender override
+        assertThat(territories.getFirst().rows()).extracting(MaleFunFactsService.TerritoryRow::name, MaleFunFactsService.TerritoryRow::href,
+                MaleFunFactsService.TerritoryRow::male, MaleFunFactsService.TerritoryRow::total, MaleFunFactsService.TerritoryRow::share,
+                MaleFunFactsService.TerritoryRow::color).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Reggaeton", "/genres/1", "7", "7", 100.0, "#c4b5fd"),
+                org.assertj.core.groups.Tuple.tuple("Tejano", "/genres/2", "1", "2", 50.0, "#383547"));
+        assertThat(territories.get(3).rows()).extracting(MaleFunFactsService.TerritoryRow::name, MaleFunFactsService.TerritoryRow::href, MaleFunFactsService.TerritoryRow::male)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Puerto Rico", "/countries/Puerto%20Rico", "4"), org.assertj.core.groups.Tuple.tuple("Mexico", "/countries/Mexico", "2"),
+                        org.assertj.core.groups.Tuple.tuple("United States", "/countries/United%20States", "1"), org.assertj.core.groups.Tuple.tuple("Unknown", null, "1"));
+        assertThat(territories.get(2).rows().getLast()).extracting(MaleFunFactsService.TerritoryRow::name, MaleFunFactsService.TerritoryRow::color)
+                .containsExactly("Unknown", library.util.MeasureColors.UNKNOWN);
+
+        // An album override beats the artist, a song override beats the album
+        jdbc.update("UPDATE Album SET override_genre_id = 3, override_language_id = 2 WHERE id = 1");
+        jdbc.update("UPDATE Song SET override_genre_id = 2 WHERE id = 2");
+        territories = service.getFacts(null).territories();
+        assertThat(territories.getFirst().rows()).extracting(MaleFunFactsService.TerritoryRow::name, MaleFunFactsService.TerritoryRow::male).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Rap", "3"), org.assertj.core.groups.Tuple.tuple("Reggaeton", "3"), org.assertj.core.groups.Tuple.tuple("Tejano", "2"));
+        assertThat(territories.get(1).rows()).extracting(MaleFunFactsService.TerritoryRow::name, MaleFunFactsService.TerritoryRow::male).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Spanish", "4"), org.assertj.core.groups.Tuple.tuple("English", "4"));
+        assertThat(service.getFacts(2020).territories().getFirst().rows()).extracting(MaleFunFactsService.TerritoryRow::name).containsExactly("Reggaeton");
+    }
+
+    @Test
     void controllerAndTemplateRenderEverySection() throws IOException {
         var model = new ExtendedModelMap();
         var controller = new PlaygroundController(new PlaygroundService(jdbc), service);
@@ -248,12 +312,17 @@ class MaleFunFactsServiceTest {
         assertThat(document.select(".mf-timeline path").attr("d")).isEqualTo("M 5 10.0 L 15 10.0 M 55 78.1");
         assertThat(document.select(".mf-heat-cell")).hasSize(168);
         assertThat(document.select(".mf-months li")).hasSize(12);
-        assertThat(document.select("[role=tabpanel]")).hasSize(3);
-        assertThat(document.select("[role=tabpanel][hidden]")).hasSize(2);
+        assertThat(document.select("[role=tabpanel]")).hasSize(7);
+        assertThat(document.select("[role=tabpanel][hidden]")).hasSize(5);
+        assertThat(document.select("#mf-panel-genre .mf-territory li")).hasSize(2);
+        assertThat(document.select("#mf-panel-country .mf-territory li").last().text()).startsWith("Unknown");
+        assertThat(document.select("[data-mf-more]")).isEmpty();
+        assertThat(document.select(".mf-moy li")).hasSize(3);
+        assertThat(document.select(".mf-moy li").first().select(".rival em").eachText()).containsExactly("nobody", "first year");
         assertThat(document.select(".mf-chains li").first().select(".mf-squares i")).hasSize(3);
         assertThat(document.select(".mf-gauge")).hasSize(2);
         assertThat(document.select(".mf-funnel")).hasSize(2);
-        assertThat(document.select(".mf-section h2").eachText()).containsExactly("Most played", "Always around", "Men on your weekly charts", "Then and now");
+        assertThat(document.select(".mf-section h2").eachText()).containsExactly("Most played", "Man of the year", "Always around", "Men on your weekly charts", "Then and now");
         assertThat(document.select(".mf-missing li")).hasSize(2);
         assertThat(document.select(".mf-memorial .name b").text()).isEqualTo("Gone");
         assertThat(document.select(".mf-memorial .name small").text()).isEqualTo("2018 · 1 plays");
@@ -263,6 +332,7 @@ class MaleFunFactsServiceTest {
             assertThat(styles).doesNotContain("#ff6b9d").doesNotContain("--female");
             // Images are never round: artists 2:3, covers square
             assertThat(styles).contains(".mf-toplist.artist .mf-thumb { width: 40px; aspect-ratio: 2 / 3; }")
+                    .containsPattern("\\.mf-moy-photo \\{[^}]*aspect-ratio: 2 / 3;[^}]*border-radius: 10px;")
                     .containsPattern("\\.mf-thumb \\{[^}]*aspect-ratio: 1;[^}]*border-radius: 6px;");
         }
     }

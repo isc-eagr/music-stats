@@ -100,6 +100,20 @@
 .mf-months b { font-size: 13px; color: #d4d4d4; }
 .mf-months small { font-size: 13px; color: var(--text-muted); }
 
+/* Where the men rule: two balanced columns, rows past the first dozen fold behind Show all */
+.mf-territory { list-style: none; margin: 24px 0 0; padding: 0; columns: 2; column-gap: 48px; }
+.mf-territory li { display: grid; grid-template-columns: 14px 150px minmax(0, 1fr) 62px 64px; gap: 12px; align-items: center; min-height: 34px; break-inside: avoid; }
+.mf-territory li.more { display: none; }
+.is-open .mf-territory li.more { display: grid; }
+.mf-territory i { width: 14px; height: 14px; border-radius: 4px; }
+.mf-territory :is(a, .name) { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf-territory .name { color: var(--text-muted); }
+.mf-territory .bar { height: 22px; border-radius: 6px; background: #3a3d45; overflow: hidden; }
+.mf-territory .bar span { display: block; height: 100%; background: var(--male); }
+.mf-territory b { font-size: 17px; text-align: right; color: var(--male-text); }
+.mf-territory .plays { font-size: 14px; text-align: right; color: var(--text-muted); }
+.mf-territory-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; margin-top: 16px; }
+
 /* Most played: artist portraits 2:3, album and song covers square */
 .mf-tops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .mf-toplist { list-style: none; margin: 20px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -119,8 +133,24 @@
 .mf-toplist b { font-size: 18px; color: var(--male-text); }
 .mf-toplist li.first b { color: var(--gold); font-size: 22px; }
 
+/* Man of the year: 2:3 portraits (a cover crops to the same shape when there is no photo), gold frame for repeat winners */
+.mf-moy { list-style: none; margin: 24px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 16px; }
+.mf-moy li { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; color: var(--text-muted); }
+.mf-moy-photo { position: relative; display: block; aspect-ratio: 2 / 3; margin-bottom: 7px; border-radius: 10px; overflow: hidden; background: #22324f; }
+.mf-moy .repeat .mf-moy-photo { box-shadow: 0 0 0 3px var(--gold); }
+.mf-moy-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mf-moy-photo span { position: absolute; left: 8px; top: 8px; padding: 3px 9px; border-radius: 6px; background: #0a0a0ae6; color: #fff; font-size: 18px; }
+.mf-moy a.name { font-weight: 700; font-size: 15px; }
+.mf-moy li > span > b { font-size: 20px; color: var(--male-text); }
+.mf-moy .rival { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.mf-moy .rival > span { flex: none; width: 28px; }
+.mf-moy .rival :is(a, em) { flex: 1; min-width: 0; font-style: normal; color: inherit; }
+.mf-moy .rival a:hover { color: var(--male-text); }
+.mf-moy .rival > b { font-size: 13px; color: inherit; }
+.mf-moy :is(a.name, .rival a) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* Always around */
-.mf-tabs { display: flex; gap: 6px; }
+.mf-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .mf-tabs button { font: 600 14px Inter, sans-serif; border-radius: 999px; padding: 10px 18px; min-height: 44px; border: 1px solid #ffffff1f; background: var(--card); color: #d4d4d4; cursor: pointer; }
 .mf-tabs button[aria-selected="true"] { background: var(--male); color: #06111f; border-color: var(--male); }
 .mf-meters { list-style: none; margin: 22px 0 16px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -201,6 +231,7 @@
 
 @media (max-width: 1100px) {
     .mf-tops { grid-template-columns: minmax(0, 1fr); }
+    .mf-territory { columns: 1; }
 }
 @media (max-width: 700px) {
     .mf-card { padding: 20px; }
@@ -212,6 +243,10 @@
     .mf-charted { grid-template-columns: 100px minmax(0, 1fr) minmax(0, 1fr); }
     .mf-albums li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .mf-album-value { grid-column: 1 / -1; text-align: left; }
+    .mf-territory li { grid-template-columns: 14px 104px minmax(0, 1fr) 52px 50px; gap: 8px; }
+    .mf-territory b { font-size: 15px; }
+    .mf-territory .plays { font-size: 13px; }
+    .mf-moy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; }
     .mf-months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .mf-months::before { display: none; }
     .mf-month-plot { height: 140px; }

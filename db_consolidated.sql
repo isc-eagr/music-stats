@@ -475,7 +475,8 @@ CREATE TABLE IF NOT EXISTS playlist_shortcuts_queue (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- Weekly charts waiting for a regeneration after a song merge (app-wide banner; ChartService)
+-- Weekly charts whose plays changed, waiting to be re-ranked. Filled by the weekly_chart_* triggers (section 9),
+-- worked off by WeeklyChartSyncService.
 CREATE TABLE IF NOT EXISTS chart_regeneration_pending (
     period_key TEXT NOT NULL,
     chart_type TEXT NOT NULL,
@@ -710,4 +711,46 @@ AFTER UPDATE ON SubGenre
 FOR EACH ROW
 BEGIN
     UPDATE SubGenre SET update_date = CURRENT_TIMESTAMP WHERE id = NEW.id;
+END;
+
+-- Weekly chart triggers: queue the weeks a play or album change touches (WeeklyChartSyncService creates them at startup)
+CREATE TRIGGER IF NOT EXISTS weekly_chart_play_insert
+AFTER INSERT ON Play
+BEGIN
+    INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at)
+    SELECT strftime('%Y-W%W', date(NEW.play_date, 'weekday 0', '-6 days')), t.chart_type, datetime('now')
+    FROM (SELECT 'song' AS chart_type UNION ALL SELECT 'album') t
+    WHERE NEW.song_id IS NOT NULL AND NEW.play_date IS NOT NULL;
+END;
+
+CREATE TRIGGER IF NOT EXISTS weekly_chart_play_delete
+AFTER DELETE ON Play
+BEGIN
+    INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at)
+    SELECT strftime('%Y-W%W', date(OLD.play_date, 'weekday 0', '-6 days')), t.chart_type, datetime('now')
+    FROM (SELECT 'song' AS chart_type UNION ALL SELECT 'album') t
+    WHERE OLD.song_id IS NOT NULL AND OLD.play_date IS NOT NULL;
+END;
+
+CREATE TRIGGER IF NOT EXISTS weekly_chart_play_update
+AFTER UPDATE OF song_id, play_date ON Play
+WHEN OLD.song_id IS NOT NEW.song_id OR OLD.play_date IS NOT NEW.play_date
+BEGIN
+    INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at)
+    SELECT strftime('%Y-W%W', date(OLD.play_date, 'weekday 0', '-6 days')), t.chart_type, datetime('now')
+    FROM (SELECT 'song' AS chart_type UNION ALL SELECT 'album') t
+    WHERE OLD.song_id IS NOT NULL AND OLD.play_date IS NOT NULL;
+    INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at)
+    SELECT strftime('%Y-W%W', date(NEW.play_date, 'weekday 0', '-6 days')), t.chart_type, datetime('now')
+    FROM (SELECT 'song' AS chart_type UNION ALL SELECT 'album') t
+    WHERE NEW.song_id IS NOT NULL AND NEW.play_date IS NOT NULL;
+END;
+
+CREATE TRIGGER IF NOT EXISTS weekly_chart_song_album
+AFTER UPDATE OF album_id ON Song
+WHEN OLD.album_id IS NOT NEW.album_id
+BEGIN
+    INSERT OR IGNORE INTO chart_regeneration_pending (period_key, chart_type, created_at)
+    SELECT DISTINCT strftime('%Y-W%W', date(p.play_date, 'weekday 0', '-6 days')), 'album', datetime('now')
+    FROM Play p WHERE p.song_id = NEW.id AND p.play_date IS NOT NULL;
 END;

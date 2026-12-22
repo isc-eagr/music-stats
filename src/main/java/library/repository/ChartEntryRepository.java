@@ -11,7 +11,7 @@ import java.util.List;
 @Repository
 public interface ChartEntryRepository extends JpaRepository<ChartEntry, Integer> {
     /**
-     * Delete all entries for a chart (used when regenerating).
+     * Delete all entries for a chart (used when a seasonal or yearly chart is saved again).
      */
     void deleteByChartId(Integer chartId);
 

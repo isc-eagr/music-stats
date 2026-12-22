@@ -175,7 +175,7 @@ class TemplateContractTest {
                 .contains("if (!songs) return;");
         assertThat(weekly.indexOf("setWeeklyView(activeWeeklyView);"))
                 .isGreaterThan(-1)
-                .isLessThan(weekly.indexOf("let generationSessionId = null;"));
+                .isLessThan(weekly.indexOf("document.addEventListener('DOMContentLoaded'"));
     }
 
     @Test
@@ -194,14 +194,11 @@ class TemplateContractTest {
     }
 
     @Test
-    void missingWeeklyChartBannerIsPersistentAndLinksToGenerationPage() throws IOException {
-        Document navigation = parse("fragments/navigation.html");
-        Element banner = navigation.selectFirst("[data-banner-kind=missing-weekly-chart]");
-
-        assertThat(banner).isNotNull();
-        assertThat(banner.attr("th:if")).isEqualTo("${weeklyChartBanner != null}");
-        assertThat(banner.attr("th:href")).isEqualTo("${weeklyChartBanner.href}");
-        assertThat(banner.select(".automation-banner-close")).isEmpty();
+    void weeklyChartsHaveNoGenerateControls() throws IOException {
+        assertThat(parse("fragments/navigation.html").select("[data-banner-kind=missing-weekly-chart], [data-banner-kind=stale-weekly-chart]")).isEmpty();
+        for (String template : List.of("charts/weekly.html", "timeframes/list.html")) {
+            assertThat(parse(template).html()).doesNotContain("/charts/generate").doesNotContain("/charts/regenerate");
+        }
     }
 
     @Test

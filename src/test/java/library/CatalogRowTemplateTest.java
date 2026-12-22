@@ -224,7 +224,7 @@ class CatalogRowTemplateTest {
     }
 
     @Test
-    void perfectMaleWeeksGlowOnTheNameAndFinishedWeeksOfferToGenerateTheChart() {
+    void perfectMaleWeeksGlowOnTheNameAndFinishedWeeksHaveNoGenerateButton() {
         TimeframeCardDTO week = new TimeframeCardDTO();
         week.setPeriodKey("2026-W44");
         week.setPeriodType("weeks");
@@ -256,10 +256,8 @@ class CatalogRowTemplateTest {
         // Only the name glows, not the row
         assertThat(row.selectFirst("td[data-col=name] a").hasClass("tf-perfect-male")).isTrue();
         assertThat(row.hasClass("tf-perfect-male")).isFalse();
-        Element generate = row.selectFirst("td[data-col=chart] button.chart-status-badge.not-started");
-        assertThat(generate.text()).isEqualTo("No chart");
-        assertThat(generate.attr("data-period-key")).isEqualTo("2026-W44");
-        assertThat(generate.attr("onclick")).isEqualTo("generateChartFromBadge(this)");
+        assertThat(row.select("td[data-col=chart] button")).isEmpty();
+        assertThat(row.selectFirst("td[data-col=chart] .chart-status-badge").text()).isEqualTo("No chart");
 
         // Months have no charts, so no Chart column
         model.put("periodType", "months");

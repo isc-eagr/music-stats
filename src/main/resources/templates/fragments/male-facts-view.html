@@ -124,6 +124,35 @@
         </ol>
     </section>
 
+    <section class="mf-card" aria-labelledby="mf-territory-heading" data-mf-tabs>
+        <div class="mf-card-head">
+            <div><p class="mf-eyebrow">Male share of plays · most male plays first</p><h3 id="mf-territory-heading" class="mf-h">Where the men rule</h3></div>
+            <div role="tablist" aria-label="Measure" class="mf-tabs">
+                <button th:each="t, tStat : ${f.territories}" type="button" role="tab" th:id="${'mf-tab-' + t.key}" th:attr="aria-controls=${'mf-panel-' + t.key}, aria-selected=${tStat.first}"
+                        th:text="${t.label}">Genre</button>
+            </div>
+        </div>
+        <div th:each="t, tStat : ${f.territories}" th:id="${'mf-panel-' + t.key}" role="tabpanel" th:attr="aria-labelledby=${'mf-tab-' + t.key}" th:hidden="${!tStat.first}">
+            <p th:if="${t.rows.isEmpty()}" class="mf-empty">Nothing to show for this period.</p>
+            <ol class="mf-territory">
+                <li th:each="row, rowStat : ${t.rows}" th:classappend="${rowStat.index >= t.size ? 'more' : ''}"
+                    th:title="${row.name + ': ' + row.male + ' male of ' + row.total + ' plays'}">
+                    <i aria-hidden="true" th:style="${'background: ' + row.color}"></i>
+                    <a th:if="${row.href != null}" th:href="${row.href}" th:text="${row.name}">Reggaeton</a>
+                    <span th:if="${row.href == null}" class="name" th:text="${row.name}">Unknown</span>
+                    <span class="bar"><span th:style="${'width: ' + row.share + '%'}"></span></span>
+                    <b class="mf-num" th:text="${#numbers.formatDecimal(row.share, 1, 1) + '%'}">96.0%</b>
+                    <span class="mf-num plays" th:text="${row.male}">97,010</span>
+                </li>
+            </ol>
+            <div class="mf-territory-foot">
+                <p class="mf-muted">Blue = men, grey = everyone else. Last column = male plays.</p>
+                <button th:if="${t.rows.size() > t.size}" type="button" class="mf-chip" data-mf-more aria-expanded="false"
+                        th:attr="data-more=${'Show all ' + t.rows.size()}" th:text="${'Show all ' + t.rows.size()}">Show all 18</button>
+            </div>
+        </div>
+    </section>
+
     <div class="mf-section"><h2>Most played</h2><span>Your top men, their songs and their albums</span></div>
     <div class="mf-tops">
         <section th:each="list : ${f.top}" class="mf-card mf-top-card" th:attr="aria-labelledby=${'mf-top-' + list.key}">
@@ -144,6 +173,32 @@
             </ol>
         </section>
     </div>
+
+    <th:block th:if="${f.manOfTheYear != null}" th:with="m=${f.manOfTheYear}">
+        <div class="mf-section"><h2>Man of the year</h2><span th:text="${'Your most played man every year since ' + m.since}">Your most played man every year since 2005</span></div>
+        <section class="mf-card" aria-labelledby="mf-moy-heading">
+            <div class="mf-card-head">
+                <div><p class="mf-eyebrow">#1 man by plays · runner-up · best newcomer</p><h3 id="mf-moy-heading" class="mf-h" th:text="${m.title}">21 years, 14 different men</h3></div>
+                <p class="mf-muted">Gold frame = more than one year at #1 · newcomer = first ever play that year</p>
+            </div>
+            <ol class="mf-moy">
+                <li th:each="y : ${m.years}" th:classappend="${y.repeat ? 'repeat' : ''}">
+                    <a th:href="${y.href}" class="mf-moy-photo" th:title="${y.name + ': ' + y.plays + ' plays in ' + y.year}">
+                        <img loading="lazy" decoding="async" th:src="${y.imageUrl}" th:attr="data-cover=${y.coverUrl}" alt=""
+                             onerror="if (this.dataset.cover) { this.src = this.dataset.cover; delete this.dataset.cover; } else this.remove()">
+                        <span class="mf-num" th:text="${y.year}">2005</span>
+                    </a>
+                    <a class="name" th:href="${y.href}" th:text="${y.name}">Artist</a>
+                    <span><b class="mf-num" th:text="${y.plays}">525</b> plays</span>
+                    <span class="rival"><span>2nd</span><a th:if="${y.runnerUp != null}" th:href="${y.runnerUp.href}" th:title="${y.runnerUp.name}" th:text="${y.runnerUp.name}">Artist</a><em th:if="${y.runnerUp == null}">nobody</em><b
+                            th:if="${y.runnerUp != null}" class="mf-num" th:text="${y.runnerUp.plays}">299</b></span>
+                    <span class="rival"><span>New</span><a th:if="${y.newcomer != null}" th:href="${y.newcomer.href}" th:title="${y.newcomer.name}" th:text="${y.newcomer.name}">Artist</a><em
+                            th:if="${y.newcomer == null}" th:text="${y.year == m.since ? 'first year' : 'nobody'}">first year</em><b th:if="${y.newcomer != null}" class="mf-num" th:text="${y.newcomer.plays}">426</b></span>
+                </li>
+            </ol>
+            <div class="mf-notes"><span th:each="note : ${m.notes}"><b th:text="${note.value}">4 years</b> <th:block th:text="${note.text}"></th:block></span></div>
+        </section>
+    </th:block>
 
     <div class="mf-section"><h2>Always around</h2><span>The men who never really leave</span></div>
     <div class="mf-row">
@@ -331,6 +386,13 @@
                         document.getElementById(other.getAttribute('aria-controls')).hidden = !on;
                     });
                 });
+            });
+        });
+        document.querySelectorAll('[data-mf-more]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var open = button.closest('[role="tabpanel"]').classList.toggle('is-open');
+                button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                button.textContent = open ? 'Show less' : button.dataset.more;
             });
         });
     </script>

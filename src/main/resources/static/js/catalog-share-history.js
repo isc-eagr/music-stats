@@ -19,12 +19,11 @@
     const MAX_KEYS = 100;
     const MEASURES = { plays: 'Plays', time: 'Play time', artists: 'Artists', albums: 'Albums', songs: 'Songs' };
 
-    // One teal in ten shades, deepest for the top item (same family as the timeframe Mix over time): calmer than a
-    // set of colours, every step apart in lightness on the dark card, and never the gender blue or pink.
-    const PALETTE = ['#16554b', '#30665c', '#47786e', '#5d8a81', '#739c93', '#89afa7', '#a0c2ba', '#b7d5cf', '#cee9e3', '#e6fdf8'];
+    // Items are shades of the catalog's measure colour (js/measure-colors.js), the top item at full strength;
+    // subgenres share the genre violet. Genders keep the app's blue and pink.
     const OTHER_GENDER_PALETTE = ['#8b7fc0', '#b9925a', '#5b9c94', '#8f9a5a'];
     const GENDER_COLORS = { male: '#5a8dcc', female: '#c96a98' };
-    const REST_COLOR = [63, 63, 70];
+    const REST_COLOR = [113, 113, 122]; // the measure palette's Other grey
     const TEXT = 'rgba(212, 212, 216, 0.5)';
 
     let data = null;
@@ -64,7 +63,7 @@
                     : series.genderId === 1 ? hexRgb(GENDER_COLORS.female)
                     : hexRgb(OTHER_GENDER_PALETTE[otherGenders++ % OTHER_GENDER_PALETTE.length]));
             } else {
-                colors.set(series.key, hexRgb(PALETTE[Math.min(index, PALETTE.length - 1)]));
+                colors.set(series.key, MeasureColors.shade(catalog, index, data.series.length) || REST_COLOR);
             }
         });
     }

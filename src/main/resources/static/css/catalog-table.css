@@ -530,11 +530,17 @@ tr.ct-female .ct-bar { background: linear-gradient(90deg, rgba(244, 114, 182, 0.
     white-space: nowrap;
 }
 
-.ct-chip.genre { color: #c4b5fd; border: 1px solid rgba(196, 181, 253, 0.5); background: rgba(139, 92, 246, 0.14); }
-.ct-chip.subgenre { color: #ddd6fe; border: 1px solid rgba(221, 214, 254, 0.45); background: rgba(167, 139, 250, 0.12); }
-.ct-chip.ethnicity { color: #fef08a; border: 1px solid rgba(253, 224, 71, 0.45); background: rgba(234, 179, 8, 0.12); }
-.ct-chip.language { color: #99f6e4; border: 1px solid rgba(94, 234, 212, 0.45); background: rgba(20, 184, 166, 0.12); }
-.ct-chip.country { color: #e8c49a; border: 1px solid rgba(213, 148, 85, 0.5); background: rgba(180, 100, 45, 0.12); }
+/* Measure colours from global.css (AGENTS.md "Measure colours"); subgenre is a lighter genre violet */
+.ct-chip.genre { --mc: var(--mc-genre); }
+.ct-chip.subgenre { --mc: color-mix(in srgb, var(--mc-genre) 60%, #fff); }
+.ct-chip.ethnicity { --mc: var(--mc-ethnicity); }
+.ct-chip.language { --mc: var(--mc-language); }
+.ct-chip.country { --mc: var(--mc-country); }
+.ct-chip:is(.genre, .subgenre, .ethnicity, .language, .country) {
+    color: var(--mc);
+    border: 1px solid color-mix(in srgb, var(--mc) 45%, transparent);
+    background: color-mix(in srgb, var(--mc) 12%, transparent);
+}
 
 /* ── Totals row ── */
 .catalog-table tfoot td {

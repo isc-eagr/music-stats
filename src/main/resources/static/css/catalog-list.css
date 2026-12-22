@@ -1297,9 +1297,15 @@
     text-overflow: ellipsis;
 }
 
-.catalog-list-chip.genre {
-    border: 1px solid rgba(139, 92, 246, 0.45);
-    background: rgba(139, 92, 246, 0.18);
+/* Measure chips: colours from global.css (AGENTS.md "Measure colours") */
+.catalog-list-chip.genre { --mc: var(--mc-genre); }
+.catalog-list-chip.ethnicity { --mc: var(--mc-ethnicity); }
+.catalog-list-chip.language { --mc: var(--mc-language); }
+.catalog-list-chip.country { --mc: var(--mc-country); }
+.catalog-list-chip:is(.genre, .ethnicity, .language, .country) {
+    border: 1px solid color-mix(in srgb, var(--mc) 45%, transparent);
+    background: color-mix(in srgb, var(--mc) 14%, transparent);
+    color: color-mix(in srgb, var(--mc) 70%, #fff);
 }
 
 .catalog-list-chip.male {
@@ -1312,21 +1318,6 @@
     border: 1px solid rgba(244, 114, 182, 0.42);
     background: rgba(244, 114, 182, 0.18);
     color: #f9a8d4;
-}
-
-.catalog-list-chip.ethnicity {
-    border: 1px solid rgba(245, 158, 11, 0.45);
-    background: rgba(245, 158, 11, 0.14);
-}
-
-.catalog-list-chip.language {
-    border: 1px solid rgba(16, 185, 129, 0.45);
-    background: rgba(16, 185, 129, 0.14);
-}
-
-.catalog-list-chip.country {
-    border: 1px solid rgba(59, 130, 246, 0.45);
-    background: rgba(59, 130, 246, 0.14);
 }
 
 .catalog-list-empty {

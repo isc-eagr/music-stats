@@ -76,10 +76,9 @@ public class SongMergeService {
 
     /**
      * linkChangedSongIds: songs whose link groups changed, so the caller can refresh combined charts.
-     * staleChartWeeks: weekly charts that now differ from their plays and wait for a regeneration (app banner).
      * periodChartsToReview: seasonal / yearly periods whose hand-made chart no longer lines up with its plays (app banner).
      */
-    public record MergeResult(int movedPlays, int movedChartRows, Set<Integer> linkChangedSongIds, int staleChartWeeks,
+    public record MergeResult(int movedPlays, int movedChartRows, Set<Integer> linkChangedSongIds,
                               int periodChartsToReview) {}
 
     private final JdbcTemplate jdbcTemplate;
@@ -142,9 +141,8 @@ public class SongMergeService {
         Set<String> sourceFields = request.sourceFields() != null ? request.sourceFields() : Set.of();
         Map<String, ListChoice> lists = request.lists() != null ? request.lists() : Map.of();
 
-        // Weekly charts that could change: the source's weeks, plus all of this song's weeks when its album changes
+        // Seasonal / yearly charts that could change: the source's, plus all of this song's when its album changes
         List<Integer> chartSongIds = sourceFields.contains("album") ? List.of(sourceId, destinationId) : List.of(sourceId);
-        List<String> chartWeeks = chartService.getWeeklyChartKeysTouchingSongs(chartSongIds);
         Map<Integer, ChartService.PeriodChartSnapshot> periodCharts = chartService.snapshotPeriodChartsTouchingSongs(chartSongIds);
 
         // 1. Fields picked from the source overwrite the destination's
@@ -182,12 +180,11 @@ public class SongMergeService {
         jdbcTemplate.update("DELETE FROM SongImage WHERE song_id = ?", sourceId);
         jdbcTemplate.update("DELETE FROM Song WHERE id = ?", sourceId);
 
-        // 5. Flag the weekly charts whose stored ranking no longer matches the plays, and the seasonal / yearly
-        //    charts that no longer line up with theirs (app-wide banners)
-        int staleChartWeeks = chartService.flagStaleWeeklyCharts(chartWeeks);
+        // 5. Flag the seasonal / yearly charts that no longer line up with their plays (app-wide banner).
+        //    Weekly charts follow the plays on their own (WeeklyChartSyncService)
         int periodChartsToReview = chartService.flagMisalignedPeriodCharts(periodCharts);
 
-        return new MergeResult(movedPlays, movedChartRows, linkChanged, staleChartWeeks, periodChartsToReview);
+        return new MergeResult(movedPlays, movedChartRows, linkChanged, periodChartsToReview);
     }
 
     // ---------------------------------------------------------------------------------------------

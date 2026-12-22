@@ -22,10 +22,11 @@
 }
 
 .bd-gender { --bd: #a1a1aa; }
-.bd-genre { --bd: #c4b5fd; }
-.bd-ethnicity { --bd: #fde047; }
-.bd-language { --bd: #5eead4; }
-.bd-country { --bd: #e8c49a; }
+/* Measure colours from global.css (AGENTS.md "Measure colours") */
+.bd-genre { --bd: var(--mc-genre); }
+.bd-ethnicity { --bd: var(--mc-ethnicity); }
+.bd-language { --bd: var(--mc-language); }
+.bd-country { --bd: var(--mc-country); }
 
 .bd-head {
     display: flex;

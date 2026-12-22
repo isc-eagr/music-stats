@@ -4,9 +4,11 @@ import library.service.CatalogDetailService;
 import library.service.CatalogDetailService.HeroBar;
 import library.service.CatalogDetailService.MixCell;
 import library.service.CatalogDetailService.MixRow;
+import library.service.NewVsKnown;
 import library.service.TimeframeDetailService;
 import library.service.TimeframeDetailService.Detail;
 import library.service.TimeframePeriod;
+import library.util.MeasureColors;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -179,7 +181,7 @@ class TimeframeDetailServiceTest {
         assertThat(playsSplit.femaleShare()).isEqualTo("28.57");
         assertThat(playsSplit.title()).isEqualTo("10 male · 71.43% · 4 female · 28.57%");
         assertThat(d.bars().get(0).split().maleHref()).endsWith("&view=table&genderMode=includes&gender=2");
-        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Genres", "Languages", "Ethnicities", "Countries");
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Genres", "Languages", "Ethnicities", "Countries", "Release years");
         assertThat(d.mix()).flatExtracting(CatalogDetailService.MixTab::rows).flatExtracting(MixRow::cells).allSatisfy(c -> {
             assertThat(c.share()).matches("\\d+\\.\\d{2}");
             assertThat(c.malePct()).matches("\\d+\\.\\d{2}");
@@ -266,8 +268,11 @@ class TimeframeDetailServiceTest {
         assertThat(genres.bands().get(0).values().split(",")).hasSize(12);
         assertThat(genres.bands().get(0).values().split(",")[2]).isEqualTo("78.57");
         assertThat(genres.bands().get(3).values()).startsWith("100.00,");
-        // Five named bands at most, in muted colours with no gender blue or pink
-        assertThat(genres.bands()).extracting(TimeframeDetailService.RiverBand::color).startsWith("#1d6e63", "#278a7c");
+        // Bands are genre violet shades on the five-band scale (AGENTS.md "Measure colours"), then the Other and empty greys
+        assertThat(genres.bands()).extracting(TimeframeDetailService.RiverBand::color)
+                .containsExactly(MeasureColors.shade("genre", 0, 5), MeasureColors.shade("genre", 1, 5), MeasureColors.OTHER, MeasureColors.EMPTY);
+        assertThat(MeasureColors.shade("genre", 0, 5)).isEqualTo(MeasureColors.base("genre"));
+        assertThat(river(d, "months", "language", "plays").bands().get(0).color()).isEqualTo(MeasureColors.base("language"));
         assertThat(genres.slices().get(0).href()).isNull();
         assertThat(genres.slices()).extracting(TimeframeDetailService.RiverSlice::label).doesNotContain("");
         // Weeks only label every few slices so the axis stays readable
@@ -459,8 +464,28 @@ class TimeframeDetailServiceTest {
         assertThat(decade.numberOnes().get(3).chartHref()).isNull();
         assertThat(decade.numberOnesNote()).isEqualTo("1 of 1 song #1s male · 0 of 1 album #1s male");
 
-        // Other period types have no strip
-        assertThat(build("months", "2024-03", TODAY).orElseThrow().numberOnes()).isEmpty();
+        // Months and seasons go week by week, each week cut to the period's own days
+        Detail month = build("months", "2024-03", TODAY).orElseThrow();
+        assertThat(month.numberOnes()).extracting(TimeframeDetailService.NumberOne::label)
+                .containsExactly("01 to 03/03", "04 to 10/03", "11 to 17/03", "18 to 24/03", "25 to 31/03");
+        assertThat(month.numberOnes()).extracting(TimeframeDetailService.NumberOne::plays)
+                .containsExactly("13 plays", "1 play", "0 plays", "0 plays", "0 plays");
+        assertThat(month.numberOnes().get(0).href()).isEqualTo("/weeks/2024-W09");
+        assertThat(month.numberOnes().get(0).song().name()).isEqualTo("Track 1");
+        assertThat(month.numberOnes().get(1).song().name()).isEqualTo("Old Song");
+        assertThat(month.numberOnes().get(1).album()).isNull();
+        assertThat(month.numberOnesNote()).isEqualTo("2 of 2 song #1s male · 1 of 1 album #1s male");
+        var spring = build("seasons", "2024-Spring", TODAY).orElseThrow().numberOnes();
+        assertThat(spring).hasSize(14);
+        assertThat(spring.get(4).label()).isEqualTo("25 to 31/03");
+        assertThat(spring.get(8).label()).isEqualTo("22 to 28/04");
+        assertThat(spring.get(9).label()).isEqualTo("29/04 to 05/05");
+        // Weeks and days have no strip
+        assertThat(build("weeks", "2024-W09", TODAY).orElseThrow().numberOnes()).isEmpty();
+        assertThat(build("days", "2024-03-01", TODAY).orElseThrow().numberOnes()).isEmpty();
+        Document monthPage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", month));
+        assertThat(monthPage.select(".tf-n1 .dt-cap").text()).isEqualTo("Number ones by week");
+        assertThat(monthPage.select(".tf-n1 .tf-n1-p").eachText()).startsWith("13 plays", "1 play");
 
         Document yearPage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", year));
         assertThat(yearPage.select(".tf-n1 .tf-n1-col")).hasSize(12);
@@ -540,14 +565,14 @@ class TimeframeDetailServiceTest {
         assertThat(year.select(".tf-top a.tf-chart").attr("href")).isEqualTo("/charts/yearly/2024");
         assertThat(year.select(".tf-page > *").eachAttr("class")).containsSubsequence("dt-card cd-card cd-mix",
                 "dt-card cd-card tf-across", "dt-card cd-card tf-river", "dt-card cd-card tf-won", "tf-two", "dt-card cd-card tf-top",
-                "dt-card cd-card tf-disc", "tf-two", "dt-card cd-card cd-peers", "dt-card cd-card cd-when");
+                "dt-card cd-card tf-nk", "dt-card cd-card tf-disc", "tf-two", "dt-card cd-card cd-peers", "dt-card cd-card cd-when");
         assertThat(year.select(".cd-mix")).describedAs("The Mix replaced the four breakdown cards").hasSize(1);
-        assertThat(year.select(".cd-mix [data-cd-mix-tab]").eachText()).containsExactly("Genres", "Languages", "Ethnicities", "Countries");
+        assertThat(year.select(".cd-mix [data-cd-mix-tab]").eachText()).containsExactly("Genres", "Languages", "Ethnicities", "Countries", "Release years");
         // Every measure has its own share change column
         assertThat(year.select("[data-cd-mix-panel=genre] thead th:contains(vs 2023)").eachAttr("data-m"))
                 .containsExactly("artists", "albums", "songs", "plays", "time");
         assertThat(year.select(".cd-hero .cd-bar").eachAttr("data-bar")).contains("plays", "time");
-        assertThat(year.select(".cd-mix .table-scroll > table.sticky-head")).hasSize(4);
+        assertThat(year.select(".cd-mix .table-scroll > table.sticky-head")).hasSize(5);
         assertThat(year.select("[data-cd-mix-panel=genre]").hasAttr("hidden")).isFalse();
         assertThat(year.select("[data-cd-mix-panel=country]").hasAttr("hidden")).isTrue();
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr")).hasSize(3);
@@ -565,6 +590,7 @@ class TimeframeDetailServiceTest {
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=time]").eachText())
                 .startsWith("33m", "78.91%", "27m", "80.20%");
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr.is-unset td[data-m=plays]").last().hasClass("is-down")).isTrue();
+        // Release years are a Mix tab only: Mix over time keeps the four catalogs
         assertThat(year.select(".tf-river [data-tf-river-dim]")).hasSize(4);
         assertThat(year.select(".tf-river [data-tf-river-step]").eachText()).containsExactly("Months", "Weeks");
         assertThat(year.select(".tf-river [data-tf-river-measure]").eachText()).containsExactly("Artists", "Albums", "Songs", "Plays", "Time");
@@ -609,6 +635,55 @@ class TimeframeDetailServiceTest {
         assertThat(day.select(".tf-sessions .tf-ss")).hasSize(2);
         assertThat(day.select(".cd-when, .cd-peers")).isEmpty();
         assertThat(day.select(".tf-bye")).isEmpty();
+    }
+
+    @Test
+    void releaseYearsAreTheLastMixTab() {
+        var tab = build("years", "2024", TODAY).orElseThrow().mix().get(4);
+        assertThat(tab.id()).isEqualTo("releaseYear");
+        // Provenza has its own 2024 date on a 2023 album: the song counts in 2024, the album in 2023
+        assertThat(tab.rows()).extracting(MixRow::name).containsExactlyInAnyOrder("2024", "2023", "Not set");
+        MixRow y2024 = tab.rows().get(0);
+        assertThat(y2024.name()).isEqualTo("2024");
+        assertThat(y2024.cells()).extracting(MixCell::raw).startsWith(3L, 1L, 10L, 13L);
+        MixRow y2023 = tab.rows().stream().filter(r -> r.name().equals("2023")).findFirst().orElseThrow();
+        assertThat(y2023.cells()).extracting(MixCell::raw).containsExactly(0L, 1L, 0L, 0L, 0L);
+        assertThat(cell(y2024, "artists").href()).isNull();
+        assertThat(cell(y2024, "songs").href()).isEqualTo("/songs?listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&periodLabel=2024"
+                + "&releaseDateMode=between&releaseDateFrom=01/01/2024&releaseDateTo=31/12/2024&view=table");
+        // Nothing from 2024 was played in 2023 except Track 1: half of that year's plays
+        assertThat(cell(y2024, "plays").delta()).isEqualTo("+42.86");
+    }
+
+    @Test
+    void newVsKnownSplitsPlaysByWhatWasFirstPlayedInThePeriod() {
+        var nk = build("years", "2024", TODAY).orElseThrow().newVsKnown();
+        // Karol G and Selena are new; Tracks 2 to 8 are new songs by a known artist; Track 1 and Old Song are known
+        assertThat(nk.rows()).extracting(NewVsKnown.Row::label).containsExactly("2024", "2023");
+        assertThat(nk.rows().get(0).parts()).extracting(p -> p.kind() + " " + p.share())
+                .containsExactly("artists 28.57%", "songs 50.00%", "known 21.43%");
+        assertThat(nk.rows().get(1).parts()).extracting(p -> p.kind() + " " + p.share()).containsExactly("artists 50.00%", "known 50.00%");
+        assertThat(nk.kinds()).extracting(k -> k.plays() + " " + k.share() + " | " + k.male() + " | " + k.counts()).containsExactly(
+                "4 28.57% | 0 male · 0.00% | 2 songs · 2 artists", "7 50.00% | 7 male · 100.00% | 7 songs · 1 artist",
+                "3 21.43% | 3 male · 100.00% | 2 songs · 2 artists");
+        assertThat(nk.kinds().get(0).top()).extracting(TimeframeDetailService.Leader::name).containsExactly("Karol G", "Selena");
+        assertThat(nk.slices()).hasSize(12);
+        assertThat(nk.slices().get(2).share()).isEqualTo("78.57");
+        assertThat(nk.slices().get(2).href()).isEqualTo("/months/2024-03");
+        assertThat(nk.slices().get(0).share()).isNull();
+
+        // Every type of period has the card, on its own slices
+        assertThat(build("days", "2024-03-01", TODAY).orElseThrow().newVsKnown().slices()).hasSize(24);
+        assertThat(build("weeks", "2024-W09", TODAY).orElseThrow().newVsKnown().sliceCaption()).startsWith("Day by day");
+        assertThat(build("seasons", "2024-Spring", TODAY).orElseThrow().newVsKnown().sliceCaption()).startsWith("Week by week");
+        // Decade: the initial load made Bad Bunny a 2000s artist
+        assertThat(build("decades", "2020s", TODAY).orElseThrow().newVsKnown().kinds().get(0).counts()).isEqualTo("3 songs · 3 artists");
+
+        Document doc = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("years", "2024", TODAY).orElseThrow()));
+        assertThat(doc.select(".tf-nk-bar")).hasSize(2);
+        assertThat(doc.select(".tf-nk-kind")).hasSize(3);
+        assertThat(doc.select(".tf-nk-col")).hasSize(12);
+        assertThat(doc.select("a.tf-nk-col b").text().replace(" ", "")).isEqualTo("78.57%");
     }
 
     @Test

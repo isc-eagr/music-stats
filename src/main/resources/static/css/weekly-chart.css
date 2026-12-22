@@ -23,12 +23,6 @@
     font-size: 13px;
 }
 
-.weekly-topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
 /* Title with its status pill (Live preview, Draft, Finalized) beside it */
 .wk-heading {
     display: flex;
@@ -582,61 +576,6 @@
     color: var(--co-muted);
 }
 
-/* ── Progress modal ── */
-.progress-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.75);
-}
-
-.progress-modal.visible {
-    display: flex;
-}
-
-.progress-modal-content {
-    width: min(420px, 92vw);
-    padding: 26px;
-    border: 1px solid #232327;
-    border-radius: 16px;
-    background: #111114;
-    text-align: center;
-}
-
-.progress-modal-title {
-    margin: 0 0 18px;
-    color: #fff;
-    font-size: 18px;
-}
-
-.progress-bar-container {
-    height: 10px;
-    margin-bottom: 14px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: #1f1f23;
-}
-
-.progress-bar {
-    height: 100%;
-    border-radius: 999px;
-    background: #bef264;
-    transition: width 0.3s ease;
-}
-
-.progress-text {
-    color: #a1a1aa;
-    font-size: 13px;
-}
-
-.progress-current-week {
-    color: #bef264;
-    font-weight: 600;
-}
-
 
 /* ── Phones ── */
 @media (max-width: 768px) {
@@ -674,32 +613,6 @@
         min-height: 32px;
         padding: 0 12px;
         font-size: 12.5px;
-    }
-
-    /* Regenerate buttons ride in the app bar on phones */
-    body.weekly-chart-page .app-nav.weekly-mobile-actions-nav .app-nav-left {
-        width: auto;
-        justify-content: flex-start;
-        gap: 6px;
-        flex: 0 0 auto;
-    }
-
-    body.weekly-chart-page .app-nav.weekly-mobile-actions-nav .app-nav-brand {
-        margin-right: 0;
-    }
-
-    body.weekly-chart-page .app-nav.weekly-mobile-actions-nav .weekly-topbar-actions {
-        flex: 0 1 auto;
-        justify-content: flex-end;
-        gap: 6px;
-        max-width: calc(100% - 140px);
-        margin: 0 0 0 auto;
-    }
-
-    body.weekly-chart-page .app-nav.weekly-mobile-actions-nav .weekly-topbar-actions .toolbar-btn {
-        min-height: 30px;
-        padding: 0 11px;
-        font-size: 12px;
     }
 
     .wk-weekbar {

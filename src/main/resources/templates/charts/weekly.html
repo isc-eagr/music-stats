@@ -26,16 +26,9 @@
                 </div>
                 <div class="catalog-toolbar-actions wk-actions">
                     <a class="toolbar-btn" href="/charts/overview?chart=weekly">Chart overview</a>
-                    <button th:if="${missingWeeksCount > 0 and (hasChart or isPreview)}" type="button" class="toolbar-btn" onclick="startBulkGeneration()"
-                            th:text="${'Generate ' + missingWeeksCount + ' missing'}">Generate 0 missing</button>
-                    <div th:if="${hasChart or isPreview}" id="weeklyTopbarActions" class="weekly-topbar-actions">
-                        <button th:if="${hasChart}" type="button" class="toolbar-btn" onclick="regenerateThisChart()" title="Regenerate just this week's chart">
-                            <span class="wk-desk">Regenerate this chart</span><span class="wk-mob">This chart</span>
-                        </button>
-                        <button type="button" class="toolbar-btn" onclick="startBulkRegeneration()" title="Delete all charts and regenerate from scratch">
-                            <span class="wk-desk">Regenerate all</span><span class="wk-mob">All</span>
-                        </button>
-                    </div>
+                    <a th:if="${currentWeekKey != null and !(isPreview == true and periodKey == currentWeekKey)}" id="thisWeekLink"
+                       class="toolbar-btn" title="Live preview of the week in progress"
+                       th:href="@{/charts/weekly/{pk}(pk=${currentWeekKey}, preview=true, view=${selectedView})}">This week</a>
                     <button th:if="${hasChart or isPreview}" type="button" id="weeklyPlaylistBtn" class="toolbar-btn toolbar-btn-primary wk-desk"
                             onclick="openWeeklySongsPlaylistGenerator()">Generate playlist</button>
                 </div>
@@ -55,13 +48,9 @@
 
         <!-- Empty state when no chart exists and not in preview mode -->
         <div th:if="${!hasChart and !isPreview}" class="co-panel wk-empty">
-            <h2>No chart for this week yet</h2>
-            <p th:if="${missingWeeksCount > 0}"
-               th:text="${missingWeeksCount == 1 ? '1 week with play data has no chart.' : missingWeeksCount + ' weeks with play data have no charts.'}">0 weeks with play data have no charts.</p>
-            <p th:if="${missingWeeksCount == 0}">No play data available to generate charts.</p>
-            <button th:if="${missingWeeksCount > 0}" type="button" class="toolbar-btn toolbar-btn-primary" onclick="startBulkGeneration()">
-                Generate all missing charts
-            </button>
+            <h2 th:text="${periodKey != null and periodKey == currentWeekKey ? 'This week is still in progress' : 'No plays in this week'}">No plays in this week</h2>
+            <p th:if="${periodKey != null and periodKey == currentWeekKey}">Its chart is ready as soon as the week ends on Sunday. Open <strong>This week</strong> for the live preview.</p>
+            <p th:unless="${periodKey != null and periodKey == currentWeekKey}">Weekly charts fill in on their own from your plays.</p>
         </div>
 
         <!-- Chart display when chart exists OR in preview mode -->
@@ -195,25 +184,6 @@
         </th:block>
     </div>
 
-    <!-- Progress Modal -->
-    <div class="progress-modal" id="progressModal">
-        <div class="progress-modal-content">
-            <h3 class="progress-modal-title" id="progressModalTitle">Generating Charts</h3>
-            <div class="progress-bar-container">
-                <div class="progress-bar" id="progressBar" style="width: 0%"></div>
-            </div>
-            <div class="progress-text">
-                <span id="progressCount">0</span> of <span id="progressTotal">0</span> weeks completed
-            </div>
-            <div class="progress-text" style="margin-top: 8px;">
-                Processing: <span class="progress-current-week" id="progressCurrentWeek">-</span>
-            </div>
-            <button id="closeModalBtn" type="button" class="toolbar-btn" style="display: none; margin: 20px auto 0;" onclick="closeModalAndReload()">
-                Close &amp; refresh
-            </button>
-        </div>
-    </div>
-
     <!-- Playlist Generator Modal -->
     <th:block th:replace="~{fragments/playlist-generator-modal :: playlist-generator-modal}"></th:block>
 
@@ -262,7 +232,7 @@
 
         function syncWeeklyViewState(view) {
             window.history.replaceState({}, '', withWeeklyView(window.location.href, view));
-            ['prevChartLink', 'nextChartLink', 'nextPreviewChartLink'].forEach(function(id) {
+            ['prevChartLink', 'nextChartLink', 'nextPreviewChartLink', 'thisWeekLink'].forEach(function(id) {
                 const link = document.getElementById(id);
                 if (link) link.href = withWeeklyView(link.href, view);
             });
@@ -412,149 +382,9 @@
             if (header) sortWeeklyTable(header);
         });
 
-        // ------------------------------------------------------------------ Regeneration
-
-        let generationSessionId = null;
-        let progressInterval = null;
-
-        async function regenerateThisChart() {
-            if (!confirm(`Regenerate chart\n\nThis will delete and regenerate the chart for ${currentPeriodKey}.\n\nContinue?`)) return;
-            try {
-                const response = await fetch(`/charts/regenerate/${currentPeriodKey}`, { method: 'POST' });
-                const data = await response.json();
-                if (data.success) {
-                    showSuccessToast('Chart regenerated successfully!');
-                    window.location.reload();
-                } else {
-                    showErrorToast('Failed to regenerate chart: ' + data.error);
-                }
-            } catch (error) {
-                showErrorToast('Error regenerating chart: ' + error.message);
-            }
-        }
-
-        async function startBulkRegeneration() {
-            try {
-                const countResponse = await fetch('/charts/weekly/count');
-                const countData = await countResponse.json();
-                const chartCount = countData.count || 0;
-
-                if (!confirm(`WARNING: DESTRUCTIVE ACTION\n\nThis will PERMANENTLY DELETE all ${chartCount} existing weekly charts.\n\nThe charts will be regenerated from scratch, but this may take a while.\n\nAre you SURE you want to continue?`)) return;
-                if (!confirm(`FINAL CONFIRMATION\n\nYou are about to DELETE ${chartCount} weekly charts.\n\nThis CANNOT be undone. Type "regenerate" in the next prompt to confirm, or click Cancel to abort.`)) return;
-                if (prompt('Type "regenerate" to confirm this destructive action:') !== 'regenerate') {
-                    showWarningToast('Regeneration cancelled.');
-                    return;
-                }
-
-                const response = await fetch('/charts/regenerate-all', { method: 'POST' });
-                const data = await response.json();
-                if (data.success) {
-                    generationSessionId = data.sessionId;
-                    document.getElementById('progressModalTitle').textContent = 'Regenerating all charts...';
-                    showProgressModal();
-                    startProgressPolling();
-                } else {
-                    showErrorToast('Failed to start regeneration: ' + data.error);
-                }
-            } catch (error) {
-                showErrorToast('Error starting regeneration: ' + error.message);
-            }
-        }
-
-        async function startBulkGeneration() {
-            try {
-                const response = await fetch('/charts/generate-all', { method: 'POST' });
-                const data = await response.json();
-                if (data.success) {
-                    generationSessionId = data.sessionId;
-                    document.getElementById('progressModalTitle').textContent = 'Generating charts...';
-                    showProgressModal();
-                    startProgressPolling();
-                } else {
-                    showErrorToast('Failed to start generation: ' + data.error);
-                }
-            } catch (error) {
-                showErrorToast('Error starting generation: ' + error.message);
-            }
-        }
-
-        function showProgressModal() {
-            document.getElementById('progressModal').classList.add('visible');
-        }
-
-        function hideProgressModal() {
-            document.getElementById('progressModal').classList.remove('visible');
-            if (progressInterval) {
-                clearInterval(progressInterval);
-                progressInterval = null;
-            }
-        }
-
-        function startProgressPolling() {
-            progressInterval = setInterval(async () => {
-                try {
-                    const response = await fetch(`/charts/generate-all/progress/${generationSessionId}`);
-                    const progress = await response.json();
-                    updateProgressUI(progress);
-
-                    // Jackson serializes isComplete() as "complete" in JSON
-                    if (progress.complete || progress.isComplete) {
-                        clearInterval(progressInterval);
-                        progressInterval = null;
-                        if (progress.error) {
-                            document.getElementById('progressModalTitle').textContent = 'Generation failed';
-                            document.getElementById('progressCurrentWeek').textContent = progress.error;
-                        } else {
-                            document.getElementById('progressModalTitle').textContent = 'Generation complete';
-                            document.getElementById('progressCurrentWeek').textContent = 'Done';
-                        }
-                        document.getElementById('closeModalBtn').style.display = 'inline-flex';
-                    }
-                } catch (error) {
-                    console.error('Error polling progress:', error);
-                }
-            }, 500);
-        }
-
-        function closeModalAndReload() {
-            hideProgressModal();
-            window.location.reload();
-        }
-
-        function updateProgressUI(progress) {
-            document.getElementById('progressBar').style.width = progress.percentage + '%';
-            document.getElementById('progressCount').textContent = progress.completedWeeks;
-            document.getElementById('progressTotal').textContent = progress.totalWeeks;
-            document.getElementById('progressCurrentWeek').textContent = progress.currentWeek || 'Finishing...';
-        }
-
-        // ------------------------------------------------------------------ Phone app bar actions + jump-to selects
+        // ------------------------------------------------------------------ Jump-to selects
 
         document.addEventListener('DOMContentLoaded', function() {
-            const topbarActions = document.getElementById('weeklyTopbarActions');
-            const nav = document.querySelector('.app-nav');
-            const navContainer = nav ? nav.querySelector('.app-nav-container') : null;
-
-            if (topbarActions && nav && navContainer) {
-                const placeholder = document.createElement('span');
-                placeholder.hidden = true;
-                topbarActions.parentNode.insertBefore(placeholder, topbarActions);
-                const mobileQuery = window.matchMedia('(max-width: 768px)');
-
-                function syncWeeklyMobileTopbarActions() {
-                    if (mobileQuery.matches) {
-                        if (topbarActions.parentElement !== navContainer) navContainer.appendChild(topbarActions);
-                        nav.classList.add('weekly-mobile-actions-nav');
-                        return;
-                    }
-                    if (topbarActions.previousSibling !== placeholder) placeholder.after(topbarActions);
-                    nav.classList.remove('weekly-mobile-actions-nav');
-                }
-
-                syncWeeklyMobileTopbarActions();
-                mobileQuery.addEventListener('change', syncWeeklyMobileTopbarActions);
-            }
-
             const daySelect = document.getElementById('weeklyDay');
             const monthSelect = document.getElementById('weeklyMonth');
             const yearSelect = document.getElementById('weeklyYear');

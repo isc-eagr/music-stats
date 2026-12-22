@@ -128,7 +128,7 @@ public class ConfigController {
         ));
 
         if (appConfigService.updateCombineLinkedSongs(combineLinkedSongs)) {
-            chartService.regenerateAffectedWeeklySongChartsForLinkedSongs();
+            chartService.queueWeeklySongChartsForLinkedSongs();
         }
 
         return "redirect:/config?saved=true";

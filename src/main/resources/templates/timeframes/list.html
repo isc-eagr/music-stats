@@ -63,7 +63,6 @@
         .chart-status-badge.pending { border-color: rgba(250, 204, 21, 0.4); color: #facc15; }
         .chart-status-badge.not-started { border-color: rgba(248, 113, 113, 0.4); color: #f87171; }
         .chart-status-badge.zero-plays { color: #52525b; cursor: default; filter: none; }
-        .chart-status-badge:disabled { cursor: wait; opacity: 0.7; }
         /* Perfect male period: only the name glows, a blue metallic shine running through the text */
         .cl-name-link.tf-perfect-male {
             background: linear-gradient(110deg, #60a5fa 20%, #dbeafe 45%, #ffffff 50%, #dbeafe 55%, #60a5fa 80%);
@@ -828,9 +827,8 @@
                                     <a th:if="${tf.hasChart != true and tf.weekComplete != true and tf.playCount > 0}"
                                        th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey}, preview=true)}" target="_blank"
                                        class="chart-status-badge pending" title="View live preview of this week's chart">Preview</a>
-                                    <button th:if="${tf.hasChart != true and tf.weekComplete == true and tf.playCount > 0}" type="button"
-                                            class="chart-status-badge not-started" th:data-period-key="${tf.periodKey}"
-                                            onclick="generateChartFromBadge(this)" title="Generate the chart for this week">No chart</button>
+                                    <span th:if="${tf.hasChart != true and tf.weekComplete == true and tf.playCount > 0}" class="chart-status-badge zero-plays"
+                                          th:title="${#strings.endsWith(tf.periodKey, '-W00') ? 'These days count in the last weekly chart of the previous year' : 'This chart fills in on its own within a minute'}">No chart</span>
                                     <span th:if="${tf.playCount == 0}" class="chart-status-badge zero-plays" title="No plays this week">No plays</span>
                                 </th:block>
                                 <th:block th:if="${periodType != 'weeks'}"
@@ -952,34 +950,6 @@
         const periodType = /*[[${periodType}]]*/ 'days';
         /*]]>*/
 
-        // "No chart" on a finished week: generate the chart in place, then the pill turns into a link to it
-        async function generateChartFromBadge(badge) {
-            const periodKey = badge.getAttribute('data-period-key');
-            if (!periodKey || badge.disabled) return;
-            badge.disabled = true;
-            badge.textContent = 'Generating';
-            badge.className = 'chart-status-badge pending';
-            try {
-                const response = await fetch('/charts/generate/' + encodeURIComponent(periodKey), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
-                });
-                if (!response.ok) throw new Error(await response.text());
-                const link = document.createElement('a');
-                link.className = 'chart-status-badge finalized';
-                link.href = '/charts/weekly/' + encodeURIComponent(periodKey);
-                link.target = '_blank';
-                link.title = 'View chart for this week';
-                link.textContent = 'Chart';
-                badge.replaceWith(link);
-            } catch (error) {
-                window.showErrorToast && window.showErrorToast('Failed to generate chart: ' + error.message);
-                badge.disabled = false;
-                badge.className = 'chart-status-badge not-started';
-                badge.textContent = 'No chart';
-            }
-        }
-        
         function toggleMultiSelectDropdown(filterName) {
             const dropdown = document.getElementById(filterName + 'Dropdown');
             if (!dropdown) return;

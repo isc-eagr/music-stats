@@ -13,7 +13,7 @@ import org.springframework.web.servlet.view.RedirectView;
 import java.util.List;
 
 /**
- * Adds the automation, missing-weekly-chart, charts-to-regenerate and seasonal / yearly charts-to-review
+ * Adds the automation and seasonal / yearly charts-to-review
  * banners to rendered pages.
  * Runs after the handler and only when an HTML view is about to render, so JSON endpoints,
  * image requests and redirects skip the banner queries entirely.
@@ -40,24 +40,11 @@ public class AutomationBannerInterceptor implements HandlerInterceptor {
     public void addAutomationBannerState(ModelMap model) {
         model.addAttribute("playAutomationBannerState", automationStateService.getBannerState());
 
-        List<String> missingWeeks = chartService.getWeeksWithoutCharts();
-        WeeklyChartBanner weeklyChartBanner = missingWeeks.isEmpty()
-                ? null
-                : new WeeklyChartBanner(missingWeeks.size(), "/charts/weekly/" + missingWeeks.getFirst());
-        model.addAttribute("weeklyChartBanner", weeklyChartBanner);
-
-        // Not dismissable: it only goes away once every flagged chart is regenerated
-        List<String> staleWeeks = chartService.getWeeksPendingRegeneration();
-        WeeklyChartBanner staleChartBanner = staleWeeks.isEmpty()
-                ? null
-                : new WeeklyChartBanner(staleWeeks.size(), "/charts/weekly/" + staleWeeks.getFirst());
-        model.addAttribute("staleChartBanner", staleChartBanner);
-
-        // Not dismissable either: each flagged seasonal / yearly chart clears once it is saved or finalized
+        // Not dismissable: each flagged seasonal / yearly chart clears once it is saved or finalized
         List<ChartService.PeriodChartReview> reviews = chartService.getPeriodChartsNeedingReview();
-        WeeklyChartBanner periodChartBanner = reviews.isEmpty()
+        ChartBanner periodChartBanner = reviews.isEmpty()
                 ? null
-                : new WeeklyChartBanner(reviews.size(), reviews.getFirst().href());
+                : new ChartBanner(reviews.size(), reviews.getFirst().href());
         model.addAttribute("periodChartBanner", periodChartBanner);
     }
 
@@ -72,6 +59,6 @@ public class AutomationBannerInterceptor implements HandlerInterceptor {
         return !(modelAndView.getView() instanceof RedirectView);
     }
 
-    public record WeeklyChartBanner(int count, String href) {
+    public record ChartBanner(int count, String href) {
     }
 }

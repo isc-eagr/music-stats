@@ -238,6 +238,7 @@
 .cd-toggle { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
 
 .cd-toggle button {
+    white-space: nowrap;
     min-height: 32px;
     padding: 0 14px;
     border: 0;
@@ -379,6 +380,71 @@
 .cd-mix-t .dt-th-btn.is-active::after { content: '\2193'; }
 .cd-mix-t .dt-th-btn.is-active[data-dir="asc"]::after { content: '\2191'; }
 
+/* ── Periods won (--mc is the catalog's measure colour) ── */
+.cd-won-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.cd-won-tiles .cd-tile { padding: 14px; }
+.cd-won-tiles .cd-tile-l b { font-size: 13px; letter-spacing: 0; color: #c7cad1; text-transform: none; }
+.cd-won-tiles .cd-tile-l b.is-top { color: #fcd34d; }
+.cd-won-v { margin: 0; font-size: 13px; color: #a1a1aa; }
+.cd-won-v b { font-size: 28px; line-height: 1.1; color: #f2f2f4; }
+.cd-won-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.cd-won-bar i { display: block; height: 100%; border-radius: 3px; background: var(--mc); }
+.cd-won-run { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: #a1a1aa; }
+.cd-won-run b { color: #f2f2f4; }
+.cd-won-run .is-on { color: #86efac; }
+.cd-won-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 22px 40px; margin-top: 22px; }
+.cd-won-years { display: grid; gap: 4px; }
+.cd-won-y { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.cd-won-y > b { font-size: 14px; }
+.cd-won-y > b.is-none { color: #6b7280; }
+.cd-won-blocks { display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; height: 146px; }
+.cd-won-blocks i { height: 10px; border-radius: 2px; background: rgba(255, 255, 255, 0.09); }
+.cd-won-blocks i.is-won { background: var(--mc); }
+.cd-page a.cd-won-y:hover .cd-won-blocks { filter: brightness(1.25); }
+.cd-won-y > span:not(.cd-won-blocks) { font-size: 11px; color: #9ca3af; }
+.cd-won-y small { font-size: 9.5px; line-height: 1.15; letter-spacing: -0.03em; color: #a1a1aa; }
+.cd-won-r {
+    display: grid; grid-template-columns: minmax(80px, 130px) minmax(0, 1fr) 36px 54px; gap: 10px; align-items: center;
+    padding: 6px; border-radius: 6px; font-size: 13px;
+}
+.cd-won-r[hidden] { display: none; }
+.cd-page a.cd-won-r:hover { background: rgba(255, 255, 255, 0.04); }
+.cd-won-r.is-self { background: rgba(var(--ad-rgb), 0.14); font-weight: 700; }
+.cd-won-rb i { display: block; height: 8px; border-radius: 4px; }
+.cd-won-r b, .cd-won-r small { text-align: right; }
+.cd-won-r small { font-size: 12px; color: #a1a1aa; }
+.cd-more {
+    min-height: 32px; margin: 6px 0 0 6px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04); color: #d4d6dc; font: 600 12px Inter, system-ui, sans-serif; cursor: pointer;
+}
+.cd-more:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+/* ── Number ones by year: who held the #1 artist, one segment per reign ── */
+.cd-reigns-l { margin-top: 18px; }
+.cd-reigns { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.cd-page .cd-reigns a {
+    display: flex; flex-direction: column; gap: 2px; flex: 1 0 76px; min-width: 0; padding-top: 8px;
+    border-top: 5px solid var(--cd-o); font-size: 12px;
+}
+.cd-page .cd-reigns a.is-m { border-color: var(--cd-m); }
+.cd-page .cd-reigns a.is-f { border-color: var(--cd-f); }
+.cd-reigns b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-reigns span { font-size: 11px; color: #9ca3af; }
+
+/* ── New per year ── */
+.cd-new-bars { display: grid; gap: 6px; }
+.cd-new-b { display: flex; flex-direction: column; gap: 5px; min-width: 0; text-align: center; font-size: 11px; }
+.cd-new-b > span:last-child { color: #9ca3af; }
+.cd-new-plot { display: flex; flex-direction: column; justify-content: flex-end; height: 190px; padding-top: 20px; }
+.cd-new-plot b { margin-bottom: 4px; font-size: 12px; color: #f2f2f4; }
+.cd-new-plot i { display: block; flex: none; }
+.cd-new-plot i:nth-of-type(1) { border-radius: 4px 4px 0 0; }
+.cd-new-plot .is-m { background: var(--cd-m); }
+.cd-new-plot .is-o { background: var(--cd-o); }
+.cd-new-plot .is-f { background: var(--cd-f); }
+.cd-page a.cd-new-b:hover i { filter: brightness(1.15); }
+.cd-new [data-cd-new-panel][hidden] { display: none; }
+
 /* ── Two-decimal shares with the count behind them ── */
 .cd-peer > b small { font-size: 10.5px; font-weight: 500; color: #8b8b93; white-space: nowrap; }
 .cd-peer > b.is-m small { color: rgba(147, 197, 253, 0.7); }
@@ -388,7 +454,14 @@
 @media (max-width: 760px) {
     .cd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .cd-hero h1 { font-size: 34px; }
-    .cd-peer-cols, .cd-when-grid, .cd-when-grid.is-pair { grid-template-columns: minmax(0, 1fr); }
+    .cd-peer-cols, .cd-when-grid, .cd-when-grid.is-pair, .cd-won-cols { grid-template-columns: minmax(0, 1fr); }
+    .cd-won-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cd-won-years, .cd-new-bars { gap: 2px; }
+    .cd-won-y > b { font-size: 11px; }
+    .cd-won-y > span:not(.cd-won-blocks), .cd-new-b { font-size: 8px; }
+    .cd-won-y small { writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1; letter-spacing: 0; white-space: nowrap; }
+    .cd-new-bars.is-dense .cd-new-plot b { align-self: center; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; line-height: 1; }
+    .cd-new-plot { padding-top: 34px; }
     .cd-peer { grid-template-columns: 22px 80px minmax(0, 1fr) 100px; }
     .cd-pill > span, .cd-pv small { font-size: 8px; }
     /* Many years on a phone: each year's full total reads bottom-up so it fits its narrow column */

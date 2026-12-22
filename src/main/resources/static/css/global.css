@@ -18,6 +18,12 @@
   /* One page frame for every screen: same max width and side gutter everywhere */
   --page-max: 1800px;
   --page-gutter: 32px;
+  /* Measure colours (AGENTS.md "Measure colours"): one hue per catalog measure, values shaded by rank.
+     Same hexes in library.util.MeasureColors (server-drawn charts); JS reads them through js/measure-colors.js. */
+  --mc-genre: #c4b5fd;
+  --mc-ethnicity: #fde047;
+  --mc-language: #5eead4;
+  --mc-country: #e8c49a;
 }
 @media (max-width: 768px) { :root { --page-gutter: 16px; } }
 @media (max-width: 480px) { :root { --page-gutter: 12px; } }

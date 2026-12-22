@@ -43,12 +43,11 @@ public class SongMergeController {
         try {
             SongMergeService.MergeResult result = songMergeService.merge(id, request);
             if (!result.linkChangedSongIds().isEmpty() && appConfigService.isCombineLinkedSongsEnabled()) {
-                chartService.regenerateAffectedWeeklySongChartsForSongIds(result.linkChangedSongIds());
+                chartService.queueWeeklySongChartsForSongIds(result.linkChangedSongIds());
             }
             return ResponseEntity.ok(Map.of(
                     "movedPlays", result.movedPlays(),
                     "movedChartRows", result.movedChartRows(),
-                    "chartsPendingRegeneration", chartService.getWeeksPendingRegeneration().size(),
                     "periodChartsToReview", chartService.getPeriodChartsNeedingReview().size()
             ));
         } catch (IllegalArgumentException e) {

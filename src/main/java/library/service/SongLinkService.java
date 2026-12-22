@@ -265,7 +265,7 @@ public class SongLinkService {
 
     public List<String> getAffectedWeeklyPeriodKeysForLinkedSongs() {
         return jdbcTemplate.queryForList("""
-                SELECT DISTINCT strftime('%Y-W%W', p.play_date) as period_key
+                SELECT DISTINCT %s as period_key
                 FROM Play p
                 INNER JOIN song_link_group_member slgm ON slgm.song_id = p.song_id
                 WHERE p.play_date IS NOT NULL
@@ -277,7 +277,7 @@ public class SongLinkService {
                       HAVING COUNT(*) > 1
                   )
                 ORDER BY period_key
-                """, String.class);
+                """.formatted(ChartService.weekKeySql("p.play_date")), String.class);
     }
 
     public List<String> getAffectedWeeklyPeriodKeysForSongIds(Set<Integer> songIds) {
@@ -286,12 +286,12 @@ public class SongLinkService {
         }
         String placeholders = String.join(",", songIds.stream().map(id -> "?").toList());
         return jdbcTemplate.queryForList("""
-                SELECT DISTINCT strftime('%%Y-W%%W', play_date) as period_key
+                SELECT DISTINCT %s as period_key
                 FROM Play
                 WHERE song_id IN (%s)
                   AND play_date IS NOT NULL
                 ORDER BY period_key
-                """.formatted(placeholders), String.class, songIds.toArray());
+                """.formatted(ChartService.weekKeySql("play_date"), placeholders), String.class, songIds.toArray());
     }
 
     private Integer getGroupId(Integer songId) {

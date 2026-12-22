@@ -279,10 +279,8 @@
             .then(response => response.json().then(body => ({ ok: response.ok, body })))
             .then(({ ok, body }) => {
                 if (!ok) throw new Error(body.message || 'Merge failed');
-                const pending = body.chartsPendingRegeneration || 0;
                 const review = body.periodChartsToReview || 0;
                 toast('success', 'Merged: ' + body.movedPlays.toLocaleString() + ' plays moved'
-                    + (pending ? '. ' + pending + ' weekly ' + (pending === 1 ? 'chart needs' : 'charts need') + ' regenerating' : '')
                     + (review ? '. ' + review + ' seasonal / yearly ' + (review === 1 ? 'chart needs' : 'charts need') + ' review' : ''));
                 setTimeout(() => window.location.reload(), 600);
             })

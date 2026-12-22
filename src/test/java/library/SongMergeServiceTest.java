@@ -175,33 +175,6 @@ class SongMergeServiceTest {
     }
 
     @Test
-    void mergeFlagsOnlyTheWeeklyChartsWhoseRankingChanged() {
-        // Store 2024-W01 exactly as generation would rank it before the merge; drop the unrelated W02 entry
-        db.jdbcTemplate.update("DELETE FROM ChartEntry WHERE chart_id IN (1, 2, 3)");
-        db.jdbcTemplate.update("""
-                INSERT INTO ChartEntry (chart_id, position, song_id, album_id, play_count)
-                VALUES (1, 1, 1, NULL, 2), (1, 2, 3, NULL, 2), (1, 3, 2, NULL, 1),
-                       (3, 1, NULL, 1, 3), (3, 2, NULL, 2, 2)
-                """);
-
-        MergeResult result = service.merge(DEST, new MergeRequest(SOURCE, Set.of(), null));
-
-        // Song chart: 'No Me Queda Mas' now has 3 plays at #1. Album chart: same album, same counts
-        assertEquals(1, result.staleChartWeeks());
-        assertEquals(List.of("2024-W01"), chartService.getWeeksPendingRegeneration());
-        assertEquals(List.of("song"), db.jdbcTemplate.queryForList(
-                "SELECT chart_type FROM chart_regeneration_pending WHERE period_key = '2024-W01'", String.class));
-    }
-
-    @Test
-    void mergeWithoutPlaysOrChartRowsFlagsNothing() {
-        MergeResult result = service.merge(6, new MergeRequest(7, Set.of(), null));
-
-        assertEquals(0, result.staleChartWeeks());
-        assertTrue(chartService.getWeeksPendingRegeneration().isEmpty());
-    }
-
-    @Test
     void formatDateUsesDayMonthYear() {
         MergePreview preview = service.preview(5, 8);
         SongMergeService.FieldOption releaseDate = preview.fields().stream()

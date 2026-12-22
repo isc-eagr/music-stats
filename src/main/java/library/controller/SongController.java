@@ -1040,7 +1040,7 @@ public class SongController {
                                     HttpServletRequest request) {
         java.util.Set<Integer> impactedSongIds = songLinkService.saveLinkedSongs(id, linkedSongIds);
         if (appConfigService.isCombineLinkedSongsEnabled()) {
-            chartService.regenerateAffectedWeeklySongChartsForSongIds(impactedSongIds);
+            chartService.queueWeeklySongChartsForSongIds(impactedSongIds);
         }
         return DetailRedirects.backTo("/songs/" + id, request);
     }

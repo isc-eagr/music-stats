@@ -6,10 +6,10 @@
     <title>Playground - Music Stats</title>
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <link rel="stylesheet" th:href="@{/css/playground.css}">
-    <link th:if="${view == 'male'}" rel="stylesheet" th:href="@{/css/playground-male-facts.css(v=3)}">
+    <link th:if="${view == 'male'}" rel="stylesheet" th:href="@{/css/playground-male-facts.css(v=4)}">
     <th:block th:if="${view == 'reigns'}">
         <link rel="stylesheet" th:href="@{/css/detail-general.css(v=12)}">
-        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=20)}">
+        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=21)}">
         <link rel="stylesheet" th:href="@{/css/reigns.css(v=9)}">
         <script defer th:src="@{/js/detail-sort.js(v=2)}"></script>
     </th:block>
@@ -192,6 +192,7 @@
 </main>
 <script th:if="${view == 'activity'}" src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" defer></script>
 <script th:if="${view == 'activity'}" th:src="@{/js/share-chart-core.js(v=3)}" defer></script>
+<script th:if="${view == 'activity'}" th:src="@{/js/measure-colors.js}" defer></script>
 <script th:if="${view == 'activity'}" th:src="@{/js/breakdown-history.js(v=3)}" defer></script>
 <script>
     document.querySelectorAll('.heatmap-panel').forEach(panel => {

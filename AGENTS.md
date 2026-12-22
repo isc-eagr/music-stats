@@ -105,6 +105,14 @@ Filters are always displayed in alphabetical order for consistency.
 3. Match to songs using normalized lookup key: artist||album||song (lowercase, trimmed)
 4. Batch save in 2000-record transactions
 
+### Weekly charts (self-updating)
+Stored weekly charts always equal the plays; nobody generates them and there is no Generate button.
+- The ``weekly_chart_*`` triggers on Play and Song queue the weeks a change touches in ``chart_regeneration_pending``, whichever code path or script made it. ``WeeklyChartSyncService`` creates them at startup and re-ranks the queued weeks after every write request and once a minute; the week in progress waits until it ends. A daily check compares every week.
+- New code that writes plays or moves songs between albums needs no chart call. Something else that changes the ranking (like combining linked songs) must queue its weeks.
+- Ranking: plays, then earliest last play, then earliest first play that week, then lowest id (play dates only have minutes, so exact ties happen). A week goes by its Monday, so 1-6 January can sit in the old year's last week (``ChartService.weekKeySql``).
+- A trigger change needs a new trigger name plus the same text in ``db_consolidated.sql`` (``WeeklyChartSyncTest`` compares them).
+- Seasonal and yearly charts are hand-made and never touched by this.
+
 ### Date/Timezone Handling
 Play dates from Last.fm are converted from UTC to Mexico City timezone. See Play.setPlayDate() for pattern parsing logic.
 dd/MM/yyyy format is used throughout the application. mm/dd/yyyy should be avoided everywhere.
@@ -122,6 +130,14 @@ Images are never circular: no `border-radius: 50%` / `999px` and no `clip-path: 
 - **Albums and songs:** the square cover as is (`aspect-ratio: 1`), with `object-fit: cover`.
 - A shared thumb class that can show more than one type (e.g. `.rg-thumb` on the Reigns page) is square by default and gets a modifier for artists (`.rg-thumb.is-artist`).
 - Circles stay fine for non-image things: legend dots, spinners, round icon buttons, pills.
+
+### Measure colours (required)
+Genre, Ethnicity, Language and Country each have one colour, used everywhere a chart, tile or chip is coloured by that measure (the weekly chart breakdown tiles are the reference):
+- **Genre** `#c4b5fd` violet (subgenres use the same violet; chips may lighten it), **Ethnicity** `#fde047` yellow, **Language** `#5eead4` teal, **Country** `#e8c49a` tan.
+- Values of one measure are shades of its colour ranked by size: the biggest at full strength, fading evenly to 22% for the last, laid over the dark card (`#111114`). The breakdown tiles use fixed 20% steps with the same floor.
+- Greys: Other / the rest `#71717a`, Unknown `#52525b`, empty slices `#26272d`. Gender keeps its blue / pink and never uses these hues.
+- Defined in three places that must stay in step: the `--mc-*` variables in `static/css/global.css` (CSS uses `var(--mc-genre)` etc., with `color-mix` for tints), `static/js/measure-colors.js` (`MeasureColors.shade(measure, rank, count)`, reads those variables; load it before the chart script), and `library.util.MeasureColors` (server-drawn SVG such as the timeframe Mix over time).
+- Current users: breakdown tiles (`breakdowns.css`, chart pages and lists), Table view chips (`catalog-table.css`), timeframe / catalog list winner chips (`catalog-list.css`), Catalogs Share over time (`catalog-share-history.js`), timeframe detail Mix over time, Playground breakdown history, catalog detail Periods won, Male fun facts Where the men rule.
 
 ### Tables: floating headers (required)
 Every data table must keep its header row visible while scrolling, so the developer never has to scroll back up to read the columns. Apply it to every new table, server-rendered or built in JS:

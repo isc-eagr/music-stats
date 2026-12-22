@@ -43,7 +43,7 @@
     </div>
 </div>
 
-<!-- The Mix: one tab per catalog, every value as a row with each stat in its own sortable column (mix-table.js);
+<!-- The Mix: one tab per catalog plus the release years, every value as a row with each stat in its own sortable column (mix-table.js);
      rows open the Songs table. Artists, albums, songs, plays and time each get a count, its share, the male part and
      its share; the Show buttons keep one measure (Plays to start) with a bar per row for it, or all of them without bars,
      and light up the matching hero box. {@code compare} names the comparison period ("vs 2025") of the column with the
@@ -92,7 +92,7 @@
                     <span th:each="c : ${r.cells}" class="cd-bbar" th:attr="data-m=${c.measure}" th:style="|width: ${c.bar.barPct}%|"><i class="is-m" th:style="|width: ${c.bar.malePct}%|"></i><i class="is-o" th:style="|width: ${c.bar.otherPct}%|"></i><i class="is-f"></i></span>
                 </td>
                 <th:block th:each="c : ${r.cells}">
-                    <td th:attr="data-m=${c.measure},data-v=${c.raw}"><a class="cd-mix-n" th:href="@{${c.href}}" target="_blank"><b th:text="${c.value}">9,123</b></a></td>
+                    <td th:attr="data-m=${c.measure},data-v=${c.raw}"><a th:if="${c.href != null}" class="cd-mix-n" th:href="@{${c.href}}" target="_blank"><b th:text="${c.value}">9,123</b></a><b th:if="${c.href == null}" th:text="${c.value}">12</b></td>
                     <td th:attr="data-m=${c.measure},data-v=${c.raw}" th:text="${c.share} + '%'">45.82%</td>
                     <td class="is-male" th:attr="data-m=${c.measure},data-v=${c.maleRaw}"><a th:if="${c.maleHref != null}" class="cd-mix-n" th:href="@{${c.maleHref}}" target="_blank" th:text="${c.male}">8,742</a><span th:if="${c.maleHref == null}" th:text="${c.male}">0</span></td>
                     <td class="is-male" th:attr="data-m=${c.measure},data-v=${c.maleShare}" th:text="${c.malePct} + '%'">95.82%</td>
@@ -105,6 +105,21 @@
         <p th:if="${#lists.isEmpty(t.rows)}" class="cd-empty">Nothing here yet</p>
     </div>
 </section>
+
+<!-- One leader of a Number ones column (styles in top-lists.css): image, kind, name and plays; artists have no second name -->
+<th:block th:fragment="n1(x, kind, empty)">
+    <a th:if="${x != null}" class="tf-n1-it" th:href="@{${x.href}}" th:title="${x.name} + (${x.artist != null} ? ' · ' + ${x.artist} : '') + ' · ' + ${x.plays} + ' plays'">
+        <span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span>
+        <span class="tf-n1-k" th:text="${kind}">Album</span>
+        <b th:text="${x.name}">Un Verano Sin Ti</b>
+        <small><th:block th:if="${x.artist != null}" th:text="${x.artist} + ' · '">Bad Bunny · </th:block><span class="dt-num" th:text="${x.plays}">412</span></small>
+    </a>
+    <div th:if="${x == null}" class="tf-n1-it is-empty">
+        <span class="tf-im" th:classappend="${kind == 'Artist'} ? 'is-artist' : (${kind == 'Album'} ? 'cover-ph-album' : 'cover-ph-song')"></span>
+        <span class="tf-n1-k" th:text="${kind}">Album</span>
+        <small th:text="${empty}">No plays</small>
+    </div>
+</th:block>
 
 <!-- Where the page sits among its peers: by plays and by male share -->
 <section th:fragment="peers(caption, note, byPlays, byMale)" class="dt-card cd-card cd-peers">

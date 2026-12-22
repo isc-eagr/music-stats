@@ -3,7 +3,6 @@ package library.controller;
 import library.dto.AlbumChartRunDTO;
 import library.dto.BreakdownDTO;
 import library.dto.ChartEntryDTO;
-import library.dto.ChartGenerationProgressDTO;
 import library.dto.ChartRunDTO;
 import library.entity.Chart;
 import library.service.AppConfigService;
@@ -24,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -86,8 +86,8 @@ public class ChartsController {
         // No charts exist yet - show empty state
         model.addAttribute("currentSection", "weekly-charts");
         model.addAttribute("hasChart", false);
-        model.addAttribute("missingWeeksCount", chartService.getWeeksWithoutCharts().size());
         model.addAttribute("selectedView", selectedView);
+        model.addAttribute("currentWeekKey", chartService.getCurrentWeekPeriodKey());
         
         return "charts/weekly";
     }
@@ -101,6 +101,7 @@ public class ChartsController {
                               @RequestParam(required = false) String view,
                               Model model) {
         String selectedView = normalizeWeeklyView(view);
+        model.addAttribute("currentWeekKey", chartService.getCurrentWeekPeriodKey());
         Set<String> availableDates = buildWeeklyDateOptions(periodKey);
         String selectedDate = getWeeklyPeriodEndDate(periodKey);
         Optional<Chart> chartOpt = chartService.getChart("song", periodKey);
@@ -138,7 +139,6 @@ public class ChartsController {
                 model.addAttribute("formattedPeriod", formattedPeriod);
                 model.addAttribute("prevPeriodKey", prevChart.map(Chart::getPeriodKey).orElse(null));
                 model.addAttribute("nextPeriodKey", null); // No next from preview (already at current week)
-                model.addAttribute("missingWeeksCount", chartService.getWeeksWithoutCharts().size());
                 model.addAttribute("selectedView", selectedView);
                 model.addAttribute("availableDates", availableDates);
                 model.addAttribute("selectedDate", selectedDate);
@@ -159,7 +159,6 @@ public class ChartsController {
             model.addAttribute("hasChart", false);
             model.addAttribute("isPreview", false);
             model.addAttribute("periodKey", periodKey);
-            model.addAttribute("missingWeeksCount", chartService.getWeeksWithoutCharts().size());
             model.addAttribute("selectedView", selectedView);
             model.addAttribute("availableDates", availableDates);
             model.addAttribute("selectedDate", selectedDate);
@@ -209,7 +208,6 @@ public class ChartsController {
         model.addAttribute("prevPeriodKey", prevChart.map(Chart::getPeriodKey).orElse(null));
         model.addAttribute("nextPeriodKey", nextPeriodKey);
         model.addAttribute("nextIsPreview", nextIsPreview);
-        model.addAttribute("missingWeeksCount", chartService.getWeeksWithoutCharts().size());
         model.addAttribute("selectedView", selectedView);
         model.addAttribute("availableDates", availableDates);
         model.addAttribute("selectedDate", selectedDate);
@@ -380,110 +378,6 @@ public class ChartsController {
     }
 
     /**
-     * API: Generate chart for a specific week (both songs and albums).
-     */
-    @PostMapping("/generate/{periodKey}")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> generateChart(@PathVariable String periodKey) {
-        try {
-            chartService.generateWeeklyCharts(periodKey);
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", true);
-            response.put("periodKey", periodKey);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", false);
-            response.put("error", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
-    }
-    
-    /**
-     * API: Start bulk generation of all missing charts.
-     */
-    @PostMapping("/generate-all")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> generateAllCharts() {
-        try {
-            String sessionId = chartService.startBulkGeneration();
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", true);
-            response.put("sessionId", sessionId);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", false);
-            response.put("error", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
-    }
-    
-    /**
-     * API: Get progress of bulk generation.
-     */
-    @GetMapping("/generate-all/progress/{sessionId}")
-    @ResponseBody
-    public ResponseEntity<ChartGenerationProgressDTO> getGenerationProgress(@PathVariable String sessionId) {
-        ChartGenerationProgressDTO progress = chartService.getGenerationProgress(sessionId);
-        return ResponseEntity.ok(progress);
-    }
-    
-    /**
-     * API: Regenerate chart for a specific week (deletes and recreates).
-     */
-    @PostMapping("/regenerate/{periodKey}")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> regenerateChart(@PathVariable String periodKey) {
-        try {
-            chartService.deleteWeeklyCharts(periodKey);
-            chartService.generateWeeklyCharts(periodKey);
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", true);
-            response.put("periodKey", periodKey);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", false);
-            response.put("error", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
-    }
-
-    /**
-     * API: Start bulk regeneration of ALL existing weekly charts.
-     * This deletes all existing charts and regenerates them from scratch.
-     */
-    @PostMapping("/regenerate-all")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> regenerateAllCharts() {
-        try {
-            String sessionId = chartService.startBulkRegeneration();
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", true);
-            response.put("sessionId", sessionId);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", false);
-            response.put("error", e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-        }
-    }
-
-    /**
-     * API: Get count of existing weekly charts (for regeneration confirmation).
-     */
-    @GetMapping("/weekly/count")
-    @ResponseBody
-    public ResponseEntity<Map<String, Object>> getWeeklyChartsCount() {
-        int count = chartService.getWeeksWithCharts().size();
-        Map<String, Object> response = new HashMap<>();
-        response.put("count", count);
-        return ResponseEntity.ok(response);
-    }
-
-    /**
      * API: Get #1 song image for a week.
      */
     @GetMapping("/weekly/{periodKey}/image")
@@ -499,36 +393,16 @@ public class ChartsController {
     }
     
     /**
-     * Navigate to chart by date - finds the week containing the given date.
-     * Uses SQLite's %W week numbering convention to match how charts are stored:
-     * - Week 00: Days before the first Monday of the year
-     * - Week 01: Starts from the first Monday of the year
-     * - Week N: Starts from first Monday + (N-1)*7 days
+     * Navigate to chart by date: the week of that date's Monday, so 1-6 January can be the last week of the old year.
      */
     @GetMapping("/weekly/by-date")
     public String weeklyChartByDate(@RequestParam String date,
                                     @RequestParam(required = false) String view) {
-        // Convert date to week period key (YYYY-WXX format) matching SQLite's %W
         try {
-            java.time.LocalDate localDate = java.time.LocalDate.parse(date);
-            int year = localDate.getYear();
+            LocalDate monday = LocalDate.parse(date).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            LocalDate firstMonday = LocalDate.of(monday.getYear(), 1, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
             String selectedView = normalizeWeeklyView(view);
-            
-            // Find the first Monday of the year (SQLite's %W week 01)
-            java.time.LocalDate jan1 = java.time.LocalDate.of(year, 1, 1);
-            java.time.LocalDate firstMonday = jan1.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-            
-            int week;
-            if (localDate.isBefore(firstMonday)) {
-                // Date is before first Monday = week 00
-                week = 0;
-            } else {
-                // Calculate which week based on days since first Monday
-                long daysSinceFirstMonday = java.time.temporal.ChronoUnit.DAYS.between(firstMonday, localDate);
-                week = (int) (daysSinceFirstMonday / 7) + 1;
-            }
-            
-            String periodKey = String.format("%d-W%02d", year, week);
+            String periodKey = String.format("%d-W%02d", monday.getYear(), ChronoUnit.WEEKS.between(firstMonday, monday) + 1);
             return "redirect:/charts/weekly/" + periodKey + ("albums".equals(selectedView) ? "?view=albums" : "");
         } catch (Exception e) {
             return "redirect:/charts/weekly" + ("albums".equals(normalizeWeeklyView(view)) ? "?view=albums" : "");

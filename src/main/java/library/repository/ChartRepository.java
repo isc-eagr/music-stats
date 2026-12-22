@@ -19,11 +19,6 @@ public interface ChartRepository extends JpaRepository<Chart, Integer> {
     Optional<Chart> findByChartTypeAndPeriodKey(String chartType, String periodKey);
     
     /**
-     * Check if a chart exists for a given type and period.
-     */
-    boolean existsByChartTypeAndPeriodKey(String chartType, String periodKey);
-    
-    /**
      * Find all period keys that have charts for a given type.
      */
     @Query("SELECT c.periodKey FROM Chart c WHERE c.chartType = :chartType")

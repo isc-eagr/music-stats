@@ -152,6 +152,7 @@ final class TestDatabaseSupport implements AutoCloseable {
                     period_key TEXT NOT NULL,
                     period_start_date TEXT NOT NULL,
                     period_end_date TEXT,
+                    generated_date TEXT,
                     is_finalized INTEGER DEFAULT 0
                 )
                 """,
