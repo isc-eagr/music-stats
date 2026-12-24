@@ -5,7 +5,6 @@ import library.dto.BreakdownDTO;
 import library.dto.ChartEntryDTO;
 import library.dto.ChartRunDTO;
 import library.entity.Chart;
-import library.service.AppConfigService;
 import library.service.BillboardHot100Service;
 import library.service.ChartOverviewService;
 import library.service.ChartService;
@@ -45,30 +44,28 @@ public class ChartsController {
     private static final int WEEKLY_PREVIEW_CONTENDER_COUNT = 30;
 
     private final ChartService chartService;
-    private final AppConfigService appConfigService;
     private final BillboardHot100Service billboardHot100Service;
     private final PcService pcService;
     private final TrlService trlService;
     private final SeasonalWallService seasonalWallService;
     private final PeriodChartService periodChartService;
 
-    public ChartsController(ChartService chartService, AppConfigService appConfigService, BillboardHot100Service billboardHot100Service,
+    public ChartsController(ChartService chartService, BillboardHot100Service billboardHot100Service,
                              PcService pcService, TrlService trlService) {
-        this(chartService, appConfigService, billboardHot100Service, pcService, trlService, null, null);
+        this(chartService, billboardHot100Service, pcService, trlService, null, null);
     }
 
     @Autowired
-    public ChartsController(ChartService chartService, AppConfigService appConfigService, BillboardHot100Service billboardHot100Service,
+    public ChartsController(ChartService chartService, BillboardHot100Service billboardHot100Service,
                              PcService pcService, TrlService trlService,
                              SeasonalWallService seasonalWallService, PeriodChartService periodChartService) {
         this.chartService = chartService;
-        this.appConfigService = appConfigService;
         this.billboardHot100Service = billboardHot100Service;
         this.pcService = pcService;
         this.trlService = trlService;
         this.seasonalWallService = seasonalWallService;
         this.periodChartService = periodChartService;
-}
+    }
     
     /**
      * Weekly charts landing page - redirects to latest chart or shows empty state.
@@ -447,7 +444,7 @@ public class ChartsController {
      * Seasonal charts landing page - redirects to latest chart.
      */
     @GetMapping("/seasonal")
-    public String seasonalCharts(Model model) {
+    public String seasonalCharts() {
         Optional<Chart> latestChart = chartService.getLatestSeasonalYearlyChart("seasonal", "song");
         
         if (latestChart.isPresent()) {
@@ -523,7 +520,7 @@ public class ChartsController {
         model.addAttribute("allSeasons", chartService.getAllSeasonsWithData());
         model.addAttribute("seasonNames", SeasonalWallService.SEASONS);
         return renderPeriodChart(model, "seasonal", periodKey, songChart, albumChart, songEntries, albumEntries,
-                extraSongEntries, isComplete, canFinalize, prevPeriodKey, nextPeriodKey);
+                extraSongEntries, canFinalize, prevPeriodKey, nextPeriodKey);
     }
     
     /**
@@ -533,7 +530,7 @@ public class ChartsController {
      */
     private String renderPeriodChart(Model model, String periodType, String periodKey, Chart songChart, Chart albumChart,
                                      List<ChartEntryDTO> songEntries, List<ChartEntryDTO> albumEntries,
-                                     List<ChartEntryDTO> extraSongEntries, boolean isComplete, boolean canFinalize,
+                                     List<ChartEntryDTO> extraSongEntries, boolean canFinalize,
                                      String prevPeriodKey, String nextPeriodKey) {
         String start = songChart.getPeriodStartDate();
         String end = songChart.getPeriodEndDate();
@@ -561,7 +558,6 @@ public class ChartsController {
         model.addAttribute("albumSummary", periodChartService.summary(albumEntries, albumStats, true));
         model.addAttribute("songBreakdowns", BreakdownDTO.forEntries(songEntries));
         model.addAttribute("albumBreakdowns", BreakdownDTO.forEntries(albumEntries));
-        model.addAttribute("isComplete", isComplete);
         model.addAttribute("canFinalize", canFinalize);
         model.addAttribute("songChartFinalized", Boolean.TRUE.equals(songChart.getIsFinalized()));
         model.addAttribute("albumChartFinalized", Boolean.TRUE.equals(albumChart.getIsFinalized()));
@@ -726,7 +722,7 @@ public class ChartsController {
      * Yearly charts landing page - redirects to latest chart.
      */
     @GetMapping("/yearly")
-    public String yearlyCharts(Model model) {
+    public String yearlyCharts() {
         Optional<Chart> latestChart = chartService.getLatestSeasonalYearlyChart("yearly", "song");
         
         if (latestChart.isPresent()) {
@@ -796,7 +792,7 @@ public class ChartsController {
                 .filter(key -> chartService.hasChart("seasonal", "song", key))
                 .toList());
         return renderPeriodChart(model, "yearly", periodKey, songChart, albumChart, songEntries, albumEntries,
-                List.of(), isComplete, canFinalize, prevPeriodKey, nextPeriodKey);
+                List.of(), canFinalize, prevPeriodKey, nextPeriodKey);
     }
     
     /**
@@ -931,7 +927,6 @@ public class ChartsController {
     /** Seasonal / Yearly overview: the Season wall for songs and albums, one all-artist board for artists. */
     private String renderSeasonalWall(String periodType, String overviewTab, boolean includeFeatured, Model model) {
         model.addAttribute("currentSection", "yearly".equals(periodType) ? "yearly-overview-charts" : "seasonal-overview-charts");
-        model.addAttribute("periodType", periodType);
         model.addAttribute("overviewTab", overviewTab);
         model.addAttribute("charts", ChartOverviewService.Chart.values());
         if ("artist".equals(overviewTab)) {

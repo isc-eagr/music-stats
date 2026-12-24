@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Detail pages of the secondary catalogs: /genres/{id}, /subgenres/{id}, /languages/{id}, /ethnicities/{id}, /countries/{name}.
- * Optional filters narrow the page to a slice: other catalogs, gender, release
- * and listen years, several values each (?genre=5&genre=7&gender=2&listenYear=2024).
+ * The Library page: any combination of catalogs, genders, release and listen years, several values each
+ * (/library?genre=5&genre=7&gender=2&listenYear=2024), or the whole library with nothing picked. The page each catalog
+ * value used to have (/genres/{id}, /countries/{name}...) redirects there with that value picked, keeping its filters.
  */
 @Controller
 public class CatalogDetailController {
@@ -26,36 +26,42 @@ public class CatalogDetailController {
         this.catalogDetailService = catalogDetailService;
     }
 
+    @GetMapping(CatalogDetailService.PAGE)
+    public String library(@RequestParam MultiValueMap<String, String> params, Model model) {
+        var detail = catalogDetailService.build(CatalogFilters.from(null, params));
+        // A page about one value lights up its own catalog in the menu
+        model.addAttribute("currentSection", detail.about() == null ? "library" : detail.about().path());
+        model.addAttribute("d", detail);
+        return "catalog/detail";
+    }
+
     @GetMapping("/genres/{id}")
-    public String genre(@PathVariable String id, @RequestParam MultiValueMap<String, String> params, Model model) {
-        return render(Dimension.GENRE, id, params, model);
+    public String genre(@PathVariable String id, @RequestParam MultiValueMap<String, String> params) {
+        return redirect(Dimension.GENRE, id, params);
     }
 
     @GetMapping("/subgenres/{id}")
-    public String subgenre(@PathVariable String id, @RequestParam MultiValueMap<String, String> params, Model model) {
-        return render(Dimension.SUBGENRE, id, params, model);
+    public String subgenre(@PathVariable String id, @RequestParam MultiValueMap<String, String> params) {
+        return redirect(Dimension.SUBGENRE, id, params);
     }
 
     @GetMapping("/languages/{id}")
-    public String language(@PathVariable String id, @RequestParam MultiValueMap<String, String> params, Model model) {
-        return render(Dimension.LANGUAGE, id, params, model);
+    public String language(@PathVariable String id, @RequestParam MultiValueMap<String, String> params) {
+        return redirect(Dimension.LANGUAGE, id, params);
     }
 
     @GetMapping("/ethnicities/{id}")
-    public String ethnicity(@PathVariable String id, @RequestParam MultiValueMap<String, String> params, Model model) {
-        return render(Dimension.ETHNICITY, id, params, model);
+    public String ethnicity(@PathVariable String id, @RequestParam MultiValueMap<String, String> params) {
+        return redirect(Dimension.ETHNICITY, id, params);
     }
 
     @GetMapping("/countries/{name}")
-    public String country(@PathVariable String name, @RequestParam MultiValueMap<String, String> params, Model model) {
-        return render(Dimension.COUNTRY, name, params, model);
+    public String country(@PathVariable String name, @RequestParam MultiValueMap<String, String> params) {
+        return redirect(Dimension.COUNTRY, name, params);
     }
 
-    private String render(Dimension dimension, String key, MultiValueMap<String, String> params, Model model) {
-        var detail = catalogDetailService.build(dimension, key, CatalogFilters.from(dimension, params))
+    private String redirect(Dimension dimension, String key, MultiValueMap<String, String> params) {
+        return "redirect:" + catalogDetailService.pageOf(dimension, key, params)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, dimension.label + " not found"));
-        model.addAttribute("currentSection", dimension.path);
-        model.addAttribute("d", detail);
-        return "catalog/detail";
     }
 }

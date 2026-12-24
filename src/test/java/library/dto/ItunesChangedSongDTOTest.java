@@ -31,7 +31,7 @@ class ItunesChangedSongDTOTest {
 
     @Test
     void rowFlagsIgnoreCaseButKeepRealChanges() {
-        ItunesChangedSongDTO dto = new ItunesChangedSongDTO("PID",
+        ItunesChangedSongDTO dto = new ItunesChangedSongDTO(
             "gorillaz", null, "demon days", "Dirty Harry", "Pop",
             "Gorillaz", null, "Demon Days", "Dirty Harry (feat. Bootie Brown)", "POP",
             1, 2005, true, 1L, 230_000, 230_400);

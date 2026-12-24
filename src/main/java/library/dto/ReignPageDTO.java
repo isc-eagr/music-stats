@@ -53,7 +53,7 @@ public record ReignPageDTO(
     }
 
     /** Share of the days spent at one spot by male and female items (genres weighted by their plays split). */
-    public record GenderSplit(int position, int malePct, int femalePct, int maleDays, int femaleDays) {
+    public record GenderSplit(int position, int malePct, int femalePct, int maleDays) {
     }
 
     public record SnapshotRow(int rank, String start, String end, int days, double barPct, boolean current,

@@ -472,7 +472,6 @@
                         const itemArtist = efNormalizeForMatch(item.artistName);
                         const itemTitle = efNormalizeForMatch(item.title);
                         const itemFull = itemArtist + itemTitle;  // Combined
-                        const itemTitleFuzzy = efRemoveVariationKeywords(item.title);
                         
                         let score = 0;
                         let matchType = 'none';

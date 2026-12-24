@@ -2,28 +2,46 @@ package library.service;
 
 import jakarta.annotation.PostConstruct;
 import library.dto.LinkedSongDTO;
+import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class SongLinkService {
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Pattern VARIANT_PATTERN = Pattern.compile(
             "(?i)\\b(remix|demo|alternate|alternative|version|edit|radio edit|single edit|club mix|mix|live|acoustic|remaster(?:ed)?|re-record(?:ed)?|instrumental|karaoke|sped up|slowed|deluxe|bonus|feat\\.?|ft\\.?)\\b");
+
+    private record Version(int id, Integer groupId, String name, String releaseDate, String firstPlay) {
+    }
+
+    /**
+     * The main version comes first: the cleanest title, then the earliest release, the earliest first play, the name
+     * and the id. Lists, pages and charts all pick it here, so they always agree.
+     */
+    private static final Comparator<Version> MAIN_FIRST = Comparator
+            .comparingInt((Version song) -> cleanTitleScore(song.name()))
+            .thenComparing(Version::releaseDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Version::firstPlay, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Version::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+            .thenComparingInt(Version::id);
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -66,41 +84,14 @@ public class SongLinkService {
         if (songIds == null || songIds.isEmpty()) {
             return Map.of();
         }
-        if (songIds.size() > 900) {
-            Set<Integer> requestedSongIds = new HashSet<>(songIds);
-            return jdbcTemplate.query(
-                    "SELECT song_id, group_id FROM song_link_group_member",
-                    rs -> {
-                        java.util.Map<Integer, Integer> result = new java.util.HashMap<>();
-                        while (rs.next()) {
-                            int songId = rs.getInt("song_id");
-                            if (requestedSongIds.contains(songId)) {
-                                result.put(songId, rs.getInt("group_id"));
-                            }
-                        }
-                        return result;
-                    }
-            );
-        }
-        String placeholders = String.join(",", songIds.stream().map(id -> "?").toList());
-        return jdbcTemplate.query(
-                "SELECT song_id, group_id FROM song_link_group_member WHERE song_id IN (" + placeholders + ")",
-                rs -> {
-                    java.util.Map<Integer, Integer> result = new java.util.HashMap<>();
-                    while (rs.next()) {
-                        result.put(rs.getInt("song_id"), rs.getInt("group_id"));
-                    }
-                    return result;
-                },
-                songIds.toArray()
-        );
-    }
-
-    public List<Integer> getAllLinkedSongIds() {
-        return jdbcTemplate.queryForList(
-                "SELECT song_id FROM song_link_group_member ORDER BY song_id",
-                Integer.class
-        );
+        Set<Integer> requestedSongIds = new HashSet<>(songIds);
+        Map<Integer, Integer> result = new HashMap<>();
+        jdbcTemplate.query("SELECT song_id, group_id FROM song_link_group_member", rs -> {
+            if (requestedSongIds.contains(rs.getInt("song_id"))) {
+                result.put(rs.getInt("song_id"), rs.getInt("group_id"));
+            }
+        });
+        return result;
     }
 
     public List<LinkedSongDTO> getLinkedSongs(Integer songId) {
@@ -134,48 +125,61 @@ public class SongLinkService {
             return dto;
         }, ids.toArray());
 
-        Integer cleanestId = chooseCleanestSongId(songs);
-        songs.forEach(song -> song.setCleanest(song.getId().equals(cleanestId)));
+        Integer mainId = chooseMainSongId(ids);
+        songs.forEach(song -> song.setCleanest(song.getId().equals(mainId)));
         songs.sort(Comparator.comparing((LinkedSongDTO song) -> !Boolean.TRUE.equals(song.getCleanest()))
                 .thenComparing(LinkedSongDTO::getName, String.CASE_INSENSITIVE_ORDER));
         return songs;
     }
 
-    public Integer chooseCleanestSongId(List<LinkedSongDTO> songs) {
-        LinkedSongDTO representative = chooseRepresentativeSong(songs, LinkedSongDTO::getId, LinkedSongDTO::getName);
-        return representative != null ? representative.getId() : null;
-        }
-
-        public <T> T chooseRepresentativeSong(List<T> songs, Function<T, Integer> idExtractor, Function<T, String> nameExtractor) {
-        if (songs == null || songs.isEmpty()) {
+    /** The main version among these songs (some or all versions of one song), or null when there are none. */
+    public Integer chooseMainSongId(Collection<Integer> songIds) {
+        if (songIds == null || songIds.isEmpty()) {
             return null;
         }
-
-        List<Integer> songIds = songs.stream()
-            .map(idExtractor)
-            .filter(id -> id != null)
-            .distinct()
-            .toList();
-        Map<Integer, RepresentativeSongMetadata> metadataBySongId = getRepresentativeSongMetadata(songIds);
-
-        return songs.stream()
-            .min(Comparator.comparingInt((T song) -> cleanTitleScore(nameExtractor.apply(song)))
-                .thenComparing(song -> getReleaseDate(metadataBySongId, idExtractor.apply(song)), Comparator.nullsLast(LocalDate::compareTo))
-                .thenComparing(song -> getFirstPlayDate(metadataBySongId, idExtractor.apply(song)), Comparator.nullsLast(LocalDate::compareTo))
-                .thenComparing(song -> {
-                    String name = nameExtractor.apply(song);
-                    return name == null ? "" : name;
-                }, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(idExtractor, Comparator.nullsLast(Integer::compareTo)))
-            .orElse(null);
+        return loadVersions("s.id IN (SELECT value FROM json_each(?))", songIds.toString()).stream()
+                .min(MAIN_FIRST).map(Version::id).orElse(null);
     }
 
-    public int cleanTitleScore(String name) {
+    /** The row of the main version among these rows of one song. */
+    public <T> T chooseRepresentativeSong(List<T> songs, Function<T, Integer> idExtractor) {
+        Integer mainId = chooseMainSongId(songs.stream().map(idExtractor).filter(Objects::nonNull).toList());
+        return songs.stream().filter(song -> Objects.equals(idExtractor.apply(song), mainId))
+                .findFirst().orElse(songs.getFirst());
+    }
+
+    /** Every linked song counting under the main version of its group. */
+    public SongVersions mainVersions() {
+        Map<Integer, List<Version>> groups = loadVersions("m.group_id IS NOT NULL").stream()
+                .collect(Collectors.groupingBy(Version::groupId));
+        Map<Integer, Integer> entries = new HashMap<>();
+        for (List<Version> versions : groups.values()) {
+            int mainId = versions.stream().min(MAIN_FIRST).orElseThrow().id();
+            versions.forEach(version -> entries.put(version.id(), mainId));
+        }
+        return new SongVersions(entries);
+    }
+
+    /** The versions among these songs a list leaves out because the main one among them stands for the song. */
+    public Set<Integer> hiddenVersions(Collection<Integer> songIds) {
+        Set<Integer> hidden = new LinkedHashSet<>();
+        if (songIds.isEmpty()) {
+            return hidden;
+        }
+        Set<Integer> shownGroups = new HashSet<>();
+        loadVersions("m.group_id IS NOT NULL AND s.id IN (SELECT value FROM json_each(?))", songIds.toString()).stream()
+                .sorted(MAIN_FIRST)
+                .filter(version -> !shownGroups.add(version.groupId()))
+                .forEach(version -> hidden.add(version.id()));
+        return hidden;
+    }
+
+    static int cleanTitleScore(String name) {
         if (name == null) {
             return 1000;
         }
         int score = name.length();
-        java.util.regex.Matcher matcher = VARIANT_PATTERN.matcher(name);
+        Matcher matcher = VARIANT_PATTERN.matcher(name);
         while (matcher.find()) {
             score += 200;
         }
@@ -185,66 +189,53 @@ public class SongLinkService {
         return score;
     }
 
+    /**
+     * Saves the versions listed on a song's page. A newly added song brings the versions it already has, so no link is
+     * lost. A version taken off the list stops being linked; taking all of them off only takes this song out, and the
+     * others stay linked together. Returns every song whose group may have changed.
+     */
     @Transactional
     public Set<Integer> saveLinkedSongs(Integer songId, List<Integer> requestedSongIds) {
-        Set<Integer> impactedSongIds = new LinkedHashSet<>(getLinkedSongIds(songId));
-        Set<Integer> desired = new LinkedHashSet<>();
-        desired.add(songId);
+        Set<Integer> requested = new LinkedHashSet<>();
         if (requestedSongIds != null) {
-            for (Integer requestedId : requestedSongIds) {
-                if (requestedId != null) {
-                    desired.add(requestedId);
-                    impactedSongIds.addAll(getLinkedSongIds(requestedId));
-                }
-            }
+            requestedSongIds.stream().filter(id -> id != null && !id.equals(songId)).forEach(requested::add);
+        }
+        Set<Integer> current = new LinkedHashSet<>(getLinkedSongIds(songId));
+        Set<Integer> impacted = new LinkedHashSet<>(current);
+        current.remove(songId);
+
+        if (requested.stream().noneMatch(current::contains)) {
+            removeSong(songId);
+        } else {
+            current.stream().filter(id -> !requested.contains(id)).forEach(this::removeSong);
         }
 
-        Integer groupId = null;
-        for (Integer desiredId : desired) {
-            groupId = getGroupId(desiredId);
-            if (groupId != null) {
-                break;
-            }
+        Set<Integer> members = new LinkedHashSet<>();
+        members.add(songId);
+        for (Integer id : requested) {
+            members.add(id);
+            members.addAll(getLinkedSongIds(id));
         }
-        if (groupId == null && desired.size() > 1) {
-            groupId = createGroup();
+        impacted.addAll(members);
+        if (members.size() > 1) {
+            linkTogether(members);
         }
+        return impacted;
+    }
 
-        Set<Integer> groupsToClean = new HashSet<>();
-        for (Integer impactedId : impactedSongIds) {
-            Integer existingGroupId = getGroupId(impactedId);
-            if (existingGroupId != null) {
-                groupsToClean.add(existingGroupId);
-            }
+    /** Puts these songs in one group, reusing a group one of them is already in. */
+    private void linkTogether(Set<Integer> songIds) {
+        Integer groupId = songIds.stream().map(this::getGroupId).filter(Objects::nonNull).findFirst()
+                .orElseGet(this::createGroup);
+        String now = now();
+        for (Integer songId : songIds) {
+            jdbcTemplate.update("""
+                    INSERT INTO song_link_group_member (group_id, song_id, created_at) VALUES (?, ?, ?)
+                    ON CONFLICT(song_id) DO UPDATE SET group_id = excluded.group_id
+                    """, groupId, songId, now);
         }
-        for (Integer desiredId : desired) {
-            Integer existingGroupId = getGroupId(desiredId);
-            if (existingGroupId != null) {
-                groupsToClean.add(existingGroupId);
-            }
-        }
-
-        if (!groupsToClean.isEmpty()) {
-            String placeholders = String.join(",", groupsToClean.stream().map(id -> "?").toList());
-            jdbcTemplate.update("DELETE FROM song_link_group_member WHERE group_id IN (" + placeholders + ")", groupsToClean.toArray());
-        }
-
-        if (desired.size() > 1) {
-            String now = now();
-            for (Integer desiredId : desired) {
-                jdbcTemplate.update(
-                        "INSERT OR REPLACE INTO song_link_group_member (group_id, song_id, created_at) VALUES (?, ?, ?)",
-                        groupId,
-                        desiredId,
-                        now
-                );
-            }
-            jdbcTemplate.update("UPDATE song_link_group SET updated_at = ? WHERE id = ?", now, groupId);
-        }
-
-        cleanupEmptyGroups(groupsToClean);
-        impactedSongIds.addAll(desired);
-        return impactedSongIds;
+        jdbcTemplate.update("UPDATE song_link_group SET updated_at = ? WHERE id = ?", now, groupId);
+        jdbcTemplate.update("DELETE FROM song_link_group WHERE id NOT IN (SELECT group_id FROM song_link_group_member)");
     }
 
     /** Takes a song out of its link group; a group left with a single song is dissolved. */
@@ -261,6 +252,18 @@ public class SongLinkService {
             jdbcTemplate.update("DELETE FROM song_link_group_member WHERE group_id = ?", groupId);
             jdbcTemplate.update("DELETE FROM song_link_group WHERE id = ?", groupId);
         }
+    }
+
+    /** Drops the links of songs that no longer exist. Returns the versions they were linked to. */
+    @Transactional
+    public Set<Integer> removeDeletedSongs() {
+        List<Integer> deleted = jdbcTemplate.queryForList(
+                "SELECT song_id FROM song_link_group_member WHERE song_id NOT IN (SELECT id FROM Song)", Integer.class);
+        Set<Integer> versions = new LinkedHashSet<>();
+        deleted.forEach(id -> versions.addAll(getLinkedSongIds(id)));
+        deleted.forEach(this::removeSong);
+        deleted.forEach(versions::remove);
+        return versions;
     }
 
     public List<String> getAffectedWeeklyPeriodKeysForLinkedSongs() {
@@ -295,15 +298,9 @@ public class SongLinkService {
     }
 
     private Integer getGroupId(Integer songId) {
-        try {
-            return jdbcTemplate.queryForObject(
-                    "SELECT group_id FROM song_link_group_member WHERE song_id = ?",
-                    Integer.class,
-                    songId
-            );
-        } catch (Exception ignored) {
-            return null;
-        }
+        List<Integer> groupIds = jdbcTemplate.queryForList(
+                "SELECT group_id FROM song_link_group_member WHERE song_id = ?", Integer.class, songId);
+        return groupIds.isEmpty() ? null : groupIds.getFirst();
     }
 
     private Integer createGroup() {
@@ -312,35 +309,8 @@ public class SongLinkService {
         return jdbcTemplate.queryForObject("SELECT last_insert_rowid()", Integer.class);
     }
 
-    private void cleanupEmptyGroups(Set<Integer> groupIds) {
-        if (groupIds == null || groupIds.isEmpty()) {
-            return;
-        }
-        List<Integer> emptyGroups = new ArrayList<>();
-        for (Integer groupId : groupIds) {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM song_link_group_member WHERE group_id = ?",
-                    Integer.class,
-                    groupId
-            );
-            if (count == null || count == 0) {
-                emptyGroups.add(groupId);
-            }
-        }
-        if (!emptyGroups.isEmpty()) {
-            String placeholders = String.join(",", emptyGroups.stream().map(id -> "?").toList());
-            jdbcTemplate.update("DELETE FROM song_link_group WHERE id IN (" + placeholders + ")", emptyGroups.toArray());
-        }
-    }
-
-    private int count(String value, char character) {
-        int count = 0;
-        for (int i = 0; i < value.length(); i++) {
-            if (value.charAt(i) == character) {
-                count++;
-            }
-        }
-        return count;
+    private static int count(String value, char character) {
+        return (int) value.chars().filter(c -> c == character).count();
     }
 
     private String formatLength(Integer lengthSeconds) {
@@ -354,50 +324,15 @@ public class SongLinkService {
         return LocalDateTime.now().format(TIMESTAMP_FORMAT);
     }
 
-    private Map<Integer, RepresentativeSongMetadata> getRepresentativeSongMetadata(List<Integer> songIds) {
-        if (songIds == null || songIds.isEmpty()) {
-            return Map.of();
-        }
-
-        String placeholders = String.join(",", songIds.stream().map(id -> "?").toList());
+    private List<Version> loadVersions(String condition, Object... params) {
         return jdbcTemplate.query("""
-                SELECT s.id,
-                       DATE(s.release_date) as release_date,
-                       MIN(DATE(p.play_date)) as first_play_date
+                SELECT s.id, m.group_id, s.name, DATE(COALESCE(s.release_date, al.release_date)) AS release_date,
+                       (SELECT MIN(DATE(p.play_date)) FROM Play p WHERE p.song_id = s.id) AS first_play
                 FROM Song s
-                LEFT JOIN Play p ON p.song_id = s.id
-                WHERE s.id IN (%s)
-                GROUP BY s.id, s.release_date
-                """.formatted(placeholders), rs -> {
-            java.util.Map<Integer, RepresentativeSongMetadata> result = new java.util.HashMap<>();
-            while (rs.next()) {
-                Integer songId = rs.getInt("id");
-                result.put(songId, new RepresentativeSongMetadata(
-                        parseIsoDate(rs.getString("release_date")),
-                        parseIsoDate(rs.getString("first_play_date"))
-                ));
-            }
-            return result;
-        }, songIds.toArray());
-    }
-
-    private LocalDate getReleaseDate(Map<Integer, RepresentativeSongMetadata> metadataBySongId, Integer songId) {
-        RepresentativeSongMetadata metadata = metadataBySongId.get(songId);
-        return metadata != null ? metadata.releaseDate() : null;
-    }
-
-    private LocalDate getFirstPlayDate(Map<Integer, RepresentativeSongMetadata> metadataBySongId, Integer songId) {
-        RepresentativeSongMetadata metadata = metadataBySongId.get(songId);
-        return metadata != null ? metadata.firstPlayDate() : null;
-    }
-
-    private LocalDate parseIsoDate(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return LocalDate.parse(value);
-    }
-
-    private record RepresentativeSongMetadata(LocalDate releaseDate, LocalDate firstPlayDate) {
+                LEFT JOIN song_link_group_member m ON m.song_id = s.id
+                LEFT JOIN Album al ON al.id = s.album_id
+                WHERE %s
+                """.formatted(condition), (rs, i) -> new Version(rs.getInt("id"), (Integer) rs.getObject("group_id"),
+                rs.getString("name"), rs.getString("release_date"), rs.getString("first_play")), params);
     }
 }

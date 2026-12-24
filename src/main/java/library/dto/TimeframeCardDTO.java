@@ -49,13 +49,9 @@ public class TimeframeCardDTO {
     private Long otherTimeListened;
     
     // Winning attributes (the one with most plays in this period)
-    private Integer winningGenderId;
     private String winningGenderName;
-    private Integer winningGenreId;
     private String winningGenreName;
-    private Integer winningEthnicityId;
     private String winningEthnicityName;
-    private Integer winningLanguageId;
     private String winningLanguageName;
     private String winningCountry;
     
@@ -349,28 +345,12 @@ public class TimeframeCardDTO {
         this.otherTimeListened = otherTimeListened;
     }
 
-    public Integer getWinningGenderId() {
-        return winningGenderId;
-    }
-
-    public void setWinningGenderId(Integer winningGenderId) {
-        this.winningGenderId = winningGenderId;
-    }
-
     public String getWinningGenderName() {
         return winningGenderName;
     }
 
     public void setWinningGenderName(String winningGenderName) {
         this.winningGenderName = winningGenderName;
-    }
-
-    public Integer getWinningGenreId() {
-        return winningGenreId;
-    }
-
-    public void setWinningGenreId(Integer winningGenreId) {
-        this.winningGenreId = winningGenreId;
     }
 
     public String getWinningGenreName() {
@@ -381,28 +361,12 @@ public class TimeframeCardDTO {
         this.winningGenreName = winningGenreName;
     }
 
-    public Integer getWinningEthnicityId() {
-        return winningEthnicityId;
-    }
-
-    public void setWinningEthnicityId(Integer winningEthnicityId) {
-        this.winningEthnicityId = winningEthnicityId;
-    }
-
     public String getWinningEthnicityName() {
         return winningEthnicityName;
     }
 
     public void setWinningEthnicityName(String winningEthnicityName) {
         this.winningEthnicityName = winningEthnicityName;
-    }
-
-    public Integer getWinningLanguageId() {
-        return winningLanguageId;
-    }
-
-    public void setWinningLanguageId(Integer winningLanguageId) {
-        this.winningLanguageId = winningLanguageId;
     }
 
     public String getWinningLanguageName() {

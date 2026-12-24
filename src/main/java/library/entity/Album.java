@@ -48,22 +48,6 @@ public class Album {
     @Column(name = "update_date")
     private Timestamp updateDate;
     
-    // Transient fields for display
-    @Transient
-    private String artistName;
-    
-    @Transient
-    private String genreName;
-    
-    @Transient
-    private String subgenreName;
-    
-    @Transient
-    private String languageName;
-    
-    @Transient
-    private Integer songCount;
-    
     // Transient fields for inherited values from Artist
     @Transient
     private Integer artistGenreId;
@@ -201,46 +185,6 @@ public class Album {
         this.updateDate = updateDate;
     }
 
-    public String getArtistName() {
-        return artistName;
-    }
-
-    public void setArtistName(String artistName) {
-        this.artistName = artistName;
-    }
-
-    public String getGenreName() {
-        return genreName;
-    }
-
-    public void setGenreName(String genreName) {
-        this.genreName = genreName;
-    }
-
-    public String getSubgenreName() {
-        return subgenreName;
-    }
-
-    public void setSubgenreName(String subgenreName) {
-        this.subgenreName = subgenreName;
-    }
-
-    public String getLanguageName() {
-        return languageName;
-    }
-
-    public void setLanguageName(String languageName) {
-        this.languageName = languageName;
-    }
-
-    public Integer getSongCount() {
-        return songCount;
-    }
-
-    public void setSongCount(Integer songCount) {
-        this.songCount = songCount;
-    }
-    
     // Getters and setters for inherited fields
     public Integer getArtistGenreId() {
         return artistGenreId;

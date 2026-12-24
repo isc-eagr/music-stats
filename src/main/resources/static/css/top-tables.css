@@ -1,4 +1,4 @@
-/* Shared Top Tables Styles - Used in Charts modal and Detail pages */
+/* Table view of the Artists, Albums and Songs lists */
 
 .top-table-container {
     overflow-x: auto;
@@ -51,15 +51,13 @@
     background: #303030;
 }
 
-.top-table th.sorted-asc::after,
-.top-table th.sort-asc::after {
+.top-table th.sorted-asc::after {
     content: ' ▲';
     font-size: 10px;
     color: #22c55e;
 }
 
-.top-table th.sorted-desc::after,
-.top-table th.sort-desc::after {
+.top-table th.sorted-desc::after {
     content: ' ▼';
     font-size: 10px;
     color: #22c55e;
@@ -95,15 +93,6 @@
     cursor: default;
 }
 
-/* Row number column - narrow width */
-.top-table th.row-num-col,
-.top-table td.row-num-col {
-    width: 35px;
-    text-align: center;
-    padding-left: 4px;
-    padding-right: 4px;
-}
-
 .top-table .cover-col {
     width: 66px;
     padding: 4px 8px;
@@ -134,20 +123,6 @@
 .top-table a:hover {
     color: #ffffff;
     text-decoration: none;
-}
-
-/* Summary/Special rows */
-.top-table tr.summary-row td {
-    background: #1f1f1f;
-    font-weight: 600;
-    border-top: 2px solid #2a2a2a;
-}
-
-.top-table tr.no-data td {
-    text-align: center;
-    color: #666;
-    padding: 20px;
-    font-style: italic;
 }
 
 /* ============================================================================
@@ -742,74 +717,3 @@
 .column-toggle-all-row a:hover {
     text-decoration: underline;
 }
-
-/* ============================================================================
-   LIST VIEW MISC STYLES
-   ============================================================================ */
-
-.top-sort-hint {
-    font-size: 12px;
-    color: #6b7280;
-    margin-bottom: 8px;
-    padding: 6px 10px;
-    background: #1a1a1a;
-    border-radius: 4px;
-    border-left: 3px solid #2a2a2a;
-}
-
-/* Featured song row highlighting */
-.featured-song-row {
-    background: rgba(28, 170, 170, 0.14) !important;
-}
-
-.featured-song-row:hover {
-    background: rgba(28, 170, 170, 0.26) !important;
-}
-
-.featured-artist-label {
-    font-size: 11px;
-    color: #45cfc9;
-    font-style: italic;
-    margin-left: 6px;
-}
-
-.featured-artist-label a {
-    color: #45cfc9;
-}
-
-.featured-artist-label a:hover {
-    color: #7fe6e0;
-}
-
-/* Group item row highlighting */
-.group-item-row {
-    background: rgba(50, 110, 120, 0.12) !important;
-}
-
-.group-item-row:hover {
-    background: rgba(50, 110, 120, 0.20) !important;
-}
-
-.featured-song-row.group-item-row {
-    background: rgba(20, 130, 130, 0.12) !important;
-}
-
-.featured-song-row.group-item-row:hover {
-    background: rgba(20, 130, 130, 0.20) !important;
-}
-
-.group-artist-label {
-    font-size: 11px;
-    color: #5d9ca5;
-    font-style: italic;
-    margin-left: 6px;
-}
-
-.group-artist-label a {
-    color: #5d9ca5;
-}
-
-.group-artist-label a:hover {
-    color: #8fc4cc;
-}
-

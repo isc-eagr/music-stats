@@ -148,6 +148,8 @@ class PlaygroundTest {
                 .as("Flashback tab was removed").isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.playground(2024, "graphs", model))
                 .as("Library graphs tab was retired").isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.playground(2024, "male", model))
+                .as("Male fun facts tab was retired").isInstanceOf(ResponseStatusException.class);
 
         // Render the actual page without shared navigation, which requires a servlet request.
         String template = Files.readString(Path.of("src/main/resources/templates/playground.html"))
@@ -162,6 +164,8 @@ class PlaygroundTest {
                 .buildExchange(request, new MockHttpServletResponse());
         var context = new WebContext(exchange, Locale.ENGLISH, model);
         var document = Jsoup.parse(engine.process(template, context));
+        assertThat(document.select(".playground-tabs a")).extracting(element -> element.text())
+                .containsExactly("Year activity", "Reigns");
         assertThat(document.select(".heatmap-panel")).hasSize(2);
         assertThat(document.select(".heatmap-day")).hasSize(1464);
         assertThat(document.select(".heatmap-month")).hasSize(24);

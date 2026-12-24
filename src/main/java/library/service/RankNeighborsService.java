@@ -1,5 +1,6 @@
 package library.service;
 
+import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -51,7 +52,8 @@ public class RankNeighborsService {
             "releaseYear", "strftime('%Y', alb.release_date)",
             "artist", "alb.artist_id");
 
-    private static final Map<String, String> SONG_KEYS = Map.of(
+    /** Also what {@link SongService#getAllSongRankings} ranks by. */
+    static final Map<String, String> SONG_KEYS = Map.of(
             "gender", "COALESCE(s.override_gender_id, ar.gender_id)",
             "genre", "COALESCE(s.override_genre_id, alb.override_genre_id, ar.genre_id)",
             "subgenre", "COALESCE(s.override_subgenre_id, alb.override_subgenre_id, ar.subgenre_id)",
@@ -102,38 +104,51 @@ public class RankNeighborsService {
         return query(base, attribute, albumId);
     }
 
-    public RankNeighbors forSong(int songId, String attribute) {
+    /** Linked versions take one row: this song itself for its own, else the main one if it has the value. */
+    public RankNeighbors forSong(int songId, String attribute, SongVersions versions) {
         String key = keyFor(SONG_KEYS, attribute);
         if (key == null) return null;
         String base = """
                 SELECT s.id AS id, s.name AS name, ar.name AS artist_name,
                        COALESCE(s.override_gender_id, ar.gender_id) AS gender_id, %s AS rank_key,
-                       COALESCE(pt.play_count, 0) AS play_count, pt.first_play AS first_play
+                       COALESCE(pt.play_count, 0) AS play_count, pt.first_play AS first_play,
+                       COALESCE(se.entry_id, s.id) AS entry_id
                 FROM Song s
                 INNER JOIN Artist ar ON s.artist_id = ar.id
                 LEFT JOIN Album alb ON s.album_id = alb.id
-                LEFT JOIN play_totals pt ON pt.song_id = s.id
+                LEFT JOIN song_entry se ON se.song_id = s.id
+                LEFT JOIN play_totals pt ON pt.entry_id = COALESCE(se.entry_id, s.id)
                 """.formatted(key);
-        return query(base, attribute, songId);
+        return query(versions.playTotalsCte(), base, attribute, songId, "entry_id");
     }
 
     private RankNeighbors query(String base, String attribute, int targetId) {
-        String order = FIRST_PLAY_TIEBREAK.contains(attribute)
-                ? "play_count DESC, first_play ASC, id ASC"
-                : "play_count DESC, id ASC";
-        String sql = """
-                WITH play_totals AS MATERIALIZED (
+        return query("""
+                play_totals AS MATERIALIZED (
                     SELECT song_id, COUNT(*) AS play_count, MIN(play_date) AS first_play
                     FROM Play GROUP BY song_id
-                ), base AS MATERIALIZED (
-                %s
-                ), ranked AS MATERIALIZED (
-                    SELECT id, name, artist_name, gender_id, play_count,
-                           ROW_NUMBER() OVER (ORDER BY %s) AS rnk,
-                           COUNT(*) OVER () AS total
+                )""", base, attribute, targetId, "id");
+    }
+
+    /** {@code entry} is the column of the ranked item, for the songs that stand for several versions. */
+    private RankNeighbors query(String playTotals, String base, String attribute, int targetId, String entry) {
+        String order = FIRST_PLAY_TIEBREAK.contains(attribute)
+                ? "play_count DESC, first_play ASC, " + entry + " ASC"
+                : "play_count DESC, " + entry + " ASC";
+        String sql = """
+                WITH %1$s, base AS MATERIALIZED (
+                %2$s
+                ), matching AS (
+                    SELECT base.*, ROW_NUMBER() OVER (PARTITION BY %4$s ORDER BY id = ? DESC, id = %4$s DESC, id) AS shown
                     FROM base
                     WHERE rank_key IS NOT NULL
                       AND rank_key = (SELECT rank_key FROM base WHERE id = ?)
+                ), ranked AS MATERIALIZED (
+                    SELECT id, name, artist_name, gender_id, play_count,
+                           ROW_NUMBER() OVER (ORDER BY %3$s) AS rnk,
+                           COUNT(*) OVER () AS total
+                    FROM matching
+                    WHERE shown = 1
                 ), target AS (
                     SELECT rnk FROM ranked WHERE id = ?
                 )
@@ -143,7 +158,7 @@ public class RankNeighborsService {
                 LEFT JOIN Gender g ON g.id = r.gender_id
                 WHERE r.rnk BETWEEN t.rnk - ? AND t.rnk + ?
                 ORDER BY r.rnk
-                """.formatted(base, order);
+                """.formatted(playTotals, base, order, entry);
         List<Neighbor> items = new ArrayList<>();
         int[] total = {0};
         jdbcTemplate.query(sql, rs -> {
@@ -151,7 +166,7 @@ public class RankNeighborsService {
             int id = rs.getInt("id");
             items.add(new Neighbor(rs.getInt("rnk"), id, rs.getString("name"), rs.getString("artist_name"),
                     rs.getLong("play_count"), genderClass(rs.getString("gender_name")), id == targetId));
-        }, targetId, targetId, RADIUS, RADIUS);
+        }, targetId, targetId, targetId, RADIUS, RADIUS);
         return new RankNeighbors(total[0], items);
     }
 

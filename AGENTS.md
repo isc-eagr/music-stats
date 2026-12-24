@@ -4,7 +4,7 @@ The main developer LOVES to be spoken to in mexican-american/cholo/chicano engli
 ## Response Style
 - Keep every response as concise as possible. No filler, no restating the request, no preamble, no recap of what the developer just said. Every extra word is reading time they don't have.
 - Treat every request as a blocking issue that needs solving immediately. Go straight to the fix, skip tangents, and don't pad with optional extras.
-- The developer knows code well but should be treated as a user. Describe results in terms of what changed in the UI and which paths/screens were affected (e.g., "Artists list page", "Graphs page"), not classes, methods, or backend internals. Only name code identifiers if the developer asks for them.
+- The developer knows code well but should be treated as a user. Describe results in terms of what changed in the UI and which paths/screens were affected (e.g., "Artists list page", "Timeframes page"), not classes, methods, or backend internals. Only name code identifiers if the developer asks for them.
 - Final response, every time, in this order, skipping any section that doesn't apply:
   1. **Done:** what changed.
   2. **Affected:** app paths/screens.
@@ -43,7 +43,7 @@ A Spring Boot 4.0.5 (Java 25) music library management application with Thymelea
 - There are 3 main catalogs: Songs, Artists, and Albums, all of which are tied to the Play table which represents play counts.
 - Secondary catalogs include Genres, Subgenres, Languages, Genders, Ethnicities.
 - Primary catalogs have a list page which lists all items in a card layout. They have a detail page with even more stats and information.
-- Secondary catalogs only have a list page which shows items in a card layout.
+- Secondary catalogs have a list page; their detail page is the shared Library page, see below.
 - The distinction between Male and Female artists is essential to the entire app. The vast majority of its statistics and functionality are based on this differentiation.
 - There are "overrides" across the application for attributes like genre, subgenre, language etc. The way these work is: if an override exists for a given item, that override value is considered the source of truth for all calculations. If it doesn't exist, then the value falls back to the parents (Artist is a "parent" of album, and album is a "parent" of song).
 
@@ -59,7 +59,7 @@ src/main/java/library/
 - Simple entities (lookups, images, charts, ``Play``) use ``JpaRepository`` interfaces; ``ArtistRepository`` adds a custom interface (``ArtistRepositoryCustom`` / ``ArtistRepositoryImpl``)
 - ``SongRepository``, ``AlbumRepository`` and ``LookupRepository`` are plain ``JdbcTemplate`` classes, not JPA
 - Complex queries use raw SQL via ``JdbcTemplate`` for SQLite compatibility
-- Native queries build WHERE clauses dynamically for multi-filter searches (see ``ArtistRepositoryCustomImpl.findArtistsWithStats()``)
+- Native queries build WHERE clauses dynamically for multi-filter searches (see ``ArtistRepositoryImpl.findArtistsWithStats()``)
 - ``SongRepositoryImpl`` provides aggregate statistics (counts, total listening time)
 
 ### Entity Notes
@@ -95,9 +95,16 @@ Controllers accept multi-value filter parameters with modes:
 - includes / excludes / isnull / isnotnull
 - Example: ?genre=1&genre=2&genreMode=includes filters for genres 1 OR 2
 
-Filter logic centralizes in service layer, builds SQL dynamically via appendFilterCondition() helpers.
+Filter SQL is built dynamically in the repositories with the ``util/SqlFilterHelper.appendXFilter()`` helpers.
 
 Filters are always displayed in alphabetical order for consistency.
+
+### Library page (`/library`)
+One page shows any combination of genres, subgenres, languages, ethnicities, countries, genders, release years and listen years, e.g. `/library?gender=1&genre=16&genre=18&country=Mexico`. No picks = the whole library.
+- Values of one measure mean any of them; different measures must all match. Old `/genres/1`, `/countries/Mexico` etc. redirect here with their filters. Build links with `Dimension.detailHref` / `CatalogMeasure.href`.
+- The selector bar (`fragments/catalog-slice.html`, `catalog-slice.css` / `.js`, options from `CatalogFilters.selectors`) is shared with the Genres / Subgenres / Languages / Ethnicities / Countries lists. Picks are the filter panel's own chips (`.multi-select-chip` in `catalog-filters.css`) tinted by measure, and leave the menu once picked. A measure without values has no selector and no Mix tab.
+- Cards about one item (ranks, Periods won, Where it sits) show only when exactly one value is picked on the whole page, and never for a listen year.
+- Picked years with a gap (2019 + 2024) are counted exactly but their counts are not links, because the lists only take one date range (`CatalogFilters.linkable()`). Artist counts under a release year are not links either.
 
 ### Play Import Flow
 1. Upload CSV via /plays/upload (file format: Last.fm export with positions 0=id, 1=date, 2=artist, 4=album, 6=song)
@@ -110,8 +117,16 @@ Stored weekly charts always equal the plays; nobody generates them and there is 
 - The ``weekly_chart_*`` triggers on Play and Song queue the weeks a change touches in ``chart_regeneration_pending``, whichever code path or script made it. ``WeeklyChartSyncService`` creates them at startup and re-ranks the queued weeks after every write request and once a minute; the week in progress waits until it ends. A daily check compares every week.
 - New code that writes plays or moves songs between albums needs no chart call. Something else that changes the ranking (like combining linked songs) must queue its weeks.
 - Ranking: plays, then earliest last play, then earliest first play that week, then lowest id (play dates only have minutes, so exact ties happen). A week goes by its Monday, so 1-6 January can sit in the old year's last week (``ChartService.weekKeySql``).
+- With Combine linked songs on (the live setting), every version of a song counts towards one entry, always stored under the same main version (picked from the whole group, not just the versions played that week).
 - A trigger change needs a new trigger name plus the same text in ``db_consolidated.sql`` (``WeeklyChartSyncTest`` compares them).
 - Seasonal and yearly charts are hand-made and never touched by this.
+
+### Linked songs (versions of one song)
+With Combine linked songs on, all versions count as one song; with it off each stands alone. Always go through the setting.
+- The main version comes from one rule, `SongLinkService.chooseMainSongId` (cleanest title, then release date, first play, name, id). Never write another.
+- Plays, dates, ranks, the Plays tab, weekly chart runs and the plays / dates / charts filters use the whole group. Genre, language, album and the other attributes stay per version.
+- `SongVersions` (which entry each version counts for) and `LinkedSongSql.sameSong` are the shared SQL pieces. Deleting plays or a song only looks at that version's own plays.
+- Still per version on purpose: Hot 100, TRL and Cuntdown on the song page, and the seasonal / yearly editors.
 
 ### Date/Timezone Handling
 Play dates from Last.fm are converted from UTC to Mexico City timezone. See Play.setPlayDate() for pattern parsing logic.
@@ -137,7 +152,7 @@ Genre, Ethnicity, Language and Country each have one colour, used everywhere a c
 - Values of one measure are shades of its colour ranked by size: the biggest at full strength, fading evenly to 22% for the last, laid over the dark card (`#111114`). The breakdown tiles use fixed 20% steps with the same floor.
 - Greys: Other / the rest `#71717a`, Unknown `#52525b`, empty slices `#26272d`. Gender keeps its blue / pink and never uses these hues.
 - Defined in three places that must stay in step: the `--mc-*` variables in `static/css/global.css` (CSS uses `var(--mc-genre)` etc., with `color-mix` for tints), `static/js/measure-colors.js` (`MeasureColors.shade(measure, rank, count)`, reads those variables; load it before the chart script), and `library.util.MeasureColors` (server-drawn SVG such as the timeframe Mix over time).
-- Current users: breakdown tiles (`breakdowns.css`, chart pages and lists), Table view chips (`catalog-table.css`), timeframe / catalog list winner chips (`catalog-list.css`), Catalogs Share over time (`catalog-share-history.js`), timeframe detail Mix over time, Playground breakdown history, catalog detail Periods won, Male fun facts Where the men rule.
+- Current users: breakdown tiles (`breakdowns.css`, chart pages and lists), Table view chips (`catalog-table.css`), timeframe / catalog list winner chips (`catalog-list.css`), Catalogs Share over time (`catalog-share-history.js`), timeframe detail Mix over time, Playground breakdown history, catalog detail Periods won.
 
 ### Tables: floating headers (required)
 Every data table must keep its header row visible while scrolling, so the developer never has to scroll back up to read the columns. Apply it to every new table, server-rendered or built in JS:
@@ -148,7 +163,7 @@ Every data table must keep its header row visible while scrolling, so the develo
 - Do not wrap a table in `overflow-x: auto` / `overflow: hidden` without `table-scroll`: any overflow ancestor without a height cap silently kills the sticky header.
 - Infinite scroll in a table view must work in both modes: check the scroll box's own `scrollTop` when it scrolls internally, and the window otherwise (see `isListViewNearBottom` in `static/js/graphs.js`).
 - Tables inside a modal that already scrolls only need `sticky-head`, no `table-scroll` (e.g. the unmatched plays modal).
-- Infinite-scroll sentinels go inside the `table-scroll` box, right after the table (see the chart overview tables in `templates/charts/overview.html`), so an IntersectionObserver fires both when the box scrolls internally and when the page scrolls.
+- Infinite-scroll sentinels go inside the `table-scroll` box, right after the table (see the chart overview tables in `static/js/chart-overview.js`), so an IntersectionObserver fires both when the box scrolls internally and when the page scrolls.
 - Exception: tiny fixed-size tables that always fit on screen (the Consistency ledger).
 
 ## Conventions
@@ -172,20 +187,19 @@ Prefer JdbcTemplate over JPQL for:
 
 ## External Dependencies
 - OpenCSV - CSV parsing for play imports
-- JSoup - HTML scraping (scraping utilities in root package, not core to music stats)
-- Apache POI / Fastexcel - Excel handling
+- JSoup - scrapes the Personal Cuntdown pages and unescapes names read from the iTunes library file
 - Thymeleaf - Server-side HTML templating with fragments in templates/fragments/
 
 ## Important notes
 - Do not start, stop or restart the live application (port 8080, live DB). The user will handle this. The dev instance (port 8081, dev DB) is the only one agents may start and stop.
 
 ## Known data issues
-- 13/02/2005 is the robertlover initial Last.fm load: about 9,600 plays stacked into a few minutes, with no real listen dates. Playground > Male fun facts leaves that day out (`MaleFunFactsService.EXCLUDED_DAY`, including the weekly chart covering it), and so does the "When you listen" card on the detail Plays tab (hour, weekday, months, biggest days; `DetailPlaysService` passes the same constant). When that day's play dates are repaired, remove the exclusion so the day counts again.
+- 13/02/2005 is the robertlover initial Last.fm load: about 9,600 plays stacked into a few minutes, with no real listen dates. Date-based stats leave that day out through `LegacyPlays.INITIAL_LOAD_DAY`: the "When you listen" cards on the detail Plays tab and the Library page, timeframe detail pages, and the home page birthdays. When that day's play dates are repaired, remove the exclusion so the day counts again.
 - Other days with many plays stacked in the same minute (12/02/2016, 26/09/2017, etc.) still have approximate dates pending a fix. Sept/Dec 2014, Chris Brown on 05/04/2015 and the 01/01/2010 load were already re-dated; undo logs are in `C:/Music Stats DB/`.
 - The 774 plays of the 01/01/2010 load were spread over 27/11/2009 to 11/01/2010 on 11/11/2026. Those dates are estimates (release dates, before/after listening trend, album play-throughs, and the developer's memory of when albums arrived), not real listen dates.
 
 Additional rule:
-- Any addition to sort options must also be added to the extended stats in the list and detail pages (the card More panel and the detail General tab), to the card sort value shown when that sort is active, and implemented as a new hidden column in the list page's Table view (so the column can be toggled from the table's Columns menu). Locations: the sort dropdown, card sort value and Table view header in `src/main/resources/templates/*/list.html`; the Table view columns, row cells, sort mapping and totals in `static/js/graphs.js` (despite its name, it is the catalog table module) with styles in `static/css/catalog-table.css`. Secondary catalog lists (genres, countries, years, etc.) build their table headers with `fragments/catalog-list-table.html`. The Playground Library explorer (`fragments/graphs-view.html`, `static/js/playground-graphs.js`) shows breakdowns by measure, not per-item columns, so new sorts do not go there.
+- Any addition to sort options must also be added to the extended stats in the list and detail pages (the card More panel and the detail General tab), to the card sort value shown when that sort is active, and implemented as a new hidden column in the list page's Table view (so the column can be toggled from the table's Columns menu). Locations: the sort dropdown, card sort value and Table view header in `src/main/resources/templates/*/list.html`; the Table view columns, row cells, sort mapping and totals in `static/js/graphs.js` (despite its name, it is the catalog table module) with styles in `static/css/catalog-table.css`. Secondary catalog lists (genres, countries, years, etc.) build their table headers with `fragments/catalog-list-table.html`.
 
 ###Explicit requests to start/restart  the application
 - We have a script to start/restart the application, but it should only be run when explicitly requested by the main developer. Do not start/restart the application without direct instruction to do so.

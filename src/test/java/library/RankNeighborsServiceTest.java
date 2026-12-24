@@ -1,13 +1,16 @@
 package library;
 
 import library.service.AlbumService;
+import library.service.AppConfigService;
 import library.service.RankNeighborsService;
 import library.service.RankNeighborsService.Neighbor;
 import library.service.RankNeighborsService.RankNeighbors;
 import library.service.SongService;
+import library.util.SongVersions;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** Detail sidebar rank tooltips: the items ranked around the current one, in the same order as the rank badges. */
 class RankNeighborsServiceTest {
@@ -54,10 +57,10 @@ class RankNeighborsServiceTest {
     void songNeighborsFollowOverridesAndMatchTheRankBadges() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             RankNeighborsService service = new RankNeighborsService(db.jdbcTemplate);
-            SongService songService = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, null, null);
+            SongService songService = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, mock(AppConfigService.class), null);
 
             // Ojitos Lindos is overridden to gender 2, so it sits among the gender-2 songs with no plays yet
-            RankNeighbors female = service.forSong(4, "gender");
+            RankNeighbors female = service.forSong(4, "gender", SongVersions.SEPARATE);
             assertThat(female.items()).extracting(Neighbor::name)
                     .containsExactly("Bidi Bidi Bom Bom", "Standalone Jam", "No Me Queda Mas", "Ojitos Lindos");
             assertThat(female.items().get(3).artistName()).isEqualTo("Bad Bunny");
@@ -65,14 +68,14 @@ class RankNeighborsServiceTest {
             assertThat(currentRank(female)).isEqualTo(songService.getAllSongRankings(4).get("gender"));
 
             // Bidi Bidi takes its genre from the album override (Rock), not from Selena (Pop)
-            RankNeighbors rock = service.forSong(1, "genre");
+            RankNeighbors rock = service.forSong(1, "genre", SongVersions.SEPARATE);
             assertThat(rock.items()).extracting(Neighbor::name).containsExactly("Bidi Bidi Bom Bom", "Old Hit", "Quiet Track");
             assertThat(currentRank(rock)).isEqualTo(songService.getAllSongRankings(1).get("genre"));
 
-            RankNeighbors selena = service.forSong(5, "artist");
+            RankNeighbors selena = service.forSong(5, "artist", SongVersions.SEPARATE);
             assertThat(selena.items()).extracting(Neighbor::name)
                     .containsExactly("Bidi Bidi Bom Bom", "Standalone Jam", "No Me Queda Mas");
-            assertThat(currentRank(selena)).isEqualTo(songService.getSongRankByArtist(5));
+            assertThat(currentRank(selena)).isEqualTo(songService.getAllSongRankings(5).get("artist"));
         }
     }
 
@@ -95,7 +98,7 @@ class RankNeighborsServiceTest {
     void overallNeighborsRankEveryItemAndMatchTheOverallPosition() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             RankNeighborsService service = new RankNeighborsService(db.jdbcTemplate);
-            SongService songService = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, null, null);
+            SongService songService = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, mock(AppConfigService.class), null);
             AlbumService albumService = new AlbumService(db.albumRepository, null, null, db.jdbcTemplate, null);
 
             // Every artist counts, played or not: Selena 6, Bad Bunny 5, Legacy Legend 1, then the rest by id
@@ -105,9 +108,9 @@ class RankNeighborsServiceTest {
                     "Selena", "Bad Bunny", "Legacy Legend", "The Static Hearts", "Guest Singer", "Mystery Artist");
             assertThat(currentRank(artists)).isEqualTo(3);
 
-            RankNeighbors songs = service.forSong(2, RankNeighborsService.OVERALL);
+            RankNeighbors songs = service.forSong(2, RankNeighborsService.OVERALL, SongVersions.SEPARATE);
             assertThat(songs.total()).isEqualTo(8);
-            assertThat(currentRank(songs)).isEqualTo(songService.getSongOverallPosition(2));
+            assertThat(currentRank(songs)).isEqualTo(songService.getAllSongRankings(2).get("overall"));
 
             RankNeighbors albums = service.forAlbum(3, RankNeighborsService.OVERALL);
             assertThat(currentRank(albums)).isEqualTo(albumService.getAlbumOverallPosition(3));
@@ -119,7 +122,7 @@ class RankNeighborsServiceTest {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             RankNeighborsService service = new RankNeighborsService(db.jdbcTemplate);
             assertThat(service.forArtist(1, "album")).isNull();
-            assertThat(service.forSong(1, "bogus")).isNull();
+            assertThat(service.forSong(1, "bogus", SongVersions.SEPARATE)).isNull();
             // Mystery Artist has no genre
             assertThat(service.forArtist(5, "genre").items()).isEmpty();
         }

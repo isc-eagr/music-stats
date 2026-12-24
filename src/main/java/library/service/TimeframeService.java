@@ -156,8 +156,6 @@ public class TimeframeService {
         // Determine if maleDays can be deferred to after pagination
         boolean needsMaleDaysPrePagination = (maleDaysMin != null || maleDaysMax != null || "maledays".equalsIgnoreCase(sortBy));
         
-        long t0 = System.currentTimeMillis();
-        
         // Build period key expression based on type
         String periodKeyExpr = getPeriodKeyExpression(periodType);
         
@@ -349,13 +347,9 @@ public class TimeframeService {
                 male_time_listened,
                 female_time_listened,
                 other_time_listened,
-                NULL as winning_gender_id,
                 NULL as winning_gender_name,
-                NULL as winning_genre_id,
                 NULL as winning_genre_name,
-                NULL as winning_ethnicity_id,
                 NULL as winning_ethnicity_name,
-                NULL as winning_language_id,
                 NULL as winning_language_name,
                 NULL as winning_country,
                 male_artist_pct,
@@ -453,13 +447,9 @@ public class TimeframeService {
                 fp.male_time_listened,
                 fp.female_time_listened,
                 fp.other_time_listened,
-                wgn.gender_id as winning_gender_id,
                 wgn.gender_name as winning_gender_name,
-                wgr.genre_id as winning_genre_id,
                 wgr.genre_name as winning_genre_name,
-                weth.ethnicity_id as winning_ethnicity_id,
                 weth.ethnicity_name as winning_ethnicity_name,
-                wlang.language_id as winning_language_id,
                 wlang.language_name as winning_language_name,
                 wcty.country as winning_country,
                 fp.male_artist_pct,
@@ -486,8 +476,6 @@ public class TimeframeService {
                 winningCountry, winningCountryMode);
             sql.append(" ORDER BY ").append(sortColumn.replace("ps.", "fp.")).append(" ").append(sortDirection);
         }
-        
-        long t1 = System.currentTimeMillis();
         
         // Execute query and map results
         long[] sqlTotalCount = {0};
@@ -534,20 +522,14 @@ public class TimeframeService {
                 dto.setOtherTimeListened(rs.getLong("other_time_listened"));
                 
                 // Winning attributes
-                dto.setWinningGenderId(rs.getObject("winning_gender_id") != null ? rs.getInt("winning_gender_id") : null);
                 dto.setWinningGenderName(rs.getString("winning_gender_name"));
-                dto.setWinningGenreId(rs.getObject("winning_genre_id") != null ? rs.getInt("winning_genre_id") : null);
                 dto.setWinningGenreName(rs.getString("winning_genre_name"));
-                dto.setWinningEthnicityId(rs.getObject("winning_ethnicity_id") != null ? rs.getInt("winning_ethnicity_id") : null);
                 dto.setWinningEthnicityName(rs.getString("winning_ethnicity_name"));
-                dto.setWinningLanguageId(rs.getObject("winning_language_id") != null ? rs.getInt("winning_language_id") : null);
                 dto.setWinningLanguageName(rs.getString("winning_language_name"));
                 dto.setWinningCountry(rs.getString("winning_country"));
                 
                 return dto;
             }, params.toArray());
-        
-        long t2 = System.currentTimeMillis();
         
         // Unified post-processing: merge, filter, sort, paginate
         if (skipSqlPagination) {
@@ -642,15 +624,11 @@ public class TimeframeService {
             // The window count reuses the summary. Only an empty page beyond
             // page zero needs a separate count (e.g. a saved out-of-range URL).
             long totalCount = !results.isEmpty() || offset == 0 ? sqlTotalCount[0] : countTimeframesLightweight(periodType,
-                winningGender, winningGenderMode, winningGenre, winningGenreMode,
-                winningEthnicity, winningEthnicityMode, winningLanguage, winningLanguageMode,
-                winningCountry, winningCountryMode,
                 artistCountMin, artistCountMax, albumCountMin, albumCountMax,
                 songCountMin, songCountMax, playsMin, playsMax, timeMin, timeMax,
                 maleArtistPctMin, maleArtistPctMax, maleAlbumPctMin, maleAlbumPctMax,
                 maleSongPctMin, maleSongPctMax, malePlayPctMin, malePlayPctMax,
-                maleTimePctMin, maleTimePctMax,
-                dateFrom, dateTo, maleDaysMin, maleDaysMax);
+                maleTimePctMin, maleTimePctMax);
             
             if (!results.isEmpty()) {
                 populatePageDetails(results, periodType, deferWinningAttributes, !"days".equals(periodType));
@@ -821,7 +799,7 @@ public class TimeframeService {
             "    GROUP BY period_key, eff_gender_id, eff_genre_id, eff_ethnicity_id, eff_language_id, eff_country " +
             "), " +
             "winning_gender AS ( " +
-            "    SELECT pac.period_key, pac.eff_gender_id as attr_id, gn.name as attr_name, " +
+            "    SELECT pac.period_key, gn.name as attr_name, " +
             "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_gender_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Gender gn ON pac.eff_gender_id = gn.id " +
@@ -829,7 +807,7 @@ public class TimeframeService {
             "    GROUP BY pac.period_key, pac.eff_gender_id, gn.name " +
             "), " +
             "winning_genre AS ( " +
-            "    SELECT pac.period_key, pac.eff_genre_id as attr_id, gr.name as attr_name, " +
+            "    SELECT pac.period_key, gr.name as attr_name, " +
             "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_genre_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Genre gr ON pac.eff_genre_id = gr.id " +
@@ -837,7 +815,7 @@ public class TimeframeService {
             "    GROUP BY pac.period_key, pac.eff_genre_id, gr.name " +
             "), " +
             "winning_ethnicity AS ( " +
-            "    SELECT pac.period_key, pac.eff_ethnicity_id as attr_id, eth.name as attr_name, " +
+            "    SELECT pac.period_key, eth.name as attr_name, " +
             "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_ethnicity_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Ethnicity eth ON pac.eff_ethnicity_id = eth.id " +
@@ -845,7 +823,7 @@ public class TimeframeService {
             "    GROUP BY pac.period_key, pac.eff_ethnicity_id, eth.name " +
             "), " +
             "winning_language AS ( " +
-            "    SELECT pac.period_key, pac.eff_language_id as attr_id, lang.name as attr_name, " +
+            "    SELECT pac.period_key, lang.name as attr_name, " +
             "        ROW_NUMBER() OVER (PARTITION BY pac.period_key ORDER BY SUM(pac.cnt) DESC, pac.eff_language_id) as rn " +
             "    FROM period_attr_counts pac " +
             "    LEFT JOIN Language lang ON pac.eff_language_id = lang.id " +
@@ -859,15 +837,15 @@ public class TimeframeService {
             "    WHERE pac.eff_country IS NOT NULL " +
             "    GROUP BY pac.period_key, pac.eff_country " +
             ") " +
-            "SELECT 'gender' as attr_type, period_key, attr_id, attr_name FROM winning_gender WHERE rn = 1 " +
+            "SELECT 'gender' as attr_type, period_key, attr_name FROM winning_gender WHERE rn = 1 " +
             "UNION ALL " +
-            "SELECT 'genre' as attr_type, period_key, attr_id, attr_name FROM winning_genre WHERE rn = 1 " +
+            "SELECT 'genre' as attr_type, period_key, attr_name FROM winning_genre WHERE rn = 1 " +
             "UNION ALL " +
-            "SELECT 'ethnicity' as attr_type, period_key, attr_id, attr_name FROM winning_ethnicity WHERE rn = 1 " +
+            "SELECT 'ethnicity' as attr_type, period_key, attr_name FROM winning_ethnicity WHERE rn = 1 " +
             "UNION ALL " +
-            "SELECT 'language' as attr_type, period_key, attr_id, attr_name FROM winning_language WHERE rn = 1 " +
+            "SELECT 'language' as attr_type, period_key, attr_name FROM winning_language WHERE rn = 1 " +
             "UNION ALL " +
-            "SELECT 'country' as attr_type, period_key, NULL as attr_id, attr_name FROM winning_country WHERE rn = 1";
+            "SELECT 'country' as attr_type, period_key, attr_name FROM winning_country WHERE rn = 1";
 
         List<Object> allParamsList = new ArrayList<>(periodKeys);
         allParamsList.addAll(extraParams);
@@ -883,32 +861,17 @@ public class TimeframeService {
         jdbcTemplate.query(sql, (rs) -> {
             String attrType = rs.getString("attr_type");
             String periodKey = rs.getString("period_key");
-            Integer attrId = rs.getObject("attr_id") != null ? rs.getInt("attr_id") : null;
             String attrName = rs.getString("attr_name");
 
             TimeframeCardDTO tf = tfMap.get(periodKey);
             if (tf == null) return;
 
             switch (attrType) {
-                case "gender" -> {
-                    tf.setWinningGenderId(attrId);
-                    tf.setWinningGenderName(attrName);
-                }
-                case "genre" -> {
-                    tf.setWinningGenreId(attrId);
-                    tf.setWinningGenreName(attrName);
-                }
-                case "ethnicity" -> {
-                    tf.setWinningEthnicityId(attrId);
-                    tf.setWinningEthnicityName(attrName);
-                }
-                case "language" -> {
-                    tf.setWinningLanguageId(attrId);
-                    tf.setWinningLanguageName(attrName);
-                }
-                case "country" -> {
-                    tf.setWinningCountry(attrName);
-                }
+                case "gender" -> tf.setWinningGenderName(attrName);
+                case "genre" -> tf.setWinningGenreName(attrName);
+                case "ethnicity" -> tf.setWinningEthnicityName(attrName);
+                case "language" -> tf.setWinningLanguageName(attrName);
+                case "country" -> tf.setWinningCountry(attrName);
             }
         }, allParams);
     }
@@ -1129,15 +1092,10 @@ public class TimeframeService {
     }
     
     /**
-     * Lightweight count query - only used by the SQL-paginated path where
-     * getTimeframeCardsWithCount can't compute the total from Java-side processing.
+     * Lightweight count query for the SQL-paginated path, which never runs with winning, date or
+     * male-days filters (getTimeframeCardsWithCount counts those in Java).
      */
     private long countTimeframesLightweight(String periodType,
-            List<Integer> winningGender, String winningGenderMode,
-            List<Integer> winningGenre, String winningGenreMode,
-            List<Integer> winningEthnicity, String winningEthnicityMode,
-            List<Integer> winningLanguage, String winningLanguageMode,
-            List<String> winningCountry, String winningCountryMode,
             Integer artistCountMin, Integer artistCountMax,
             Integer albumCountMin, Integer albumCountMax,
             Integer songCountMin, Integer songCountMax,
@@ -1147,22 +1105,11 @@ public class TimeframeService {
             Double maleAlbumPctMin, Double maleAlbumPctMax,
             Double maleSongPctMin, Double maleSongPctMax,
             Double malePlayPctMin, Double malePlayPctMax,
-            Double maleTimePctMin, Double maleTimePctMax,
-            String dateFrom, String dateTo,
-            Integer maleDaysMin, Integer maleDaysMax) {
-        // TODO: maleDaysMin/maleDaysMax not yet factored into count query (minor pagination inaccuracy)
-        
+            Double maleTimePctMin, Double maleTimePctMax) {
         String periodKeyExpr = getPeriodKeyExpression(periodType);
         
         StringBuilder sql = new StringBuilder();
         List<Object> params = new ArrayList<>();
-        
-        // Optimize count query: only compute winning CTEs if they're actually filtered on
-        boolean needWinningGender = winningGenderMode != null && winningGender != null && !winningGender.isEmpty();
-        boolean needWinningGenre = winningGenreMode != null && winningGenre != null && !winningGenre.isEmpty();
-        boolean needWinningEthnicity = winningEthnicityMode != null && winningEthnicity != null && !winningEthnicity.isEmpty();
-        boolean needWinningLanguage = winningLanguageMode != null && winningLanguage != null && !winningLanguage.isEmpty();
-        boolean needWinningCountry = winningCountryMode != null && winningCountry != null && !winningCountry.isEmpty();
         
         sql.append(String.format("""
             WITH period_summary AS (
@@ -1261,217 +1208,10 @@ public class TimeframeService {
             malePlayPctMin, malePlayPctMax,
             maleTimePctMin, maleTimePctMax);
         
-        boolean anyWinningNeeded = needWinningGender || needWinningGenre || needWinningEthnicity || needWinningLanguage || needWinningCountry;
-        sql.append(anyWinningNeeded ? "\n            )," : "\n            )");
-        
-        // Only add winning CTEs if needed for filtering
-        boolean addedWinning = false;
-        if (needWinningGender) {
-            addedWinning = true;
-            sql.append("""
-                winning_gender AS (
-                    SELECT 
-                        %s as period_key,
-                        gn.id as gender_id,
-                        ROW_NUMBER() OVER (PARTITION BY %s ORDER BY COUNT(*) DESC) as rn
-                    FROM Play p
-                    INNER JOIN Song s ON p.song_id = s.id
-                    INNER JOIN Artist ar ON s.artist_id = ar.id
-                    LEFT JOIN Gender gn ON COALESCE(s.override_gender_id, ar.gender_id) = gn.id
-                    INNER JOIN filtered_periods fp ON %s = fp.period_key
-                    WHERE p.play_date IS NOT NULL AND gn.id IS NOT NULL
-                    GROUP BY period_key, gn.id
-                )""".formatted(periodKeyExpr, periodKeyExpr, periodKeyExpr));
-        }
-        
-        if (needWinningGenre) {
-            if (addedWinning) sql.append(",");
-            addedWinning = true;
-            sql.append("""
-                winning_genre AS (
-                    SELECT 
-                        %s as period_key,
-                        gr.id as genre_id,
-                        ROW_NUMBER() OVER (PARTITION BY %s ORDER BY COUNT(*) DESC) as rn
-                    FROM Play p
-                    INNER JOIN Song s ON p.song_id = s.id
-                    INNER JOIN Artist ar ON s.artist_id = ar.id
-                    LEFT JOIN Album al ON s.album_id = al.id
-                    LEFT JOIN Genre gr ON COALESCE(s.override_genre_id, COALESCE(al.override_genre_id, ar.genre_id)) = gr.id
-                    INNER JOIN filtered_periods fp ON %s = fp.period_key
-                    WHERE p.play_date IS NOT NULL AND gr.id IS NOT NULL
-                    GROUP BY period_key, gr.id
-                )""".formatted(periodKeyExpr, periodKeyExpr, periodKeyExpr));
-        }
-        
-        if (needWinningEthnicity) {
-            if (addedWinning) sql.append(",");
-            addedWinning = true;
-            sql.append("""
-                winning_ethnicity AS (
-                    SELECT 
-                        %s as period_key,
-                        eth.id as ethnicity_id,
-                        ROW_NUMBER() OVER (PARTITION BY %s ORDER BY COUNT(*) DESC) as rn
-                    FROM Play p
-                    INNER JOIN Song s ON p.song_id = s.id
-                    INNER JOIN Artist ar ON s.artist_id = ar.id
-                    LEFT JOIN Ethnicity eth ON COALESCE(s.override_ethnicity_id, ar.ethnicity_id) = eth.id
-                    INNER JOIN filtered_periods fp ON %s = fp.period_key
-                    WHERE p.play_date IS NOT NULL AND eth.id IS NOT NULL
-                    GROUP BY period_key, eth.id
-                )""".formatted(periodKeyExpr, periodKeyExpr, periodKeyExpr));
-        }
-        
-        if (needWinningLanguage) {
-            if (addedWinning) sql.append(",");
-            addedWinning = true;
-            sql.append("""
-                winning_language AS (
-                    SELECT 
-                        %s as period_key,
-                        lang.id as language_id,
-                        ROW_NUMBER() OVER (PARTITION BY %s ORDER BY COUNT(*) DESC) as rn
-                    FROM Play p
-                    INNER JOIN Song s ON p.song_id = s.id
-                    INNER JOIN Artist ar ON s.artist_id = ar.id
-                    LEFT JOIN Album al ON s.album_id = al.id
-                    LEFT JOIN Language lang ON COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) = lang.id
-                    INNER JOIN filtered_periods fp ON %s = fp.period_key
-                    WHERE p.play_date IS NOT NULL AND lang.id IS NOT NULL
-                    GROUP BY period_key, lang.id
-                )""".formatted(periodKeyExpr, periodKeyExpr, periodKeyExpr));
-        }
-        
-        if (needWinningCountry) {
-            if (addedWinning) sql.append(",");
-            sql.append("""
-                winning_country AS (
-                    SELECT 
-                        %s as period_key,
-                        ar.country as country,
-                        ROW_NUMBER() OVER (PARTITION BY %s ORDER BY COUNT(*) DESC) as rn
-                    FROM Play p
-                    INNER JOIN Song s ON p.song_id = s.id
-                    INNER JOIN Artist ar ON s.artist_id = ar.id
-                    INNER JOIN filtered_periods fp ON %s = fp.period_key
-                    WHERE p.play_date IS NOT NULL AND ar.country IS NOT NULL
-                    GROUP BY period_key, ar.country
-                )""".formatted(periodKeyExpr, periodKeyExpr, periodKeyExpr));
-        }
-        
-        sql.append("\n            SELECT COUNT(*) as cnt\n            FROM filtered_periods fp");
-        
-        // Add JOINs only for winning CTEs that were created
-        if (needWinningGender) {
-            sql.append("\n            LEFT JOIN winning_gender wgn ON fp.period_key = wgn.period_key AND wgn.rn = 1");
-        }
-        if (needWinningGenre) {
-            sql.append("\n            LEFT JOIN winning_genre wgr ON fp.period_key = wgr.period_key AND wgr.rn = 1");
-        }
-        if (needWinningEthnicity) {
-            sql.append("\n            LEFT JOIN winning_ethnicity weth ON fp.period_key = weth.period_key AND weth.rn = 1");
-        }
-        if (needWinningLanguage) {
-            sql.append("\n            LEFT JOIN winning_language wlang ON fp.period_key = wlang.period_key AND wlang.rn = 1");
-        }
-        if (needWinningCountry) {
-            sql.append("\n            LEFT JOIN winning_country wcty ON fp.period_key = wcty.period_key AND wcty.rn = 1");
-        }
-        
-        // Apply winning filters  
-        if (needWinningGender || needWinningGenre || needWinningEthnicity || needWinningLanguage || needWinningCountry) {
-            StringBuilder whereClause = new StringBuilder("\n            WHERE 1=1");
-            
-            if (needWinningGender && winningGender != null) {
-                String placeholders = String.join(",", winningGender.stream().map(id -> "?").toList());
-                if ("includes".equals(winningGenderMode)) {
-                    whereClause.append(" AND wgn.gender_id IN (").append(placeholders).append(")");
-                    params.addAll(winningGender);
-                } else if ("excludes".equals(winningGenderMode)) {
-                    whereClause.append(" AND (wgn.gender_id NOT IN (").append(placeholders).append(") OR wgn.gender_id IS NULL)");
-                    params.addAll(winningGender);
-                }
-            }
-            
-            if (needWinningGenre && winningGenre != null) {
-                String placeholders = String.join(",", winningGenre.stream().map(id -> "?").toList());
-                if ("includes".equals(winningGenreMode)) {
-                    whereClause.append(" AND wgr.genre_id IN (").append(placeholders).append(")");
-                    params.addAll(winningGenre);
-                } else if ("excludes".equals(winningGenreMode)) {
-                    whereClause.append(" AND (wgr.genre_id NOT IN (").append(placeholders).append(") OR wgr.genre_id IS NULL)");
-                    params.addAll(winningGenre);
-                }
-            }
-            
-            if (needWinningEthnicity && winningEthnicity != null) {
-                String placeholders = String.join(",", winningEthnicity.stream().map(id -> "?").toList());
-                if ("includes".equals(winningEthnicityMode)) {
-                    whereClause.append(" AND weth.ethnicity_id IN (").append(placeholders).append(")");
-                    params.addAll(winningEthnicity);
-                } else if ("excludes".equals(winningEthnicityMode)) {
-                    whereClause.append(" AND (weth.ethnicity_id NOT IN (").append(placeholders).append(") OR weth.ethnicity_id IS NULL)");
-                    params.addAll(winningEthnicity);
-                }
-            }
-            
-            if (needWinningLanguage && winningLanguage != null) {
-                String placeholders = String.join(",", winningLanguage.stream().map(id -> "?").toList());
-                if ("includes".equals(winningLanguageMode)) {
-                    whereClause.append(" AND wlang.language_id IN (").append(placeholders).append(")");
-                    params.addAll(winningLanguage);
-                } else if ("excludes".equals(winningLanguageMode)) {
-                    whereClause.append(" AND (wlang.language_id NOT IN (").append(placeholders).append(") OR wlang.language_id IS NULL)");
-                    params.addAll(winningLanguage);
-                }
-            }
-            
-            if (needWinningCountry && winningCountry != null) {
-                String placeholders = String.join(",", winningCountry.stream().map(c -> "?").toList());
-                if ("includes".equals(winningCountryMode)) {
-                    whereClause.append(" AND wcty.country IN (").append(placeholders).append(")");
-                    params.addAll(winningCountry);
-                } else if ("excludes".equals(winningCountryMode)) {
-                    whereClause.append(" AND (wcty.country NOT IN (").append(placeholders).append(") OR wcty.country IS NULL)");
-                    params.addAll(winningCountry);
-                }
-            }
-            
-            sql.append(whereClause);
-        }
+        sql.append("\n            )\n            SELECT COUNT(*) as cnt\n            FROM filtered_periods");
         
         Long count = jdbcTemplate.queryForObject(LinkedSongSql.apply(sql.toString(), combineLinkedSongs()), Long.class, params.toArray());
-        long baseCount = count != null ? count : 0;
-        
-        // For days, weeks, months, seasons, and years with no restrictive filters, include 0-play periods in the count
-        if (("days".equals(periodType) || "weeks".equals(periodType) || "months".equals(periodType) ||
-             "seasons".equals(periodType) || "years".equals(periodType)) && !hasRestrictiveFilters(
-                winningGender, winningGenderMode, winningGenre, winningGenreMode,
-                winningEthnicity, winningEthnicityMode, winningLanguage, winningLanguageMode,
-                winningCountry, winningCountryMode, artistCountMin, albumCountMin, songCountMin,
-                playsMin, timeMin,
-                maleArtistPctMin, maleAlbumPctMin, maleSongPctMin, malePlayPctMin, maleTimePctMin)) {
-            // Return count of all possible periods
-            List<String> allPeriods = switch (periodType) {
-                case "days" -> generateAllDayKeys();
-                case "weeks" -> generateAllWeekKeysWithoutWeekZero(); // Exclude Week 00 since it's merged
-                case "months" -> generateAllMonthKeys();
-                case "seasons" -> generateAllSeasonKeys();
-                case "years" -> generateAllYearKeys();
-                default -> null;
-            };
-            if (allPeriods != null) {
-                // Filter by date overlap if date range is set
-                if (dateFrom != null || dateTo != null) {
-                    allPeriods = filterPeriodKeysByDateOverlap(periodType, allPeriods, dateFrom, dateTo);
-                }
-                return allPeriods.size();
-            }
-            return baseCount;
-        }
-        
-        return baseCount;
+        return count != null ? count : 0;
     }
     
     /**
@@ -1705,7 +1445,7 @@ public class TimeframeService {
                 // Merge Week 00 counts into the target week
                 mergeTimeframeCounts(targetWeek, week0);
                 // Update the display name to show the full range
-                updateWeekDisplayNameForMerge(targetWeek, week0);
+                updateWeekDisplayNameForMerge(targetWeek);
             } else {
                 // No data for last week of prev year - just use week 0 data but relabel it
                 week0.setPeriodKey(lastWeekKey);
@@ -1760,7 +1500,7 @@ public class TimeframeService {
     /**
      * Update the target week's display name and date range to include the merged Week 00 days.
      */
-    private void updateWeekDisplayNameForMerge(TimeframeCardDTO target, TimeframeCardDTO week0) {
+    private void updateWeekDisplayNameForMerge(TimeframeCardDTO target) {
         // The merged week should show the full range from the target week's start
         // to the end of Week 00's range (which is the day before first Monday of next year)
         // Actually, the target week already has the correct date range for its period key

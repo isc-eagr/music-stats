@@ -128,10 +128,6 @@ public class TrlService {
         });
     }
 
-    public List<ChartAlbumOverviewRowDTO> getAlbumOverviewRows() {
-        return getAlbumOverviewRows(getAllDebuts());
-    }
-
     public List<ChartAlbumOverviewRowDTO> getAlbumOverviewRows(List<TrlDebut> debuts) {
         Map<Integer, AlbumSongInfo> albumSongInfoBySongId = getAlbumSongInfoBySongId(debuts);
         Map<Integer, AlbumOverviewAccumulator> grouped = new LinkedHashMap<>();
@@ -162,18 +158,6 @@ public class TrlService {
             .thenComparing(row -> ChartAggregationUtils.safeLower(row.getArtistName()))
             .thenComparing(row -> ChartAggregationUtils.safeLower(row.getAlbumName())));
         return rows;
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows() {
-        return getArtistOverviewRows(getAllDebuts(), false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(List<TrlDebut> debuts) {
-        return getArtistOverviewRows(debuts, false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(boolean includeFeatured) {
-        return getArtistOverviewRows(getAllDebuts(), includeFeatured);
     }
 
     public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(List<TrlDebut> debuts, boolean includeFeatured) {
@@ -595,10 +579,6 @@ public class TrlService {
     /** Genre / ethnicity / language / country for the recap page's breakdown tiles. */
     public void applyBreakdownAttributes(List<Map<String, Object>> rows) {
         ChartRowAttributes.applyToRecapRows(jdbcTemplate, rows);
-    }
-
-    public List<Map<String, Object>> getFallOffsForDate(String chartDate) {
-        return getFallOffsForDate(chartDate, null);
     }
 
     public List<Map<String, Object>> getFallOffsForDate(String chartDate, List<Map<String, Object>> currentEntries) {

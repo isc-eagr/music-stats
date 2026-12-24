@@ -27,32 +27,16 @@ public class GlobalSearchResultDTO {
         return type;
     }
 
-    public void setType(String type) {
-        this.type = type;
-    }
-
     public Integer getId() {
         return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
     }
 
     public String getName() {
         return name;
     }
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
     public String getArtistName() {
         return artistName;
-    }
-
-    public void setArtistName(String artistName) {
-        this.artistName = artistName;
     }
 
     public String getDetailUrl() {
@@ -65,9 +49,5 @@ public class GlobalSearchResultDTO {
 
     public boolean isHasImage() {
         return hasImage;
-    }
-
-    public void setHasImage(boolean hasImage) {
-        this.hasImage = hasImage;
     }
 }

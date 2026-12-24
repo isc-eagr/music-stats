@@ -2,7 +2,6 @@ package library;
 
 import library.controller.ChartsController;
 import library.dto.ChartEntryDTO;
-import library.service.AppConfigService;
 import library.service.BillboardHot100Service;
 import library.service.ChartService;
 import library.service.PcService;
@@ -28,7 +27,6 @@ class ChartsControllerTest {
         ChartService chartService = mock(ChartService.class);
         ChartsController controller = new ChartsController(
                 chartService,
-                mock(AppConfigService.class),
                 mock(BillboardHot100Service.class),
                 mock(PcService.class),
                 mock(TrlService.class));
@@ -67,8 +65,7 @@ class ChartsControllerTest {
     @Test
     void weeklyChartOffersTheWeekInProgressForTheThisWeekButton() {
         ChartService chartService = mock(ChartService.class);
-        ChartsController controller = new ChartsController(chartService, mock(AppConfigService.class),
-                mock(BillboardHot100Service.class), mock(PcService.class), mock(TrlService.class));
+        ChartsController controller = new ChartsController(chartService, mock(BillboardHot100Service.class), mock(PcService.class), mock(TrlService.class));
         when(chartService.getCurrentWeekPeriodKey()).thenReturn("2026-W51");
         when(chartService.getExistingChartPeriodKeys("song")).thenReturn(Set.of());
         when(chartService.getChart("song", "2026-W40")).thenReturn(Optional.empty());
@@ -83,8 +80,7 @@ class ChartsControllerTest {
 
     @Test
     void jumpingToADateOpensTheWeekOfItsMonday() {
-        ChartsController controller = new ChartsController(mock(ChartService.class), mock(AppConfigService.class),
-                mock(BillboardHot100Service.class), mock(PcService.class), mock(TrlService.class));
+        ChartsController controller = new ChartsController(mock(ChartService.class), mock(BillboardHot100Service.class), mock(PcService.class), mock(TrlService.class));
 
         assertThat(controller.weeklyChartByDate("2026-12-21", null)).isEqualTo("redirect:/charts/weekly/2026-W51");
         assertThat(controller.weeklyChartByDate("2026-01-05", "albums")).isEqualTo("redirect:/charts/weekly/2026-W01?view=albums");

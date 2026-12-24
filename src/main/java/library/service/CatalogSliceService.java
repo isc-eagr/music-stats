@@ -3,8 +3,7 @@ package library.service;
 import library.dto.CatalogCardStats;
 import library.dto.CatalogWinningPeriodStatsDTO;
 import library.service.CatalogDetailService.Dimension;
-import library.service.CatalogFilters.FilterChip;
-import library.service.CatalogFilters.FilterGroup;
+import library.service.CatalogFilters.Selector;
 import library.service.CatalogWinningPeriodService.CatalogAttribute;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
@@ -27,7 +26,7 @@ import java.util.function.Function;
 /**
  * Filtered secondary catalog lists (Genres, Subgenres, Languages, Ethnicities, Countries): narrows a list to a slice
  * ({@link CatalogFilters}: other catalogs, gender, release and listen years) and recomputes every card stat, the
- * number ones and the winning periods inside that slice, the way the catalog detail page does.
+ * number ones and the winning periods inside that slice, the way the Library page does.
  *
  * Inside a slice, artists and albums are counted from the slice's songs (by the artist's gender), so a genre's artist
  * count is "artists with songs in this genre and slice" rather than the unfiltered list's "artists whose own genre it is".
@@ -40,14 +39,19 @@ public class CatalogSliceService {
             "releaseYear", "listenYear");
 
     /**
-     * What a list page shows of its slice: {@code chips} and {@code groups} for the filter strip, {@code clearHref} the
-     * page without filters, {@code pageQuery} the params a card's detail link carries, {@code listSuffix} the params its
-     * Artists / Albums / Songs links add and {@code summary} the slice in words ("Spanish · Male").
+     * What a list page shows of its slice: {@code selectors} for the selector bar, {@code clearHref} the page without
+     * picks and {@code listSuffix} the params its Artists / Albums / Songs links add. {@code linkable} is false when those
+     * lists can't show the slice (picked years with gaps), so the counts open nothing.
      */
-    public record SliceView(CatalogFilters filters, boolean filtered, List<FilterChip> chips, List<FilterGroup> groups,
-                            String clearHref, String pageQuery, String listSuffix, String summary) {
+    public record SliceView(CatalogFilters filters, boolean filtered, List<Selector> selectors, String clearHref, String listSuffix,
+                            boolean linkable) {
 
-        /** {@code href} with this slice's params, for a card's detail link. */
+        /** False when the Artists list can't show the slice: it has no release dates. */
+        public boolean artistsLinkable() {
+            return linkable && filters.releaseYears().isEmpty();
+        }
+
+        /** {@code href} with this slice's params, for a row's link to its page. */
         public String detail(String href) {
             return filters.href(href);
         }
@@ -61,7 +65,7 @@ public class CatalogSliceService {
         this.winningPeriodService = winningPeriodService;
     }
 
-    /** The slice of a list page ({@code page} = the catalog it lists, left out of the pickers) from its request params. */
+    /** The slice of a list page ({@code page} = the catalog it lists, left out of the selectors) from its request params. */
     public SliceView view(Dimension page, String path, MultiValueMap<String, String> params) {
         CatalogFilters.Lookups lookups = CatalogFilters.Lookups.load(jdbcTemplate);
         CatalogFilters filters = CatalogFilters.from(page, params).known(lookups);
@@ -71,8 +75,7 @@ public class CatalogSliceService {
             for (String v : values) kept.add(CatalogFilters.enc(k) + "=" + CatalogFilters.enc(v == null ? "" : v));
         });
         String base = kept.isEmpty() ? path : path + "?" + String.join("&", kept);
-        return new SliceView(filters, !filters.isEmpty(), filters.chips(base, lookups), filters.groups(page, lookups), base,
-                filters.pageQuery(), filters.listSuffix(null), String.join(" · ", filters.labels(lookups)));
+        return new SliceView(filters, !filters.isEmpty(), filters.selectors(page, lookups), base, filters.listSuffix(null), filters.linkable());
     }
 
     private static final class Agg {

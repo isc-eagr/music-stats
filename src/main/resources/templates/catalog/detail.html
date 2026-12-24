@@ -6,13 +6,13 @@
     <title th:text="${d.title} + ' - Music Stats'">Catalog Detail</title>
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
-    <link rel="stylesheet" th:href="@{/css/detail-general.css(v=14)}">
+    <link rel="stylesheet" th:href="@{/css/detail-general.css(v=15)}">
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=21)}">
-    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=2)}">
-    <script defer th:src="@{/js/catalog-detail.js(v=7)}"></script>
-    <script defer th:src="@{/js/catalog-slice.js(v=1)}"></script>
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=26)}">
+    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=5)}">
+    <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=5)}">
+    <script defer th:src="@{/js/catalog-detail.js(v=8)}"></script>
+    <script defer th:src="@{/js/catalog-slice.js(v=4)}"></script>
     <script defer th:src="@{/js/top-lists.js(v=2)}"></script>
     <script defer th:src="@{/js/mix-table.js(v=2)}"></script>
 </head>
@@ -21,39 +21,39 @@
 
 <div class="container-wide dt-page cd-page" th:classappend="${d.theme}">
 
-    <nav class="cd-crumb" aria-label="Breadcrumb">
-        <a th:href="@{'/' + ${d.dimension.path}}" th:text="${d.dimension.plural}">Genres</a>
+    <!-- What the page is about: any combination of values of every measure, or the whole library -->
+    <div th:replace="~{fragments/catalog-slice :: bar(${d.selectors}, ${d.clearHref})}"></div>
+
+    <nav class="cd-crumb" aria-label="Breadcrumb" th:if="${d.about != null}">
+        <a th:href="@{${d.clearHref}}">Library</a>
         <span aria-hidden="true">/</span>
-        <span class="cd-crumb-here" th:text="${d.name}">Name</span>
+        <a th:href="@{'/' + ${d.about.path}}" th:text="${d.about.plural}">Genres</a>
+        <span aria-hidden="true">/</span>
+        <span class="cd-crumb-here" th:text="${d.title}">Name</span>
     </nav>
 
+    <section th:if="${d.empty}" class="dt-card cd-card">
+        <p class="dt-cap" th:text="${d.title}">Reggaeton · Japan</p>
+        <p class="cd-empty">Nothing matches these picks.</p>
+    </section>
+
+    <th:block th:unless="${d.empty}">
     <!-- Hero: name (parent genre in the eyebrow, play dates under it), where it stands, then the gender-split bars -->
     <section class="dt-card cd-hero">
         <div class="cd-hero-top">
             <div class="cd-hero-name">
                 <span class="cd-eyebrow"><th:block th:text="${d.typeLabel}">Genre</th:block><th:block th:if="${d.parentName != null}"> of
                     <a th:href="@{${d.parentHref}}" th:text="${d.parentName}">Reggaeton</a></th:block></span>
-                <h1 th:text="${d.name}">Name</h1>
+                <h1 th:text="${d.title}" th:classappend="${#strings.length(d.title) > 32} ? 'is-long'">Name</h1>
                 <span th:if="${d.firstPlay != null}" class="cd-hero-sub"
                       th:text="'First play ' + ${d.firstPlay} + (${d.lastPlay != null} ? ' · last play ' + ${d.lastPlay} : '')">First play</span>
             </div>
-            <div class="cd-standing" th:if="${d.rankLabel != null or d.sliceShareLabel != null or d.shareLabel != null}">
-                <th:block th:if="${d.rankLabel != null}" th:with="rank=${#strings.substringBefore(d.rankLabel, ' ')}">
-                    <div th:replace="~{fragments/detail-sections :: stand(${rank}, ${#strings.substringAfter(d.rankLabel, ' ')} + ' by plays', null,
-                            ${rank == '#1' or rank == '#2' or rank == '#3'})}"></div>
-                </th:block>
-                <th:block th:if="${d.sliceShareLabel != null}">
-                    <div th:replace="~{fragments/detail-sections :: stand(${#strings.substringBefore(d.sliceShareLabel, ' ')},
-                            ${#strings.substringAfter(d.sliceShareLabel, ' ')}, ${d.sliceShareNote}, false)}"></div>
-                </th:block>
-                <th:block th:if="${d.shareLabel != null}">
-                    <div th:replace="~{fragments/detail-sections :: stand(${#strings.substringBefore(d.shareLabel, ' ')},
-                            ${#strings.substringAfter(d.shareLabel, ' ')}, ${d.shareNote}, false)}"></div>
+            <div class="cd-standing" th:if="${!#lists.isEmpty(d.standing)}">
+                <th:block th:each="st : ${d.standing}">
+                    <div th:replace="~{fragments/detail-sections :: stand(${st.value}, ${st.label}, ${st.note}, ${st.top})}"></div>
                 </th:block>
             </div>
         </div>
-        <!-- Narrow the page to a slice: other catalogs, gender, release and listen years, several values each -->
-        <div th:replace="~{fragments/catalog-slice :: strip(${d.filterChips}, ${d.filterGroups}, ${d.filtered}, ${d.clearHref})}"></div>
         <div th:replace="~{fragments/detail-sections :: bars(${d.bars})}"></div>
     </section>
 
@@ -70,7 +70,7 @@
             </div>
         </div>
         <svg th:each="ys : ${d.yearStreams}" class="cd-stream" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img"
-             th:attr="aria-label=${d.name} + ' ' + ${ys.measure} + ' per year by gender',data-cd-stream=${ys.measure}"
+             th:attr="aria-label=${d.title} + ' ' + ${ys.measure} + ' per year by gender',data-cd-stream=${ys.measure}"
              th:hidden="${ys.measure != 'plays'}">
             <path class="is-m" th:attr="d=${ys.stream.male}"/>
             <path class="is-o" th:attr="d=${ys.stream.other}"/>
@@ -82,26 +82,25 @@
                 <span th:text="${y.label}">'05</span>
                 <th:block th:each="v : ${y.values}">
                     <div class="cd-pv" th:attr="data-cd-pill=${v.measure}" th:title="${v.title}"
-                         th:hidden="${v.measure != 'plays'}" th:insert="~{:: pv(${v.rank}, ${v.value}, ${d.filtered})}"></div>
+                         th:hidden="${v.measure != 'plays'}" th:insert="~{:: pv(${v.rank}, ${v.value}, ${d.ranked})}"></div>
                 </th:block>
             </div>
         </div>
-        <p class="cd-note"><th:block th:if="${!d.filtered}">Pill = rank among <span th:text="${#strings.toLowerCase(d.dimension.plural)}">genres</span> that year, with the year's total under it</th:block><th:block
-                th:if="${d.filtered}">Pill = the year's total in this slice</th:block>
+        <p class="cd-note"><th:block th:if="${d.ranked}">Pill = rank among <span th:text="${#strings.toLowerCase(d.about.plural)}">genres</span> that year, with the year's total under it</th:block><th:block
+                th:unless="${d.ranked}">Pill = the year's total</th:block>
             <span th:each="ys : ${d.yearStreams}" th:if="${ys.stream.note != null}" th:attr="data-cd-note=${ys.measure}"
                   th:hidden="${ys.measure != 'plays'}" th:text="' · ' + ${ys.stream.note}"></span></p>
     </section>
 
-    <!-- The Mix: the breakdown catalog (subgenres of a genre, countries of a subgenre, genres otherwise) first,
-         then the other catalogs and the release years, one tab each -->
+    <!-- The Mix: one tab per measure, leaving out gender and the ones with a single value picked -->
     <section th:replace="~{fragments/detail-sections :: mix(${d.mix}, null)}"></section>
 
-    <!-- Periods won: how many days, weeks, months, seasons and years this item was the most played of its catalog -->
-    <section th:if="${d.won != null}" class="dt-card cd-card cd-won" th:with="noun=${#strings.toLowerCase(d.dimension.label)}"
-             th:styleappend="|--mc: var(--mc-${d.dimension.param == 'subgenre' ? 'genre' : d.dimension.param})|">
+    <!-- Periods won (one value picked): how many days, weeks, months, seasons and years it was the most played of its kind -->
+    <section th:if="${d.won != null}" class="dt-card cd-card cd-won" th:with="noun=${#strings.toLowerCase(d.about.label)}"
+             th:styleappend="|--mc: ${d.about.dimension == null ? 'var(--ad-t)' : 'var(--mc-' + (d.about.param == 'subgenre' ? 'genre' : d.about.param) + ')'}|">
         <div class="cd-head">
             <p class="dt-cap">Periods won</p>
-            <span class="cd-head-note" th:text="'won = the most played ' + ${noun} + ' of that period' + (${d.filtered} ? ', in this slice' : '')">won = the most played genre of that period</span>
+            <span class="cd-head-note" th:text="'won = the most played ' + ${noun} + ' of that period'">won = the most played genre of that period</span>
         </div>
         <div class="cd-won-tiles">
             <div th:each="t : ${d.won.tiles}" class="cd-tile">
@@ -138,30 +137,39 @@
         </div>
     </section>
 
-    <!-- Top artists, albums and songs of this item, all time -->
+    <!-- Top artists, albums and songs -->
     <th:block th:if="${d.plays > 0}">
-        <section th:replace="~{fragments/top-lists :: tops('Top of ' + ${d.title}, ${d.topNote}, null, ${d.tops})}"></section>
+        <section th:replace="~{fragments/top-lists :: tops(${d.typeLabel == 'Library' ? 'Top of the library' : 'Top of ' + d.title}, ${d.topNote}, null, ${d.tops})}"></section>
     </th:block>
 
-    <!-- Number ones by year: this item's most played artist, album and song of each year, then who held #1 artist and how long -->
-    <section th:if="${d.numberOnes != null}" class="dt-card cd-card cd-ones">
-        <div class="cd-head">
-            <p class="dt-cap">Number ones by year</p>
-            <span class="cd-head-note" th:text="${d.numberOnes.note}">male #1s: 20 of 21 artists</span>
+    <!-- Number ones by year: a row per year with its most played artist, album and song, repeated when they
+         repeat; on a phone the years after the tenth wait behind the button -->
+    <section th:if="${d.numberOnes != null}" class="dt-card cd-card cd-ones" data-cd-ones>
+        <div class="cd-head"><p class="dt-cap">Number ones by year</p></div>
+        <div class="table-scroll">
+            <table class="sticky-head cd-ones-t">
+                <thead>
+                <tr>
+                    <th scope="col">Year</th>
+                    <th scope="col">Artist <small th:text="${d.numberOnes.artistMales}">14 of 21 male</small></th>
+                    <th scope="col">Album <small th:text="${d.numberOnes.albumMales}">15 of 21 male</small></th>
+                    <th scope="col">Song <small th:text="${d.numberOnes.songMales}">14 of 21 male</small></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="o, it : ${d.numberOnes.years}" th:classappend="${it.index >= 10} ? 'is-late'">
+                    <th scope="row"><a class="dt-num" th:href="@{${o.href}}" th:text="${o.label}">2026</a></th>
+                    <td th:insert="~{:: one(${o.artist}, ${o.streak > 0 ? o.streak + ' years in a row' : null})}"></td>
+                    <td th:insert="~{:: one(${o.album}, null)}"></td>
+                    <td th:insert="~{:: one(${o.song}, null)}"></td>
+                </tr>
+                </tbody>
+            </table>
         </div>
-        <div class="tf-n1-row">
-            <div th:each="o : ${d.numberOnes.years}" class="tf-n1-col">
-                <div class="tf-n1-lbl"><a th:href="@{${o.href}}" th:text="${o.label}">2026</a></div>
-                <th:block th:replace="~{fragments/detail-sections :: n1(${o.artist}, 'Artist', 'No plays')}"></th:block>
-                <th:block th:replace="~{fragments/detail-sections :: n1(${o.album}, 'Album', 'No album plays')}"></th:block>
-                <th:block th:replace="~{fragments/detail-sections :: n1(${o.song}, 'Song', 'No plays')}"></th:block>
-            </div>
-        </div>
-        <p class="cd-sub cd-reigns-l">Every #1 artist, oldest first</p>
-        <div class="cd-reigns">
-            <a th:each="r : ${d.numberOnes.reigns}" th:class="'is-' + ${r.gender}" th:href="@{${r.href}}" th:title="${r.title}" th:style="|flex-grow: ${r.years}|">
-                <b th:text="${r.name}">Bad Bunny</b><span class="dt-num" th:text="${r.label}">'19–'20</span></a>
-        </div>
+        <th:block th:with="late=${#lists.size(d.numberOnes.years) - 10}">
+            <button th:if="${late > 0}" type="button" class="cd-more cd-ones-more" aria-expanded="false" data-cd-ones-btn
+                    th:with="more='+ ' + ${late} + (${late} == 1 ? ' more year' : ' more years')" th:attr="data-more=${more}" th:text="${more}">+ 11 more years</button>
+        </th:block>
     </section>
 
     <!-- New per year: artists, albums or songs by the year of their first play, by gender -->
@@ -188,14 +196,15 @@
         </div>
     </section>
 
-    <!-- Where this item sits among every peer of its catalog, all time -->
+    <!-- Where this value sits among all of its kind, all time (one value picked) -->
     <th:block th:if="${!#lists.isEmpty(d.byPlays)}">
-        <section th:replace="~{fragments/detail-sections :: peers('Where ' + ${d.name} + ' sits among all ' + ${#lists.size(d.byPlays)} + ' ' + ${#strings.toLowerCase(d.dimension.plural)}, 'All time', ${d.byPlays}, ${d.byMale})}"></section>
+        <section th:replace="~{fragments/detail-sections :: peers('Where ' + ${d.title} + ' sits among all ' + ${#lists.size(d.byPlays)} + ' ' + ${#strings.toLowerCase(d.about.plural)}, 'All time', ${d.byPlays}, ${d.byMale})}"></section>
     </th:block>
 
     <!-- When you play it: same panels as the When you listen card on the detail Plays tab -->
     <th:block th:if="${d.plays > 0}">
         <section th:replace="~{fragments/detail-sections :: when('When you play it', ${d.rhythm}, true, true)}"></section>
+    </th:block>
     </th:block>
 </div>
 
@@ -207,19 +216,31 @@
         <span th:text="${y.label}">'26</span>
         <small class="dt-num"><th:block th:if="${y.dayShare != null}"><th:block th:text="${#strings.substringBefore(y.dayShare, '.')} + '.'">73.</th:block><wbr><th:block th:text="${#strings.substringAfter(y.dayShare, '.')}">46%</th:block></th:block><th:block th:if="${y.dayShare == null}">–</th:block></small>
     </th:block>
+    <!-- A year's #1 artist, album or song; streak is the artist's "2 years in a row", on the newest of those years -->
+    <th:block th:fragment="one(o, streak)">
+        <a th:if="${o != null}" class="cd-one" th:classappend="'is-' + ${o.top.gender}" th:href="@{${o.top.href}}"
+           th:title="${o.top.name} + (${o.top.artist != null} ? ' · ' + ${o.top.artist} : '') + ' · ' + ${o.top.plays} + ' plays'">
+            <span th:replace="~{fragments/top-lists :: thumb(${o.top.img}, ${o.top.name}, ${o.top.gender})}"></span>
+            <span class="cd-one-n"><b th:text="${o.top.name}">Saturno</b><small th:if="${o.top.artist != null}" th:text="${o.top.artist}">Rauw Alejandro</small></span>
+            <span th:if="${streak != null}" class="cd-one-s" th:text="${streak}">2 years in a row</span>
+            <span class="cd-one-p dt-num" th:text="${o.top.plays}">1,482</span>
+            <span class="cd-one-b"><i th:style="|width: ${o.barPct}%|"></i></span>
+        </a>
+        <span th:if="${o == null}" class="cd-one-none">No plays</span>
+    </th:block>
     <th:block th:fragment="newbar(b)">
         <span class="cd-new-plot"><b class="dt-num" th:text="${b.value}">24</b><i class="is-f" th:style="|height: ${b.femalePct}%|"></i><i class="is-o" th:style="|height: ${b.otherPct}%|"></i><i class="is-m" th:style="|height: ${b.malePct}%|"></i></span>
         <span th:text="${b.label}">'26</span>
     </th:block>
-    <!-- Rank among peers over the year's value; a filtered page has no ranks, so the value takes the top line
+    <!-- Rank among peers over the year's value; without peers (ranked false) the value takes the top line
          ("0" / "0m" years show a dash) -->
-    <th:block th:fragment="pv(rank, value, filtered)">
-        <th:block th:if="${!filtered}">
+    <th:block th:fragment="pv(rank, value, ranked)">
+        <th:block th:if="${ranked}">
             <b class="dt-num" th:classappend="${rank == null} ? 'is-none' : (${rank == 1} ? 'is-one' : (${rank <= 3} ? 'is-top' : ''))"
                th:text="${rank == null} ? '-' : '#' + ${rank}">#1</b>
             <small class="dt-num" th:text="${rank == null} ? '' : ${value}">0</small>
         </th:block>
-        <b th:if="${filtered}" class="dt-num" th:classappend="${value == '0' or value == '0m'} ? 'is-none'"
+        <b th:unless="${ranked}" class="dt-num" th:classappend="${value == '0' or value == '0m'} ? 'is-none'"
            th:text="${value == '0' or value == '0m'} ? '-' : ${value}">0</b>
     </th:block>
 </th:block>

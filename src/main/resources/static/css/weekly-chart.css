@@ -350,11 +350,6 @@
     letter-spacing: -0.01em;
 }
 
-.wk-section-head .co-small-btn {
-    margin-left: auto;
-    align-self: center;
-}
-
 /* ── Table ── */
 .wk-table-shell {
     overflow-x: auto;

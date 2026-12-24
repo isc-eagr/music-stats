@@ -134,10 +134,6 @@ public class ChartRunDTO {
             return periodKey;
         }
         
-        public void setPeriodKey(String periodKey) {
-            this.periodKey = periodKey;
-        }
-        
         public String getDisplay() {
             return display;
         }
@@ -150,16 +146,8 @@ public class ChartRunDTO {
             return position;
         }
         
-        public void setPosition(Integer position) {
-            this.position = position;
-        }
-        
         public boolean isCurrent() {
             return isCurrent;
-        }
-        
-        public void setCurrent(boolean current) {
-            isCurrent = current;
         }
         
         public String getDateRange() {

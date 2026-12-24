@@ -649,7 +649,7 @@
             }
             
             // Clear step 2 and 3 form inputs
-            const newAlbumName = document.getElementById('newAlbumNameInput');
+            const newAlbumName = document.getElementById('newAlbumName');
             if (newAlbumName) newAlbumName.value = '';
             const newAlbumReleaseDate = document.getElementById('newAlbumReleaseDate');
             if (newAlbumReleaseDate) newAlbumReleaseDate.value = '';
@@ -1145,7 +1145,6 @@
                 playArtist: wizardState.playData.artist,
                 playAlbum: wizardState.playData.album,
                 playSong: wizardState.playData.song,
-                playAccount: wizardState.playData.account,
                 
                 artistId: wizardState.isNewArtist ? null : wizardState.selectedArtistId,
                 newArtistName: wizardState.isNewArtist ? wizardState.selectedArtistName : null,
@@ -1336,7 +1335,6 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    account: matchState.playData.account || '',
                     artist: matchState.playData.artist || '',
                     album: matchState.playData.album || '',
                     song: matchState.playData.song || '',

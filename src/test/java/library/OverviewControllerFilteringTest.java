@@ -23,7 +23,7 @@ class OverviewControllerFilteringTest {
     @ParameterizedTest
     @ValueSource(strings = {"seasonal", "yearly"})
     void retiredSeasonalAndYearlyTablesLandOnTheWall(String source) throws Exception {
-        var controller = new ChartsController(mock(ChartService.class), config(), mock(BillboardHot100Service.class),
+        var controller = new ChartsController(mock(ChartService.class), mock(BillboardHot100Service.class),
                 mock(PcService.class), mock(TrlService.class));
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
         String path = "/charts/" + source + "/overview";

@@ -5,6 +5,7 @@ import library.dto.AlbumFullListenStats;
 import library.dto.AlbumSongDTO;
 import library.dto.AlbumStatsQuery;
 import library.dto.AlbumStatsRow;
+import library.dto.ArtistAlbumDTO;
 import library.dto.CatalogBreakdownCounts;
 import library.dto.PlayDTO;
 import library.entity.Album;
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,7 +64,7 @@ public class AlbumService {
                                          String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                                          String listenedDateFrom, String listenedDateTo,
                                          String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand,
-                                         Integer ageMin, Integer ageMax, String ageMode,
+                                         Integer ageMin, Integer ageMax,
                                          Integer ageAtReleaseMin, Integer ageAtReleaseMax,
                                          String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
                                          String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
@@ -109,7 +109,7 @@ public class AlbumService {
                 listenedDateFrom, listenedDateTo,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
                 itunesIdsJson, inItunes,
-                ageMin, ageMax, ageMode,
+                ageMin, ageMax,
                 ageAtReleaseMin, ageAtReleaseMax,
                 birthDate, birthDateFrom, birthDateTo, birthDateMode,
                 deathDate, deathDateFrom, deathDateTo, deathDateMode,
@@ -140,7 +140,6 @@ public class AlbumService {
             dto.setLanguageName(row.languageName());
             dto.setEthnicityId(row.ethnicityId());
             dto.setEthnicityName(row.ethnicityName());
-            dto.setReleaseYear(row.releaseYear());
             dto.setReleaseDate(row.releaseDate() != null ? DateFormatUtils.formatPlayDate(row.releaseDate()) : null);
             dto.setSongCount(row.songCount());
             dto.setFullListenEligible(row.songCount() > 4);
@@ -275,7 +274,7 @@ public class AlbumService {
                            String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                            String listenedDateFrom, String listenedDateTo,
                            String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand,
-                           Integer ageMin, Integer ageMax, String ageMode,
+                           Integer ageMin, Integer ageMax,
                            Integer ageAtReleaseMin, Integer ageAtReleaseMax,
                            String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
                            String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
@@ -306,7 +305,7 @@ public class AlbumService {
                 listenedDateFrom, listenedDateTo,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
                 itunesIdsJson, inItunes,
-                ageMin, ageMax, ageMode,
+                ageMin, ageMax,
                 ageAtReleaseMin, ageAtReleaseMax,
                 birthDate, birthDateFrom, birthDateTo, birthDateMode,
                 deathDate, deathDateFrom, deathDateTo, deathDateMode,
@@ -336,7 +335,7 @@ public class AlbumService {
                            String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                            String listenedDateFrom, String listenedDateTo,
                            String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand,
-                           Integer ageMin, Integer ageMax, String ageMode,
+                           Integer ageMin, Integer ageMax,
                            Integer ageAtReleaseMin, Integer ageAtReleaseMax,
                            String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
                            String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
@@ -368,7 +367,7 @@ public class AlbumService {
                 lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
                 listenedDateFrom, listenedDateTo,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
-                ageMin, ageMax, ageMode,
+                ageMin, ageMax,
                 ageAtReleaseMin, ageAtReleaseMax,
                 birthDate, birthDateFrom, birthDateTo, birthDateMode,
                 deathDate, deathDateFrom, deathDateTo, deathDateMode,
@@ -603,10 +602,6 @@ public class AlbumService {
                     (SELECT length(ai.image) FROM AlbumImage ai WHERE ai.album_id = a.id ORDER BY ai.display_order LIMIT 1), 0) > 0
                 FROM Album a WHERE a.id = ?
                 """, Boolean.class, albumId));
-    }
-
-    public int getSecondaryImageCount(Integer albumId) {
-        return albumImageRepository.countByAlbumId(albumId);
     }
 
     public byte[] getSecondaryImage(Integer imageId) {
@@ -1024,6 +1019,17 @@ public class AlbumService {
             return stats != null ? stats : new AlbumFullListenStats(null, null, 0);
         } catch (Exception e) {
             return new AlbumFullListenStats(null, null, 0);
+        }
+    }
+
+    /** Sets the last full listen of every album in an artist page list (null when never played in full). */
+    public void fillLastFullListens(List<ArtistAlbumDTO> albums) {
+        Map<Integer, AlbumFullListenStats> statsByAlbum = albumRepository.findFullListenStatsForAlbums(
+                albums.stream().map(ArtistAlbumDTO::getId).toList());
+        for (ArtistAlbumDTO album : albums) {
+            AlbumFullListenStats stats = statsByAlbum.get(album.getId());
+            album.setLastFullListenDate(stats != null
+                    ? DateFormatUtils.formatPlayDate(stats.lastFullListenDate()) : null);
         }
     }
 

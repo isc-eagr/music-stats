@@ -26,7 +26,6 @@ public record ArtistStatsQuery(
         String accountMode,
         Integer ageMin,
         Integer ageMax,
-        String ageMode,
         String firstListenedDate,
         String firstListenedDateFrom,
         String firstListenedDateTo,

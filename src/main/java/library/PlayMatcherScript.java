@@ -94,7 +94,7 @@ public class PlayMatcherScript {
         Map<String, SongMatch> songLookup = new HashMap<>();
         
         String songSql = """
-            SELECT s.id, s.album_id, ar.name as artist_name, COALESCE(al.name, '') as album_name, s.name as song_name
+            SELECT s.id, ar.name as artist_name, COALESCE(al.name, '') as album_name, s.name as song_name
             FROM song s
             JOIN artist ar ON s.artist_id = ar.id
             LEFT JOIN album al ON s.album_id = al.id
@@ -104,13 +104,12 @@ public class PlayMatcherScript {
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 int songId = rs.getInt("id");
-                Integer albumId = rs.getObject("album_id") != null ? rs.getInt("album_id") : null;
                 String artistName = rs.getString("artist_name");
                 String albumName = rs.getString("album_name"); // empty string if no album
                 String songName = rs.getString("song_name");
                 
                 String key = createLookupKey(artistName, albumName, songName);
-                songLookup.putIfAbsent(key, new SongMatch(songId, albumId, artistName, albumName, songName));
+                songLookup.putIfAbsent(key, new SongMatch(songId, artistName, albumName, songName));
             }
         }
         
@@ -214,13 +213,13 @@ public class PlayMatcherScript {
                 String songName = rs.getString("song_name");
                 
                 String key = createLookupKeyArtistSong(artistName, songName);
-                songLookup.putIfAbsent(key, new SongMatch(songId, null, artistName, "", songName));
+                songLookup.putIfAbsent(key, new SongMatch(songId, artistName, "", songName));
             }
         }
         
         // Then, load songs WITH albums (these will override songs without albums)
         String songWithAlbumSql = """
-            SELECT s.id, s.album_id, ar.name as artist_name, al.name as album_name, s.name as song_name
+            SELECT s.id, ar.name as artist_name, al.name as album_name, s.name as song_name
             FROM song s
             JOIN artist ar ON s.artist_id = ar.id
             JOIN album al ON s.album_id = al.id
@@ -230,14 +229,13 @@ public class PlayMatcherScript {
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 int songId = rs.getInt("id");
-                Integer albumId = rs.getInt("album_id");
                 String artistName = rs.getString("artist_name");
                 String albumName = rs.getString("album_name");
                 String songName = rs.getString("song_name");
                 
                 String key = createLookupKeyArtistSong(artistName, songName);
                 // Override: songs with albums take priority
-                songLookup.put(key, new SongMatch(songId, albumId, artistName, albumName, songName));
+                songLookup.put(key, new SongMatch(songId, artistName, albumName, songName));
             }
         }
         
@@ -339,13 +337,13 @@ public class PlayMatcherScript {
                 String songName = rs.getString("song_name");
                 
                 String key = createFuzzyLookupKey(artistName, songName);
-                songLookup.putIfAbsent(key, new SongMatch(songId, null, artistName, "", songName));
+                songLookup.putIfAbsent(key, new SongMatch(songId, artistName, "", songName));
             }
         }
         
         // Then, load songs WITH albums (these will override songs without albums)
         String songWithAlbumSql = """
-            SELECT s.id, s.album_id, ar.name as artist_name, al.name as album_name, s.name as song_name
+            SELECT s.id, ar.name as artist_name, al.name as album_name, s.name as song_name
             FROM song s
             JOIN artist ar ON s.artist_id = ar.id
             JOIN album al ON s.album_id = al.id
@@ -355,14 +353,13 @@ public class PlayMatcherScript {
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 int songId = rs.getInt("id");
-                Integer albumId = rs.getInt("album_id");
                 String artistName = rs.getString("artist_name");
                 String albumName = rs.getString("album_name");
                 String songName = rs.getString("song_name");
                 
                 String key = createFuzzyLookupKey(artistName, songName);
                 // Override: songs with albums take priority
-                songLookup.put(key, new SongMatch(songId, albumId, artistName, albumName, songName));
+                songLookup.put(key, new SongMatch(songId, artistName, albumName, songName));
             }
         }
         
@@ -570,9 +567,8 @@ public class PlayMatcherScript {
         final String albumName;
         final String songName;
 
-        SongMatch(int songId, Integer albumId, String artistName, String albumName, String songName) {
+        SongMatch(int songId, String artistName, String albumName, String songName) {
             this.songId = songId;
-            // albumId is passed for construction but not stored (used only in lookup key generation)
             this.artistName = artistName;
             this.albumName = albumName;
             this.songName = songName;

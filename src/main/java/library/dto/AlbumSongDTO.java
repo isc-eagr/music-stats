@@ -69,10 +69,6 @@ public class AlbumSongDTO {
         return lengthFormatted;
     }
     
-    public void setLengthFormatted(String lengthFormatted) {
-        this.lengthFormatted = lengthFormatted;
-    }
-    
     public Integer getVatitoPlays() {
         return vatitoPlays;
     }
@@ -99,10 +95,6 @@ public class AlbumSongDTO {
     
     public String getTotalListeningTime() {
         return totalListeningTime;
-    }
-    
-    public void setTotalListeningTime(String totalListeningTime) {
-        this.totalListeningTime = totalListeningTime;
     }
     
     public String getFirstListenedDate() {

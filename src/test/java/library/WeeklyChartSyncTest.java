@@ -243,6 +243,35 @@ class WeeklyChartSyncTest {
     }
 
     @Test
+    void linkedVersionsShareOneEntryEvenWhenOnlyTheOtherOneWasPlayed() {
+        db.jdbcTemplate.update("UPDATE Song SET name = 'Risk It All' WHERE id = 3");
+        db.jdbcTemplate.update("UPDATE Song SET name = 'Lo Arriesgo Todo' WHERE id = 1");
+        songLinkService.saveLinkedSongs(1, List.of(3));
+        when(config.isCombineLinkedSongsEnabled()).thenReturn(true);
+
+        // Only the weeks below count
+        db.jdbcTemplate.update("DELETE FROM Play");
+        db.jdbcTemplate.update("DELETE FROM ChartEntry");
+        // Both versions the first week, only the other one the second, only the main one the third
+        play(100, "2024-07-02 10:00", 3);
+        play(101, "2024-07-03 10:00", 1);
+        play(102, "2024-07-02 11:00", 5);
+        play(103, "2024-07-04 11:00", 5);
+        play(104, "2024-07-09 10:00", 1);
+        play(105, "2024-07-16 10:00", 3);
+        sync.syncQueuedCharts();
+
+        assertThat(chart("song", "2024-W27")).containsExactly("1:3:2", "2:5:2");
+        assertThat(chart("song", "2024-W28")).containsExactly("1:3:1");
+        assertThat(chart("song", "2024-W29")).containsExactly("1:3:1");
+        // Either version's page shows the shared run
+        for (int version : new int[] {1, 3}) {
+            assertThat(chartService.getSongWeeklyChartStats(version).getTotalWeeks()).isEqualTo(3);
+            assertThat(chartService.getSongChartRun(version, "2024-W30").getWeeks()).hasSize(3).allMatch(week -> Integer.valueOf(1).equals(week.getPosition()));
+        }
+    }
+
+    @Test
     void malformedPlayDatesAreSavedAndIgnored() {
         play(100, "not-a-date", 1);
 

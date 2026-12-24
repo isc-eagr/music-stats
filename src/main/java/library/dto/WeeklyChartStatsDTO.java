@@ -22,24 +22,12 @@ public class WeeklyChartStatsDTO {
         return totalWeeks;
     }
 
-    public void setTotalWeeks(Integer totalWeeks) {
-        this.totalWeeks = totalWeeks;
-    }
-
     public Integer getPeakPosition() {
         return peakPosition;
     }
 
-    public void setPeakPosition(Integer peakPosition) {
-        this.peakPosition = peakPosition;
-    }
-
     public Integer getWeeksAtPeak() {
         return weeksAtPeak;
-    }
-
-    public void setWeeksAtPeak(Integer weeksAtPeak) {
-        this.weeksAtPeak = weeksAtPeak;
     }
 
     /**

@@ -711,19 +711,6 @@
     color: #d4d4d8;
 }
 
-/* .dt-tile span is the uppercase tile label; the breakdown spans stay plain text */
-.as-tile small > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    overflow: visible;
-    font-size: inherit;
-    font-weight: 500;
-    letter-spacing: 0;
-    text-transform: none;
-    color: inherit;
-}
-
 .as-tile small em {
     font-style: normal;
     font-family: var(--ad-num);

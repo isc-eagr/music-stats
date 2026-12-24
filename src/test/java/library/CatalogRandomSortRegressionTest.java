@@ -29,13 +29,13 @@ class CatalogRandomSortRegressionTest {
 
             assertThat(new CountryService(db.jdbcTemplate, winningPeriodService)
                     .getCountries(null, "random", "asc")).isNotEmpty();
-            assertThat(new EthnicityService(mock(EthnicityRepository.class), lookupRepository, db.jdbcTemplate, winningPeriodService)
+            assertThat(new EthnicityService(mock(EthnicityRepository.class), db.jdbcTemplate, winningPeriodService)
                     .getEthnicities(null, "random", "asc")).isNotEmpty();
-            assertThat(new GenderService(lookupRepository, db.jdbcTemplate, winningPeriodService)
+            assertThat(new GenderService(db.jdbcTemplate, winningPeriodService)
                     .getGenders(null, "random", "asc")).isNotEmpty();
-            assertThat(new GenreService(mock(GenreRepository.class), lookupRepository, db.jdbcTemplate, winningPeriodService)
+            assertThat(new GenreService(mock(GenreRepository.class), db.jdbcTemplate, winningPeriodService)
                     .getGenres(null, "random", "asc")).isNotEmpty();
-            assertThat(new LanguageService(mock(LanguageRepository.class), lookupRepository, db.jdbcTemplate, winningPeriodService)
+            assertThat(new LanguageService(mock(LanguageRepository.class), db.jdbcTemplate, winningPeriodService)
                     .getLanguages(null, "random", "asc")).isNotEmpty();
             assertThat(new SubGenreService(mock(SubGenreRepository.class), lookupRepository, db.jdbcTemplate, winningPeriodService)
                     .getSubGenres(null, null, "random", "asc")).isNotEmpty();
@@ -57,7 +57,6 @@ class CatalogRandomSortRegressionTest {
     @Test
     void seededRandomSortIsDeterministicForSecondaryCatalogs() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
-            LookupRepository lookupRepository = new LookupRepository(db.jdbcTemplate);
             CatalogWinningPeriodService winningPeriodService = new CatalogWinningPeriodService(db.jdbcTemplate);
 
             CountryService countryService = new CountryService(db.jdbcTemplate, winningPeriodService);
@@ -68,7 +67,7 @@ class CatalogRandomSortRegressionTest {
                             .map(country -> country.getName())
                             .toList());
 
-            GenderService genderService = new GenderService(lookupRepository, db.jdbcTemplate, winningPeriodService);
+            GenderService genderService = new GenderService(db.jdbcTemplate, winningPeriodService);
             assertThat(genderService.getGenders(null, "random", "asc", 8675309).stream()
                     .map(gender -> gender.getId())
                     .toList())

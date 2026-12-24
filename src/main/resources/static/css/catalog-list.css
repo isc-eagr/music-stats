@@ -139,8 +139,7 @@
     white-space: nowrap;
 }
 
-.toolbar-field-panel select,
-.toolbar-field-panel input {
+.toolbar-field-panel select {
     min-height: 36px;
     border-radius: 12px;
     min-width: 0;
@@ -302,39 +301,6 @@
 
 .toolbar-sort-row .sort-dir-btn:hover {
     background: var(--tb-line-hover);
-}
-
-/* View toggle (Card / List / Graphs) */
-.view-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 4px;
-    border-radius: 999px;
-    border: 1px solid #232327;
-    background: #141417;
-}
-
-.view-btn {
-    min-height: 34px;
-    padding: 0 16px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: #a1a1aa;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.18s ease, color 0.18s ease;
-}
-
-.view-btn:hover {
-    color: #fff;
-}
-
-.view-btn.active {
-    color: #fafafa;
-    background: #2a2a2e;
 }
 
 /* Page menu: the tab card under the page title. Chart Overview stacks two rows
@@ -766,14 +732,6 @@
     .catalog-toolbar-search-row {
         width: 100%;
         flex-direction: column;
-    }
-
-    .view-toggle {
-        width: 100%;
-    }
-
-    .view-btn {
-        flex: 1;
     }
 
     .toolbar-sort-panel {

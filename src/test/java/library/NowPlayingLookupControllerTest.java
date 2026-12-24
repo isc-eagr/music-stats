@@ -14,11 +14,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -46,8 +49,10 @@ class NowPlayingLookupControllerTest {
                 VALUES (100, '2 Chainz', 'B.O.A.T.S. II #METIME', 'Feds Watching (feat. Pharrell)', '2024-06-01 10:00:00', 51, 'vatito'),
                        (101, '2 Chainz', 'B.O.A.T.S. II #METIME', 'Feds Watching (feat. Pharrell)', '2024-06-02 10:00:00', 51, 'vatito')
                 """);
+        SongService songService = mock(SongService.class);
+        when(songService.getEffectiveSongIdsForStats(anyInt())).thenAnswer(call -> List.of(call.<Integer>getArgument(0)));
         mockMvc = MockMvcBuilders.standaloneSetup(new NowPlayingLookupController(db.jdbcTemplate,
-                mock(SongService.class), mock(ChartService.class), mock(BillboardHot100Service.class),
+                songService, mock(ChartService.class), mock(BillboardHot100Service.class),
                 mock(PcService.class), mock(TrlService.class))).build();
     }
 

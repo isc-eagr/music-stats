@@ -14,6 +14,7 @@ public class ArtistAlbumDTO {
     private Integer totalListeningTimeSeconds; // raw seconds for sorting
     private String firstListenedDate; // formatted date
     private String lastListenedDate; // formatted date
+    private String lastFullListenDate; // formatted date, null when never played in full
     private String genre;
     private String subgenre;
     private String ethnicity;
@@ -108,6 +109,14 @@ public class ArtistAlbumDTO {
         this.lastListenedDate = lastListenedDate;
     }
     
+    public String getLastFullListenDate() {
+        return lastFullListenDate;
+    }
+    
+    public void setLastFullListenDate(String lastFullListenDate) {
+        this.lastFullListenDate = lastFullListenDate;
+    }
+    
     public String getReleaseDate() {
         return releaseDate;
     }
@@ -173,38 +182,6 @@ public class ArtistAlbumDTO {
     }
     
     // Helper method to calculate total listening time
-    public void calculateTotalListeningTime() {
-        if (totalLength != null && totalPlays != null && totalPlays > 0) {
-            // Parse total length string (assuming format like "45:30")
-            try {
-                String[] parts = totalLength.split(":");
-                if (parts.length == 2) {
-                    int minutes = Integer.parseInt(parts[0]);
-                    int seconds = Integer.parseInt(parts[1]);
-                    int totalSeconds = (minutes * 60 + seconds) * totalPlays;
-                    
-                    long days = totalSeconds / 86400;
-                    long hours = (totalSeconds % 86400) / 3600;
-                    long mins = (totalSeconds % 3600) / 60;
-                    long secs = totalSeconds % 60;
-                    
-                    if (days > 0) {
-                        this.totalListeningTime = String.format("%dd:%02d:%02d:%02d", days, hours, mins, secs);
-                    } else if (hours > 0) {
-                        this.totalListeningTime = String.format("%d:%02d:%02d", hours, mins, secs);
-                    } else {
-                        this.totalListeningTime = String.format("%d:%02d", mins, secs);
-                    }
-                } else {
-                    this.totalListeningTime = "-";
-                }
-            } catch (Exception e) {
-                this.totalListeningTime = "-";
-            }
-        } else {
-            this.totalListeningTime = "-";
-        }
-    }
     
     public boolean isFromGroup() {
         return fromGroup;

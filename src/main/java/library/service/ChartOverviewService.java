@@ -287,7 +287,7 @@ public class ChartOverviewService {
                 r.getPeakAppearanceSortValue(), r.getPeakAppearanceKey(),
                 r.getLastAppearanceSortValue(), r.getLastAppearanceKey(),
                 new int[]{r.getSpanAtTop1(), r.getSpanAtTop5(), r.getSpanAtTop10()},
-                false, 0, r.getLinkedSongTitles(), null);
+                false, r.getLinkedSongTitles(), null);
     }
 
     static SongRow billboardSong(BillboardHot100OverviewRowDTO r) {
@@ -298,7 +298,7 @@ public class ChartOverviewService {
                 r.getWeeksOnChart(), null, r.getPeakPosition(), r.getWeeksAtPeak(), r.getDebutPosition(),
                 r.getFirstWeek(), r.getFirstWeek(), r.getPeakWeek(), r.getPeakWeek(), r.getLastWeek(), r.getLastWeek(),
                 new int[]{r.getWeeksAtTop1(), r.getWeeksAtTop5(), r.getWeeksAtTop10(), r.getWeeksAtTop20(), r.getWeeksAtTop50(), r.getWeeksAtTop100()},
-                false, 0, null, null);
+                false, null, null);
     }
 
     static SongRow trlSong(TrlDebut r) {
@@ -309,7 +309,7 @@ public class ChartOverviewService {
                 orZero(r.getDaysOnCountdown()), r.getActualDays(), r.getPeakPosition(), orZero(r.getDaysAtPeak()), r.getDebutPosition(),
                 r.getDebutDate(), r.getDebutDate(), r.getPeakDate(), r.getPeakDate(), r.getLastAppearanceDate(), r.getLastAppearanceDate(),
                 new int[]{r.getDaysAtTop1(), r.getDaysAtTop5(), r.getDaysAtTop10()},
-                r.isRetired(), 0, null, null);
+                r.isRetired(), null, null);
     }
 
     static SongRow pcSong(PcOverviewRowDTO r) {
@@ -320,7 +320,7 @@ public class ChartOverviewService {
                 r.getDaysOnCountdown(), null, r.getPeakPosition(), r.getDaysAtPeak(), r.getDebutPosition(),
                 r.getFirstWeek(), r.getFirstWeek(), r.getPeakWeek(), r.getPeakWeek(), r.getLastWeek(), r.getLastWeek(),
                 new int[]{r.getDaysAtTop1(), r.getDaysAtTop5(), r.getDaysAtTop10()},
-                false, r.getRawVariantCount(), null, null);
+                false, null, null);
     }
 
     static AlbumRow album(ChartAlbumOverviewRowDTO r) {

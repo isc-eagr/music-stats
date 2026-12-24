@@ -45,7 +45,6 @@ public record AlbumStatsQuery(
         String inItunes,
         Integer ageMin,
         Integer ageMax,
-        String ageMode,
         Integer ageAtReleaseMin,
         Integer ageAtReleaseMax,
         String birthDate,

@@ -7,7 +7,8 @@
     <th:block th:replace="~{fragments/detail-general :: rank-row('Language', null, null, @{/artists(view='table')}, null, false, 'artists', null)}"></th:block>
 </div>
 <div th:replace="~{fragments/detail-general :: sort-chips}"></div>
-<table><thead><tr><th:block th:replace="~{fragments/detail-general :: sort-headers('Song')}"></th:block></tr></thead></table>
+<table><thead id="songHead"><tr><th:block th:replace="~{fragments/detail-general :: sort-headers('Song')}"></th:block></tr></thead></table>
+<table><thead id="albumHead"><tr><th:block th:replace="~{fragments/detail-general :: sort-headers('Album')}"></th:block></tr></thead></table>
 <p id="shareTotal" th:text="${#aggregates.sum(slices.![plays])}">0</p>
 <p id="shareFirst" th:text="${slices[0].name} + '|' + ${slices[0].kind} + '|' + ${#numbers.formatDecimal(slices[0].percent, 1, 1)}">x</p>
 <p id="noAlbum" th:text="${noAlbum.songCount} + '|' + ${noAlbum.totalPlays} + '|' + ${noAlbum.firstListened}">x</p>

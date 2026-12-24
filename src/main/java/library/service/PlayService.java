@@ -99,14 +99,13 @@ public class PlayService {
      * Only updates plays that don't already have a song_id.
      * Also updates the play's artist, album, and song fields to match the canonical song data.
      * 
-     * @param account The account name (ignored - matches all accounts)
      * @param artist The artist name from the play
      * @param album The album name from the play
      * @param song The song name from the play
      * @param songId The song ID to assign
      * @return The number of plays updated
      */
-    public int assignPlaysToSong(String account, String artist, String album, String song, Integer songId) {
+    public int assignPlaysToSong(String artist, String album, String song, Integer songId) {
         // First, fetch the canonical names from the song
         String lookupSql = "SELECT s.name as song_name, ar.name as artist_name, COALESCE(al.name, '') as album_name " +
                            "FROM song s " +
@@ -406,7 +405,6 @@ public class PlayService {
      * Matches by artist, album, and song name (case-insensitive) across ALL accounts.
      * Only updates plays that don't already have a song_id.
      * 
-     * @param playAccount The account name from the play (ignored - matches all accounts)
      * @param playArtist The artist name from the play
      * @param playAlbum The album name from the play
      * @param playSong The song name from the play
@@ -416,7 +414,7 @@ public class PlayService {
      * @param canonicalSong The canonical song name
      * @return The number of plays updated
      */
-    public int assignPlaysToSongWithCanonicalNames(String playAccount, String playArtist, 
+    public int assignPlaysToSongWithCanonicalNames(String playArtist,
             String playAlbum, String playSong, Integer songId,
             String canonicalArtist, String canonicalAlbum, String canonicalSong) {
         String sql = "UPDATE play SET song_id = ?, artist = ?, album = ?, song = ? " +

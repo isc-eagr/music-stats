@@ -305,26 +305,9 @@
         max-width: 100vw !important;
     }
 
-    /* Related items tables - ensure horizontal scroll */
-    .detail-content-section .top-table-container {
-        min-width: 0 !important;
-        display: block !important;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        width: 100%;
-        max-width: 100vw;
-    }
-
-    .detail-content-section .top-table td,
-    .detail-content-section .top-table th {
-        word-break: normal;
-        white-space: nowrap;
-    }
-
     /* Form inputs - prevent iOS zoom */
     .form-group input,
-    .form-group select,
-    .form-group textarea {
+    .form-group select {
         font-size: 16px !important;
     }
 }
@@ -478,26 +461,6 @@
 
     #mobilePageActions .toolbar-btn-primary {
         padding: 0 12px !important;
-    }
-
-    .catalog-toolbar-heading .view-toggle {
-        grid-column: auto;
-        width: auto;
-        gap: 2px;
-        padding: 3px;
-        border-radius: 12px;
-        justify-self: end;
-    }
-
-    .catalog-toolbar-heading .view-btn {
-        min-width: 30px;
-        width: 30px;
-        min-height: 30px;
-        height: 30px;
-        padding: 0 !important;
-        border-radius: 9px;
-        font-size: 0;
-        flex: 0 0 auto;
     }
 
     .catalog-toolbar-actions.mobile-actions-stashed {
@@ -693,7 +656,7 @@
 }
 
 /* =============================================
-   8. GRAPHS PAGE
+   8. TABLE VIEW (ARTISTS, ALBUMS, SONGS LISTS)
    ============================================= */
 
 @media (max-width: 768px) {
@@ -708,8 +671,7 @@
     .top-table th:first-child,
     .top-table td:first-child,
     .top-table th:nth-child(2),
-    .top-table td:nth-child(2),
-    .table thead th {
+    .top-table td:nth-child(2) {
         position: static !important; /* Force remove sticky behavior */
     }
 
@@ -783,9 +745,7 @@
     input[type="text"],
     input[type="number"],
     input[type="search"],
-    input[type="email"],
-    select,
-    textarea {
+    select {
         font-size: 16px !important;
     }
 

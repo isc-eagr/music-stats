@@ -62,58 +62,30 @@ public class ChartHistoryDTO {
         return id;
     }
 
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
     public String getName() {
         return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 
     public String getArtistName() {
         return artistName;
     }
 
-    public void setArtistName(String artistName) {
-        this.artistName = artistName;
-    }
-
     public Integer getPeakPosition() {
         return peakPosition;
-    }
-
-    public void setPeakPosition(Integer peakPosition) {
-        this.peakPosition = peakPosition;
     }
 
     public Integer getWeeksAtPeak() {
         return weeksAtPeak;
     }
 
-    public void setWeeksAtPeak(Integer weeksAtPeak) {
-        this.weeksAtPeak = weeksAtPeak;
-    }
-
     public Integer getTotalWeeks() {
         return totalWeeks;
-    }
-
-    public void setTotalWeeks(Integer totalWeeks) {
-        this.totalWeeks = totalWeeks;
     }
 
     public String getChartType() {
         return chartType;
     }
 
-    public void setChartType(String chartType) {
-        this.chartType = chartType;
-    }
-    
     public String getReleaseDate() {
         return releaseDate;
     }
@@ -170,13 +142,6 @@ public class ChartHistoryDTO {
         this.albumId = albumId;
     }
     
-    /**
-     * Check if this entry peaked at #1.
-     */
-    public boolean isPeakNumberOne() {
-        return peakPosition != null && peakPosition == 1;
-    }
-
     public boolean isFeaturedOn() {
         return featuredOn;
     }

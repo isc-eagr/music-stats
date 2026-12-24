@@ -19,7 +19,6 @@ import java.util.Optional;
  */
 public record TimeframePeriod(String type, String key, LocalDate from, LocalDate to) {
 
-    public static final List<String> TYPES = List.of("days", "weeks", "months", "seasons", "years", "decades");
     static final String[] SEASONS = {"Winter", "Spring", "Summer", "Fall"};
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 

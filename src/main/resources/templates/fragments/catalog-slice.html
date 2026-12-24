@@ -1,26 +1,38 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<!-- Filter strip of the secondary catalog pages (detail page and Genres / Subgenres / Languages / Ethnicities / Countries
-     lists): active filters as removable chips, then a picker (filter, then value) that reloads the page with it added.
-     Needs css/catalog-slice.css and js/catalog-slice.js. -->
-<div th:fragment="strip(chips, groups, filtered, clearHref)" class="cd-filters" data-cd-filters>
-    <a th:each="c : ${chips}" class="cd-chip" th:classappend="${c.tone != null} ? 'is-' + ${c.tone}"
-       th:href="@{${c.removeHref}}" th:title="'Remove ' + ${c.group} + ': ' + ${c.label}">
-        <small th:text="${c.group}">Genre</small><span th:text="${c.label}">Rap</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
-    <select class="cd-fsel" data-cd-fgroup aria-label="Add a filter">
-        <option value="" th:text="${filtered} ? '+ Add another filter' : '+ Filter by catalog, gender or year'">+ Add filter</option>
-        <option th:each="g : ${groups}" th:if="${!#lists.isEmpty(g.options)}" th:value="${g.param}" th:text="${g.label}">Genre</option>
-    </select>
-    <th:block th:each="g : ${groups}">
-        <select th:if="${!#lists.isEmpty(g.options)}" class="cd-fsel" hidden
-                th:attr="data-cd-fvals=${g.param},aria-label='Pick a ' + ${#strings.toLowerCase(g.label)}">
-            <option value="" th:text="'Pick a ' + ${#strings.toLowerCase(g.label)} + '...'">Pick a genre...</option>
-            <option th:each="o : ${g.options}" th:value="${o.value}" th:text="${o.label}">Rap</option>
-        </select>
-    </th:block>
-    <a th:if="${filtered}" class="cd-fclear" th:href="@{${clearHref}}">Clear filters</a>
+<!-- Selector bar of the Library page and the Genres / Subgenres / Languages / Ethnicities / Countries lists: a field per
+     measure with a removable chip for each pick, as in the list pages' filter panel, opening a menu of what is left to pick;
+     Apply (or closing the menu) reloads the page with them. Needs css/catalog-slice.css and js/catalog-slice.js; the chips
+     are the ones of css/catalog-filters.css. -->
+<div th:fragment="bar(selectors, clearHref)" class="cs-bar" data-cs-bar role="group" aria-label="Filters"
+     th:with="any=${!#lists.isEmpty(selectors.?[!picked().isEmpty()])}">
+    <div th:each="s : ${selectors}" class="cs-sel" th:attr="data-cs-param=${s.param}" th:with="picked=${s.picked()}"
+         th:classappend="${(picked.isEmpty() ? '' : 'is-on') + (s.tone() != null ? ' is-' + s.tone() : '')}">
+        <div class="cs-field">
+            <button type="button" class="cs-btn" aria-expanded="false" th:attr="aria-controls=${'cs-' + s.param}">
+                <span class="cs-l" th:text="${s.label}">Genre</span>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+            </button>
+            <span class="cs-any">Any</span>
+            <!-- Keep in step with chip() in js/catalog-slice.js -->
+            <div class="multi-select-chips"><span th:each="o : ${picked}" class="multi-select-chip" th:classappend="${o.tone != null} ? 'is-' + ${o.tone}"><span th:text="${o.label}">Rap</span><button
+                    type="button" class="multi-select-chip-remove" th:attr="data-cs-remove=${o.value},aria-label=${'Remove ' + o.label}" th:title="${'Remove ' + o.label}">&times;</button></span></div>
+        </div>
+        <div class="cs-menu" hidden th:id="${'cs-' + s.param}" role="group" th:attr="aria-label=${s.label}">
+            <input th:if="${s.searchable()}" type="search" class="cs-search" autocomplete="off" data-cs-search
+                   th:placeholder="'Search ' + ${#strings.toLowerCase(s.label)} + '...'" th:attr="aria-label='Search ' + ${#strings.toLowerCase(s.label)}">
+            <div class="cs-opts" th:classappend="${s.years} ? 'is-years'">
+                <label th:each="o : ${s.options}" class="cs-opt" th:classappend="${o.tone != null} ? 'is-' + ${o.tone}">
+                    <input type="checkbox" autocomplete="off" th:value="${o.value}" th:checked="${o.checked}"><span th:text="${o.label}">Rap</span></label>
+            </div>
+            <div class="cs-foot">
+                <button type="button" class="cs-none" data-cs-none>Clear</button>
+                <button type="button" class="cs-apply" data-cs-apply>Apply</button>
+            </div>
+        </div>
+    </div>
+    <a th:if="${any}" class="cs-clear" th:href="@{${clearHref}}">Clear all</a>
 </div>
 </body>
 </html>

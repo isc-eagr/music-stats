@@ -38,4 +38,4 @@ Read-only query benchmarks (no Spring, SQLite opened `mode=ro`) live in `tools/p
 
 **Tests do not use Spring or the real DB.** `TestDatabaseSupport` opens an in-memory SQLite (`mode=memory&cache=shared`), creates the schema, seeds a small catalog (artists such as Selena and Bad Bunny, with tags, themes, iTunes ids) and wires repositories by hand with a mocked `AppConfigService`. Follow that pattern for new repository or filter tests instead of adding `@SpringBootTest`.
 
-**Frontend.** Server-rendered Thymeleaf under `src/main/resources/templates/<catalog>/`, with shared pieces in `fragments/`. Thymeleaf caching is off in `application.properties`. The Graphs page is now the Playground Library explorer (`fragments/graphs-view.html` with `static/js/playground-graphs.js`); `static/js/graphs.js` is the Table view of the Artists / Albums / Songs lists.
+**Frontend.** Server-rendered Thymeleaf under `src/main/resources/templates/<catalog>/`, with shared pieces in `fragments/`. Thymeleaf caching is off in `application.properties`. `static/js/graphs.js` is the Table view of the Artists / Albums / Songs lists.

@@ -29,7 +29,7 @@ class CatalogRowTemplateTest {
 
     /** An unfiltered list page's slice (what the list controllers put in the model without filters). */
     static final CatalogSliceService.SliceView NO_SLICE = new CatalogSliceService.SliceView(
-            CatalogFilters.NONE, false, List.of(), List.of(), "/genres", "", "", "");
+            CatalogFilters.NONE, false, List.of(), "/genres", "", true);
 
     private static final List<String> OLD_EMOJIS = List.of("🎤", "💿", "🎵", "🕒",
             "⏵", "🏆", "👁", "🎸");
@@ -72,6 +72,12 @@ class CatalogRowTemplateTest {
         Element row = render("years/list", "#tableView", model).selectFirst("#tableView tr[data-year=2016]");
         // Measures in order: plays, play time, artists, albums, songs; each male, female, other.
         assertThat(row.attr("data-bars")).isEqualTo("60 30 10|600 300 0|3 2 1|4 1 0|7 5 2");
+        // Release years open their Library page, listen years are plain text
+        assertThat(row.selectFirst("td[data-col=name]").text()).isEqualTo("2016");
+        assertThat(row.select("td[data-col=name] a")).isEmpty();
+        model.put("yearType", "release");
+        Element released = render("years/list", "#tableView", model).selectFirst("#tableView tr[data-year=2016]");
+        assertThat(released.selectFirst("td[data-col=name] a.cl-name-link").attr("href")).isEqualTo("/library?releaseYear=2016");
         String page = new String(getClass().getResourceAsStream("/templates/years/list.html").readAllBytes(),
                 java.nio.charset.StandardCharsets.UTF_8);
         assertThat(page).contains("share-history :: year-panel").contains("share-history :: year-scripts")

@@ -17,9 +17,7 @@
     --plg-tintb: rgba(161, 161, 170, 0.4);
     --plg-ink: #111114;
     --plg-num: 'Space Grotesk', Inter, system-ui, sans-serif;
-    --plg-ok: #4ade80;
     --plg-ok-t: #86efac;
-    --plg-warn: #fbbf24;
     --plg-warn-t: #fcd34d;
     --plg-bad-t: #fca5a5;
     display: none;

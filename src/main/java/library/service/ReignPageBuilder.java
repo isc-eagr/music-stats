@@ -154,7 +154,7 @@ public final class ReignPageBuilder {
                 if (slotsBySnap.get(i).size() > p) total += snaps.get(i).getDaysInConfig();
             }
             genderSplits.add(new GenderSplit(p + 1, pct(gd[p][0], total), pct(gd[p][1], total),
-                    (int) Math.round(gd[p][0]), (int) Math.round(gd[p][1])));
+                    (int) Math.round(gd[p][0])));
         }
 
         // Lanes: one per spot, consecutive snapshots with the same holder merge into one run

@@ -6,7 +6,10 @@ import library.entity.ChartEntry;
 import library.repository.ChartEntryRepository;
 import library.repository.ChartRepository;
 import library.util.ChartRowAttributes;
+import library.util.LinkedSongSql;
+import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,14 +48,6 @@ public class ChartService {
         return chartRepository.findAllPeriodKeysByChartType(chartType);
     }
 
-    /**
-     * Get the latest chart for a given type.
-     */
-    public Optional<Chart> getLatestChart(String chartType) {
-        List<Chart> charts = chartRepository.findLatestByChartType(chartType);
-        return charts.isEmpty() ? Optional.empty() : Optional.of(charts.get(0));
-    }
-    
     /**
      * Get the latest weekly chart for a given type.
      */
@@ -124,22 +119,18 @@ public class ChartService {
 
         Optional<Chart> prevChartOpt = chartRepository.findPreviousChart("song", periodKey);
         Map<Integer, Integer> lastWeekPositions = new HashMap<>();
-        Map<Integer, Integer> lastWeekPlayCounts = new HashMap<>();
 
         if (prevChartOpt.isPresent()) {
             List<Object[]> prevEntries = chartEntryRepository.findEntriesWithSongDetailsRaw(prevChartOpt.get().getId());
             for (Object[] row : prevEntries) {
                 Integer songId = (Integer) row[3];
                 Integer position = (Integer) row[2];
-                Integer playCount = (Integer) row[5];
                 lastWeekPositions.put(songId, position);
-                lastWeekPlayCounts.put(songId, playCount);
             }
         }
 
         List<ChartEntryDTO> result = new ArrayList<>();
-        for (int currentChartIndex = 0; currentChartIndex < rawEntries.size(); currentChartIndex++) {
-            Object[] row = rawEntries.get(currentChartIndex);
+        for (Object[] row : rawEntries) {
 
             ChartEntryDTO dto = new ChartEntryDTO();
             dto.setPosition((Integer) row[2]);
@@ -158,7 +149,6 @@ public class ChartService {
             Integer songId = dto.getSongId();
             if (lastWeekPositions.containsKey(songId)) {
                 dto.setLastWeekPosition(lastWeekPositions.get(songId));
-                dto.setLastWeekPlayCount(lastWeekPlayCounts.get(songId));
             } else {
                 boolean wasOnPreviousChart = checkIfSongWasOnPreviousChart(songId, periodKey, prevChartOpt.map(Chart::getPeriodKey).orElse(null));
                 if (wasOnPreviousChart) {
@@ -166,7 +156,7 @@ public class ChartService {
                 }
             }
 
-            calculateChartRunStats(dto, songId, periodKey, currentChartIndex);
+            calculateChartRunStats(dto, songId, periodKey);
             result.add(dto);
         }
 
@@ -228,16 +218,13 @@ public class ChartService {
         // Get previous chart for last week comparison
         Optional<Chart> prevChartOpt = chartRepository.findPreviousChart("album", periodKey);
         Map<Integer, Integer> lastWeekPositions = new HashMap<>();
-        Map<Integer, Integer> lastWeekPlayCounts = new HashMap<>();
         
         if (prevChartOpt.isPresent()) {
             List<Object[]> prevEntries = chartEntryRepository.findEntriesWithAlbumDetailsRaw(prevChartOpt.get().getId());
             for (Object[] row : prevEntries) {
                 Integer albumId = (Integer) row[4];
                 Integer position = (Integer) row[2];
-                Integer playCount = (Integer) row[5];
                 lastWeekPositions.put(albumId, position);
-                lastWeekPlayCounts.put(albumId, playCount);
             }
         }
         
@@ -260,7 +247,6 @@ public class ChartService {
             // Last week position
             if (lastWeekPositions.containsKey(albumId)) {
                 dto.setLastWeekPosition(lastWeekPositions.get(albumId));
-                dto.setLastWeekPlayCount(lastWeekPlayCounts.get(albumId));
             } else {
                 // Check if this is a re-entry
                 boolean wasOnPreviousChart = checkIfAlbumWasOnPreviousChart(albumId, periodKey, prevChartOpt.map(Chart::getPeriodKey).orElse(null));
@@ -331,40 +317,41 @@ public class ChartService {
         LocalDate startDate = dateRange[0];
         LocalDate endDate = dateRange[1];
 
-        if (appConfigService.isCombineLinkedSongsEnabled()) {
-            List<ChartEntryDTO> preview = getCombinedWeeklySongChartPreview(startDate, endDate, resultLimit);
-            if (enrich) {
-                applySongPlayBreakdowns(preview, startDate, endDate);
-                enrichWeeklySongPreviewStats(preview, periodKey);
-            }
-            return preview;
-        }
+        // Linked versions count as one entry, always the group's main version even in a week when only another one was
+        // played, so its chart run never splits
+        boolean combineLinkedSongs = appConfigService.isCombineLinkedSongsEnabled();
+        SongVersions versions = combineLinkedSongs ? songLinkService.mainVersions() : SongVersions.SEPARATE;
 
         // Query top 20 songs for this period with song/artist/album details
         String sql = """
-            SELECT 
-                s.id as song_id,
-                s.album_id,
-                s.name as song_name,
-                ar.id as artist_id,
-                ar.name as artist_name,
-                al.name as album_name,
-                g.id as gender_id,
-                COUNT(*) as play_count,
-                MAX(CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END) as has_image,
-                MAX(CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END) as album_has_image,
-                (SELECT gn.name FROM Genre gn WHERE gn.id = COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id)) as genre_name
-            FROM Play p
-            INNER JOIN Song s ON p.song_id = s.id
+            WITH %s, top_songs AS (
+                SELECT COALESCE(se.entry_id, s.id) as song_id, COUNT(*) as play_count,
+                       MAX(p.play_date) as last_play, MIN(p.play_date) as first_play
+                FROM Play p
+                INNER JOIN Song s ON p.song_id = s.id
+                LEFT JOIN song_entry se ON se.song_id = s.id
+                WHERE p.play_date >= ? AND p.play_date < ?
+                GROUP BY 1
+                ORDER BY play_count DESC, last_play ASC, first_play ASC, 1 ASC
+                LIMIT ?
+            )
+            SELECT s.id as song_id,
+                   s.album_id,
+                   s.name as song_name,
+                   ar.id as artist_id,
+                   ar.name as artist_name,
+                   al.name as album_name,
+                   COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
+                   t.play_count,
+                   CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END as has_image,
+                   CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as album_has_image,
+                   (SELECT gn.name FROM Genre gn WHERE gn.id = COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id)) as genre_name
+            FROM top_songs t
+            INNER JOIN Song s ON s.id = t.song_id
             INNER JOIN Artist ar ON s.artist_id = ar.id
             LEFT JOIN Album al ON s.album_id = al.id
-            LEFT JOIN Gender g ON COALESCE(s.override_gender_id, ar.gender_id) = g.id
-            WHERE p.play_date >= ? AND p.play_date < ?
-              AND p.song_id IS NOT NULL
-            GROUP BY s.id
-            ORDER BY play_count DESC, MAX(p.play_date) ASC, MIN(p.play_date) ASC, s.id ASC
-            LIMIT ?
-            """;
+            ORDER BY t.play_count DESC, t.last_play ASC, t.first_play ASC, t.song_id ASC
+            """.formatted(versions.cte());
 
         List<ChartEntryDTO> result = new ArrayList<>();
         int[] position = {1};
@@ -387,89 +374,11 @@ public class ChartService {
         }, startDate.toString(), endDate.plusDays(1).toString(), resultLimit);
 
         if (enrich) {
+            if (combineLinkedSongs) {
+                applySongPlayBreakdowns(result, startDate, endDate);
+            }
             enrichWeeklySongPreviewStats(result, periodKey);
         }
-        return result;
-    }
-
-    private List<ChartEntryDTO> getCombinedWeeklySongChartPreview(LocalDate startDate, LocalDate endDate, int resultLimit) {
-        String sql = """
-            WITH play_rows AS (
-                SELECT
-                    COALESCE(slgm.group_id, -s.id) as entity_key,
-                    s.id as song_id,
-                    s.album_id,
-                    s.name as song_name,
-                    ar.id as artist_id,
-                    ar.name as artist_name,
-                    al.name as album_name,
-                    COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
-                    p.play_date,
-                    CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END as has_image,
-                    CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as album_has_image,
-                    (SELECT gn.name FROM Genre gn WHERE gn.id = COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id)) as genre_name
-                FROM Play p
-                INNER JOIN Song s ON p.song_id = s.id
-                INNER JOIN Artist ar ON s.artist_id = ar.id
-                LEFT JOIN Album al ON s.album_id = al.id
-                LEFT JOIN song_link_group_member slgm ON slgm.song_id = s.id
-                WHERE p.play_date >= ? AND p.play_date < ?
-                  AND p.song_id IS NOT NULL
-            ),
-            group_stats AS (
-                SELECT entity_key, COUNT(*) as play_count, MAX(play_date) as last_play, MIN(play_date) as first_play
-                FROM play_rows
-                GROUP BY entity_key
-            ),
-            candidates AS (
-                SELECT pr.*,
-                       gs.play_count,
-                       gs.last_play,
-                       gs.first_play,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY pr.entity_key
-                           ORDER BY
-                               CASE WHEN lower(pr.song_name) GLOB '*remix*'
-                                      OR lower(pr.song_name) GLOB '*demo*'
-                                      OR lower(pr.song_name) GLOB '*alternate*'
-                                      OR lower(pr.song_name) GLOB '*version*'
-                                      OR lower(pr.song_name) GLOB '*live*'
-                                      OR lower(pr.song_name) GLOB '*acoustic*'
-                                      OR lower(pr.song_name) GLOB '*remaster*'
-                                      OR lower(pr.song_name) GLOB '*edit*'
-                                    THEN 1 ELSE 0 END,
-                               LENGTH(pr.song_name),
-                               pr.song_id
-                       ) as representative_rank
-                FROM play_rows pr
-                INNER JOIN group_stats gs ON gs.entity_key = pr.entity_key
-            )
-            SELECT song_id, album_id, song_name, artist_id, artist_name, album_name, gender_id,
-                   play_count, has_image, album_has_image, genre_name
-            FROM candidates
-            WHERE representative_rank = 1
-            ORDER BY play_count DESC, last_play ASC, first_play ASC, song_id ASC
-            LIMIT ?
-            """;
-
-        List<ChartEntryDTO> result = new ArrayList<>();
-        int[] position = {1};
-        jdbcTemplate.query(sql, rs -> {
-            ChartEntryDTO dto = new ChartEntryDTO();
-            dto.setPosition(position[0]++);
-            dto.setSongId(rs.getInt("song_id"));
-            dto.setAlbumId(rs.getObject("album_id") != null ? rs.getInt("album_id") : null);
-            dto.setSongName(rs.getString("song_name"));
-            dto.setArtistId(rs.getInt("artist_id"));
-            dto.setArtistName(rs.getString("artist_name"));
-            dto.setAlbumName(rs.getString("album_name"));
-            dto.setGenderId(rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null);
-            dto.setPlayCount(rs.getInt("play_count"));
-            dto.setHasImage(rs.getInt("has_image") == 1);
-            dto.setAlbumHasImage(rs.getInt("album_has_image") == 1);
-            dto.setGenreName(rs.getString("genre_name"));
-            result.add(dto);
-        }, startDate.toString(), endDate.plusDays(1).toString(), resultLimit);
         return result;
     }
 
@@ -486,9 +395,7 @@ public class ChartService {
             if (entry == null || entry.getSongId() == null) {
                 continue;
             }
-            List<String> playBreakdownItems = getSongPlayBreakdownItems(entry.getSongId(), entry.getArtistName(), startDate, endDate);
-            entry.setPlayBreakdownItems(playBreakdownItems);
-            entry.setPlayBreakdown(playBreakdownItems.isEmpty() ? null : String.join("\n", playBreakdownItems));
+            entry.setPlayBreakdownItems(getSongPlayBreakdownItems(entry.getSongId(), entry.getArtistName(), startDate, endDate));
         }
     }
 
@@ -564,15 +471,7 @@ public class ChartService {
         }
 
         List<Integer> linkedSongIds = songLinkService.getLinkedSongIds(songId);
-        return buildLinkedSongWeekBreakdownItems(linkedSongIds);
-    }
-
-    private List<String> buildLinkedSongWeekBreakdownItems(List<Integer> linkedSongIds) {
-        if (!appConfigService.isCombineLinkedSongsEnabled()) {
-            return List.of();
-        }
-
-        if (linkedSongIds == null || linkedSongIds.size() <= 1) {
+        if (linkedSongIds.size() <= 1) {
             return List.of();
         }
 
@@ -624,92 +523,6 @@ public class ChartService {
                 .toList();
     }
 
-    private CombinedSongChartHistoryMetrics getCombinedSongChartHistoryMetrics(List<Integer> linkedSongIds) {
-        if (linkedSongIds == null || linkedSongIds.isEmpty()) {
-            return new CombinedSongChartHistoryMetrics(0, 0, 0, null, null, null, null);
-        }
-
-        String placeholders = String.join(",", linkedSongIds.stream().map(id -> "?").toList());
-        String sql = """
-            SELECT c.period_key,
-                   c.period_start_date,
-                   c.period_end_date,
-                   MIN(ce.position) as best_position
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            WHERE c.chart_type = 'song'
-              AND c.period_type = 'weekly'
-              AND ce.song_id IN (%s)
-            GROUP BY c.period_key, c.period_start_date, c.period_end_date
-            ORDER BY c.period_start_date ASC
-            """.formatted(placeholders);
-
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, linkedSongIds.toArray());
-        if (rows.isEmpty()) {
-            return new CombinedSongChartHistoryMetrics(0, 0, 0, null, null, null, null);
-        }
-
-        int peakPosition = rows.stream()
-                .map(row -> ((Number) row.get("best_position")).intValue())
-                .min(Integer::compareTo)
-                .orElse(0);
-        int weeksAtPeak = (int) rows.stream()
-                .filter(row -> ((Number) row.get("best_position")).intValue() == peakPosition)
-                .count();
-
-        Map<String, Object> debutRow = rows.get(0);
-        Map<String, Object> peakRow = rows.stream()
-                .filter(row -> ((Number) row.get("best_position")).intValue() == peakPosition)
-                .findFirst()
-                .orElse(debutRow);
-
-        return new CombinedSongChartHistoryMetrics(
-                peakPosition,
-                weeksAtPeak,
-                rows.size(),
-                formatPeakDate((String) peakRow.get("period_end_date")),
-                (String) peakRow.get("period_key"),
-                formatPeakDate((String) debutRow.get("period_end_date")),
-                (String) debutRow.get("period_key")
-        );
-    }
-
-    private ChartHistoryDTO copyChartHistory(ChartHistoryDTO source) {
-        ChartHistoryDTO target = new ChartHistoryDTO();
-        target.setId(source.getId());
-        target.setName(source.getName());
-        target.setArtistName(source.getArtistName());
-        target.setPeakPosition(source.getPeakPosition());
-        target.setWeeksAtPeak(source.getWeeksAtPeak());
-        target.setTotalWeeks(source.getTotalWeeks());
-        target.setChartType(source.getChartType());
-        target.setReleaseDate(source.getReleaseDate());
-        target.setPeakDate(source.getPeakDate());
-        target.setDebutDate(source.getDebutDate());
-        target.setPeakWeek(source.getPeakWeek());
-        target.setDebutWeek(source.getDebutWeek());
-        target.setHasImage(source.isHasImage());
-        target.setAlbumId(source.getAlbumId());
-        target.setFeaturedOn(source.isFeaturedOn());
-        target.setFromGroup(source.isFromGroup());
-        target.setSourceArtistId(source.getSourceArtistId());
-        target.setSourceArtistName(source.getSourceArtistName());
-        target.setInItunes(source.getInItunes());
-        target.setTotalWeekBreakdownItems(source.getTotalWeekBreakdownItems());
-        return target;
-    }
-
-    private record CombinedSongChartHistoryMetrics(
-            int peakPosition,
-            int weeksAtPeak,
-            int totalWeeks,
-            String peakDate,
-            String peakWeek,
-            String debutDate,
-            String debutWeek
-    ) {
-    }
-
     private String formatLinkedSongWeekBreakdownLine(Map<String, Object> row, boolean includeArtist) {
         String songName = row.get("song_name") != null ? row.get("song_name").toString() : "Unknown song";
         String artistName = row.get("artist_name") != null ? row.get("artist_name").toString() : null;
@@ -746,26 +559,29 @@ public class ChartService {
 
         // Query top 10 albums for this period with album/artist details
         String sql = """
-            SELECT 
-                al.id as album_id,
-                al.name as album_name,
-                ar.id as artist_id,
-                ar.name as artist_name,
-                g.id as gender_id,
-                COUNT(*) as play_count,
-                MAX(CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END) as has_image,
-                (SELECT gn.name FROM Genre gn WHERE gn.id = COALESCE(al.override_genre_id, ar.genre_id)) as genre_name
-            FROM Play p
-            INNER JOIN Song s ON p.song_id = s.id
-            INNER JOIN Album al ON s.album_id = al.id
+            WITH top_albums AS (
+                SELECT al.id as album_id, COUNT(*) as play_count,
+                       MAX(p.play_date) as last_play, MIN(p.play_date) as first_play
+                FROM Play p
+                INNER JOIN Song s ON p.song_id = s.id
+                INNER JOIN Album al ON s.album_id = al.id
+                WHERE p.play_date >= ? AND p.play_date < ?
+                GROUP BY al.id
+                ORDER BY play_count DESC, last_play ASC, first_play ASC, al.id ASC
+                LIMIT ?
+            )
+            SELECT al.id as album_id,
+                   al.name as album_name,
+                   ar.id as artist_id,
+                   ar.name as artist_name,
+                   ar.gender_id,
+                   t.play_count,
+                   CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as has_image,
+                   (SELECT gn.name FROM Genre gn WHERE gn.id = COALESCE(al.override_genre_id, ar.genre_id)) as genre_name
+            FROM top_albums t
+            INNER JOIN Album al ON al.id = t.album_id
             INNER JOIN Artist ar ON al.artist_id = ar.id
-            LEFT JOIN Gender g ON ar.gender_id = g.id
-            WHERE p.play_date >= ? AND p.play_date < ?
-              AND p.song_id IS NOT NULL
-              AND s.album_id IS NOT NULL
-            GROUP BY al.id
-            ORDER BY play_count DESC, MAX(p.play_date) ASC, MIN(p.play_date) ASC, al.id ASC
-            LIMIT ?
+            ORDER BY t.play_count DESC, t.last_play ASC, t.first_play ASC, t.album_id ASC
             """;
 
         List<ChartEntryDTO> result = new ArrayList<>();
@@ -1036,7 +852,7 @@ public class ChartService {
     /**
      * Calculate peak position, times at peak, and weeks on chart for a song.
      */
-    private void calculateChartRunStats(ChartEntryDTO dto, Integer songId, String currentPeriodKey, int currentChartIndex) {
+    private void calculateChartRunStats(ChartEntryDTO dto, Integer songId, String currentPeriodKey) {
         String sql = """
             SELECT ce.position, c.period_key
             FROM ChartEntry ce
@@ -1076,6 +892,11 @@ public class ChartService {
         dto.setWeeksOnChart(weeksOnChart);
     }
     
+    /** The songs whose weekly chart entries are this song's: every linked version when linked songs count together. */
+    private List<Integer> getChartVersionIds(Integer songId) {
+        return appConfigService.isCombineLinkedSongsEnabled() ? songLinkService.getLinkedSongIds(songId) : List.of(songId);
+    }
+
     /**
      * Get chart run history for a song (for the expandable detail view).
      */
@@ -1101,15 +922,18 @@ public class ChartService {
         currentPeriodKey = resolveWeeklyChartRunEndPeriod("song", currentPeriodKey);
         
         String historySql = """
-            SELECT c.period_key, ce.position, c.period_start_date, c.period_end_date
+            SELECT c.period_key, MIN(ce.position) as position, c.period_start_date, c.period_end_date
             FROM Chart c
-            LEFT JOIN ChartEntry ce ON c.id = ce.chart_id AND ce.song_id = ?
+            LEFT JOIN ChartEntry ce ON c.id = ce.chart_id AND ce.song_id IN (%s)
             WHERE c.chart_type = 'song'
             AND c.period_type = 'weekly'
+            GROUP BY c.id
             ORDER BY c.period_start_date ASC
             """;
         
-        List<Map<String, Object>> history = jdbcTemplate.queryForList(historySql, songId);
+        List<Integer> versionIds = getChartVersionIds(songId);
+        List<Map<String, Object>> history = jdbcTemplate.queryForList(
+            historySql.formatted(String.join(",", Collections.nCopies(versionIds.size(), "?"))), versionIds.toArray());
         
         // Find the first week this song appeared and the current week
         int firstAppearanceIndex = -1;
@@ -1326,6 +1150,23 @@ public class ChartService {
         queueWeeklySongCharts(songLinkService.getAffectedWeeklyPeriodKeysForSongIds(songIds));
     }
 
+    /** Drops the links of songs that were just deleted and queues the weeks of the versions left behind. */
+    public void forgetDeletedLinkedSongs() {
+        Set<Integer> versions = songLinkService.removeDeletedSongs();
+        if (appConfigService.isCombineLinkedSongsEnabled()) {
+            queueWeeklySongChartsForSongIds(versions);
+        }
+    }
+
+    /** Queues a linked song's weeks when its edit (title, release date) made another version the main one. */
+    public void queueWeeklySongChartsIfMainVersionChanged(Integer songId, Integer mainVersionBefore) {
+        List<Integer> versionIds = songLinkService.getLinkedSongIds(songId);
+        if (appConfigService.isCombineLinkedSongsEnabled() && versionIds.size() > 1
+                && !Objects.equals(songLinkService.chooseMainSongId(versionIds), mainVersionBefore)) {
+            queueWeeklySongChartsForSongIds(new HashSet<>(versionIds));
+        }
+    }
+
     private void queueWeeklySongCharts(List<String> periodKeys) {
         for (String periodKey : periodKeys) {
             jdbcTemplate.update("""
@@ -1410,64 +1251,73 @@ public class ChartService {
      * Get song chart history for an artist (just songs).
      */
     public List<ChartHistoryDTO> getArtistSongChartHistory(Integer artistId) {
-        List<ChartHistoryDTO> result = new ArrayList<>();
-        
-        String songSql = """
-            SELECT s.id, s.name, MIN(ce.position) as peak_position, 
-                   COUNT(*) as total_weeks,
-                   MAX(CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END) as has_image,
-                   s.album_id
-            FROM ChartEntry ce
+        return buildSongChartHistory("s.artist_id = ?", artistId);
+    }
+
+    /** One song's weeks on the weekly charts; {@code weeks} counts them and the dates are week endings. */
+    private record WeeklyRun(int peak, int weeksAtPeak, int weeks, String peakDate, String peakWeek, String debutDate, String debutWeek) {
+    }
+
+    /**
+     * Weekly chart runs of the songs matching {@code condition} (over {@code Song s}), without the ones that never
+     * charted. With linked songs combined, every version has the run of the whole group, wherever its entries are stored.
+     */
+    private Map<Integer, WeeklyRun> getWeeklySongRuns(String condition, Object... params) {
+        String sql = """
+            SELECT s.id, MIN(ce.position) as position, c.period_key, c.period_end_date
+            FROM Song s
+            INNER JOIN ChartEntry ce ON ce.song_id %s
             INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Song s ON ce.song_id = s.id
-            WHERE s.artist_id = ? AND c.chart_type = 'song' AND c.period_type = 'weekly'
-            GROUP BY s.id, s.name, s.album_id
-            """;
-        
-        List<Map<String, Object>> songRows = jdbcTemplate.queryForList(songSql, artistId);
-        for (Map<String, Object> row : songRows) {
-            Integer songId = ((Number) row.get("id")).intValue();
-            Integer peakPosition = ((Number) row.get("peak_position")).intValue();
-            Integer totalWeeks = ((Number) row.get("total_weeks")).intValue();
-            Integer weeksAtPeak = countWeeksAtPosition(songId, peakPosition, "song");
-            String releaseDate = getReleaseDate(songId, "song");
-            String peakDate = getFirstPeakDate(songId, peakPosition, "song");
-            String debutDate = getDebutDate(songId, "song");
-            String peakWeek = getFirstPeakWeek(songId, peakPosition, "song");
-            String debutWeek = getDebutWeek(songId, "song");
-            boolean hasImage = ((Number) row.get("has_image")).intValue() == 1;
-            Integer albumId = row.get("album_id") != null ? ((Number) row.get("album_id")).intValue() : null;
-            
-            ChartHistoryDTO dto = new ChartHistoryDTO(
-                songId,
-                (String) row.get("name"),
-                null,
-                peakPosition,
-                weeksAtPeak,
-                totalWeeks,
-                "song",
-                releaseDate,
-                peakDate,
-                debutDate,
-                peakWeek,
-                debutWeek
-            );
-            dto.setHasImage(hasImage);
-            dto.setAlbumId(albumId);
+            WHERE c.chart_type = 'song' AND c.period_type = 'weekly' AND %s
+            GROUP BY s.id, c.id
+            ORDER BY c.period_start_date ASC
+            """.formatted(LinkedSongSql.sameSong(appConfigService.isCombineLinkedSongsEnabled()), condition);
+        Map<Integer, WeeklyRun> runs = new HashMap<>();
+        jdbcTemplate.query(sql, (RowCallbackHandler) rs -> {
+            int position = rs.getInt("position");
+            String week = rs.getString("period_key");
+            String date = formatPeakDate(rs.getString("period_end_date"));
+            runs.merge(rs.getInt("id"), new WeeklyRun(position, 1, 1, date, week, date, week), (run, next) ->
+                    next.peak() < run.peak()
+                            ? new WeeklyRun(next.peak(), 1, run.weeks() + 1, next.peakDate(), next.peakWeek(), run.debutDate(), run.debutWeek())
+                            : new WeeklyRun(run.peak(), run.weeksAtPeak() + (next.peak() == run.peak() ? 1 : 0), run.weeks() + 1,
+                                    run.peakDate(), run.peakWeek(), run.debutDate(), run.debutWeek()));
+        }, params);
+        return runs;
+    }
+
+    /** Weekly chart history of the songs matching {@code condition} (over {@code Song s}), best peak first. */
+    private List<ChartHistoryDTO> buildSongChartHistory(String condition, Object... params) {
+        Map<Integer, WeeklyRun> runs = getWeeklySongRuns(condition, params);
+        List<ChartHistoryDTO> result = new ArrayList<>(jdbcTemplate.query("""
+            SELECT s.id, s.name, s.album_id, ar.id as artist_id, ar.name as artist_name,
+                   s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) as has_image
+            FROM Song s
+            INNER JOIN Artist ar ON s.artist_id = ar.id
+            WHERE s.id IN (SELECT value FROM json_each(?))
+            """, (rs, rowNum) -> {
+            int songId = rs.getInt("id");
+            WeeklyRun run = runs.get(songId);
+            ChartHistoryDTO dto = new ChartHistoryDTO(songId, rs.getString("name"), rs.getString("artist_name"),
+                    run.peak(), run.weeksAtPeak(), run.weeks(), "song", getReleaseDate(songId, "song"),
+                    run.peakDate(), run.debutDate(), run.peakWeek(), run.debutWeek());
+            dto.setHasImage(rs.getBoolean("has_image"));
+            dto.setAlbumId((Integer) rs.getObject("album_id"));
+            dto.setSourceArtistId(rs.getInt("artist_id"));
+            dto.setSourceArtistName(rs.getString("artist_name"));
             dto.setTotalWeekBreakdownItems(buildLinkedSongWeekBreakdownItems(songId));
             applyItunesPresence(dto);
-            result.add(dto);
-        }
-        
-        result.sort((a, b) -> {
-            int peakCompare = a.getPeakPosition().compareTo(b.getPeakPosition());
-            if (peakCompare != 0) return peakCompare;
-            return b.getWeeksAtPeak().compareTo(a.getWeeksAtPeak());
-        });
-        
+            return dto;
+        }, runs.keySet().toString()));
+        result.sort(BEST_PEAK_FIRST);
         return result;
     }
-    
+
+    private static final Comparator<ChartHistoryDTO> BEST_PEAK_FIRST = Comparator.comparing(ChartHistoryDTO::getPeakPosition)
+            .thenComparing(ChartHistoryDTO::getWeeksAtPeak, Comparator.reverseOrder())
+            .thenComparing(ChartHistoryDTO::getTotalWeeks, Comparator.reverseOrder())
+            .thenComparing(ChartHistoryDTO::getId);
+
     /**
      * Get album chart history for an artist (just albums).
      */
@@ -1573,62 +1423,10 @@ public class ChartService {
     }
     
     /**
-     * Get chart history for a song (the song's own chart entries).
+     * Get chart history for a song, with its linked versions' entries when they count together.
      */
     public List<ChartHistoryDTO> getSongChartHistory(Integer songId) {
-        List<Integer> songIds = songLinkService.getLinkedSongIds(songId);
-        String placeholders = String.join(",", songIds.stream().map(id -> "?").toList());
-
-        String sql = """
-            SELECT s.id, s.name, MIN(ce.position) as peak_position, 
-                   COUNT(*) as total_weeks,
-                   MAX(CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END) as has_image,
-                   s.album_id
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Song s ON ce.song_id = s.id
-            WHERE s.id IN (%s) AND c.chart_type = 'song' AND c.period_type = 'weekly'
-            GROUP BY s.id, s.name, s.album_id
-            """.formatted(placeholders);
-        
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, songIds.toArray());
-        List<ChartHistoryDTO> result = new ArrayList<>();
-        
-        for (Map<String, Object> row : rows) {
-            Integer id = ((Number) row.get("id")).intValue();
-            Integer peakPosition = ((Number) row.get("peak_position")).intValue();
-            Integer totalWeeks = ((Number) row.get("total_weeks")).intValue();
-            Integer weeksAtPeak = countWeeksAtPosition(id, peakPosition, "song");
-            String releaseDate = getReleaseDate(id, "song");
-            String peakDate = getFirstPeakDate(id, peakPosition, "song");
-            String debutDate = getDebutDate(id, "song");
-            String peakWeek = getFirstPeakWeek(id, peakPosition, "song");
-            String debutWeek = getDebutWeek(id, "song");
-            boolean hasImage = ((Number) row.get("has_image")).intValue() == 1;
-            Integer albumId = row.get("album_id") != null ? ((Number) row.get("album_id")).intValue() : null;
-            
-            ChartHistoryDTO dto = new ChartHistoryDTO(
-                id,
-                (String) row.get("name"),
-                null,
-                peakPosition,
-                weeksAtPeak,
-                totalWeeks,
-                "song",
-                releaseDate,
-                peakDate,
-                debutDate,
-                peakWeek,
-                debutWeek
-            );
-            dto.setHasImage(hasImage);
-            dto.setAlbumId(albumId);
-            dto.setTotalWeekBreakdownItems(buildLinkedSongWeekBreakdownItems(songId));
-            applyItunesPresence(dto);
-            result.add(dto);
-        }
-        
-        return combineLinkedSongChartHistory(result);
+        return buildSongChartHistory("s.id = ?", songId);
     }
     
     /**
@@ -2120,88 +1918,6 @@ public class ChartService {
     }
     
     /**
-     * Get the #1 song name with artist for a finalized seasonal or yearly chart.
-     * Returns format "Artist - Song" or null if no chart exists or chart is not finalized.
-     */
-    public String getNumberOneSongName(String periodType, String periodKey) {
-        String sql = """
-            SELECT ar.name || ' - ' || s.name as display_name
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Song s ON ce.song_id = s.id
-            INNER JOIN Artist ar ON s.artist_id = ar.id
-            WHERE c.period_type = ? AND c.chart_type = 'song' AND c.period_key = ? 
-                  AND c.is_finalized = 1 AND ce.position = 1
-            """;
-        try {
-            return jdbcTemplate.queryForObject(sql, String.class, periodType, periodKey);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-    
-    /**
-     * Get the gender ID for the #1 song artist for a finalized seasonal or yearly chart.
-     */
-    public Integer getNumberOneSongGenderId(String periodType, String periodKey) {
-        String sql = """
-            SELECT COALESCE(s.override_gender_id, ar.gender_id)
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Song s ON ce.song_id = s.id
-            INNER JOIN Artist ar ON s.artist_id = ar.id
-            WHERE c.period_type = ? AND c.chart_type = 'song' AND c.period_key = ? 
-                  AND c.is_finalized = 1 AND ce.position = 1
-            """;
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, periodType, periodKey);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-    
-    /**
-     * Get the #1 album name with artist for a finalized seasonal or yearly chart.
-     * Returns format "Artist - Album" or null if no chart exists or chart is not finalized.
-     */
-    public String getNumberOneAlbumName(String periodType, String periodKey) {
-        String sql = """
-            SELECT ar.name || ' - ' || a.name as display_name
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Album a ON ce.album_id = a.id
-            INNER JOIN Artist ar ON a.artist_id = ar.id
-            WHERE c.period_type = ? AND c.chart_type = 'album' AND c.period_key = ? 
-                  AND c.is_finalized = 1 AND ce.position = 1
-            """;
-        try {
-            return jdbcTemplate.queryForObject(sql, String.class, periodType, periodKey);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-    
-    /**
-     * Get the gender ID for the #1 album artist for a finalized seasonal or yearly chart.
-     */
-    public Integer getNumberOneAlbumGenderId(String periodType, String periodKey) {
-        String sql = """
-            SELECT ar.gender_id
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Album a ON ce.album_id = a.id
-            INNER JOIN Artist ar ON a.artist_id = ar.id
-            WHERE c.period_type = ? AND c.chart_type = 'album' AND c.period_key = ? 
-                  AND c.is_finalized = 1 AND ce.position = 1
-            """;
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, periodType, periodKey);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
      * Get ALL chart entries for a seasonal/yearly chart for the edit page.
      * Returns all entries regardless of position (for drafts that may have more than 30).
      * Does not include play count - use for draft editing only.
@@ -2402,7 +2118,7 @@ public class ChartService {
      */
     public List<Map<String, Object>> getChartHistoryForItem(Integer itemId, String chartType, String periodType) {
         String idColumn = "song".equals(chartType) ? "song_id" : "album_id";
-        List<Integer> itemIds = "song".equals(chartType) ? songLinkService.getLinkedSongIds(itemId) : List.of(itemId);
+        List<Integer> itemIds = "song".equals(chartType) ? getChartVersionIds(itemId) : List.of(itemId);
         String placeholders = String.join(",", itemIds.stream().map(id -> "?").toList());
 
         // Exclude extra songs (position > 30) from chart history
@@ -2731,44 +2447,11 @@ public class ChartService {
         return buildChartOverviewAlbumRows(periodType);
     }
 
-    public List<ChartAlbumOverviewRowDTO> getChartOverviewAlbumRows(List<ChartSongOverviewRowDTO> songRows) {
-        return buildChartOverviewAlbumRows(songRows);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(String periodType) {
-        return getChartOverviewArtistRows(periodType, false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(String periodType, boolean includeFeatured) {
-        List<ChartSongOverviewRowDTO> songRows = buildChartOverviewSongRows(periodType);
-        List<ChartAlbumOverviewRowDTO> albumRows = buildChartOverviewAlbumRows(periodType);
-        return buildChartOverviewArtistRows(periodType, songRows, albumRows, includeFeatured);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(String periodType,
-                                                                       List<ChartSongOverviewRowDTO> songRows) {
-        return getChartOverviewArtistRows(periodType, songRows, List.of(), false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(String periodType,
-                                                                       List<ChartSongOverviewRowDTO> songRows,
-                                                                       List<ChartAlbumOverviewRowDTO> albumRows) {
-        return getChartOverviewArtistRows(periodType, songRows, albumRows, false);
-    }
-
     public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(String periodType,
                                                                        List<ChartSongOverviewRowDTO> songRows,
                                                                        List<ChartAlbumOverviewRowDTO> albumRows,
                                                                        boolean includeFeatured) {
         return buildChartOverviewArtistRows(periodType, songRows, albumRows, includeFeatured);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(List<ChartSongOverviewRowDTO> songRows) {
-        return buildChartOverviewArtistRows(null, songRows, List.of(), false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getChartOverviewArtistRows(List<ChartSongOverviewRowDTO> songRows, List<ChartAlbumOverviewRowDTO> albumRows) {
-        return buildChartOverviewArtistRows(null, songRows, albumRows, false);
     }
 
     private List<ChartSongOverviewRowDTO> buildChartOverviewSongRows(String periodType) {
@@ -2884,30 +2567,6 @@ public class ChartService {
         rows.sort(Comparator.comparing(ChartAlbumOverviewRowDTO::getHighestPeak, Comparator.nullsLast(Integer::compareTo))
             .thenComparing(ChartAlbumOverviewRowDTO::getTotalChartSpan, Comparator.reverseOrder())
             .thenComparing(ChartAlbumOverviewRowDTO::getSpanAtPeak, Comparator.reverseOrder())
-            .thenComparing(ChartAlbumOverviewRowDTO::getFirstDebutSortValue, Comparator.nullsLast(String::compareTo))
-            .thenComparing(ChartAlbumOverviewRowDTO::getAlbumName, String.CASE_INSENSITIVE_ORDER));
-        return rows;
-    }
-
-    private List<ChartAlbumOverviewRowDTO> buildChartOverviewAlbumRows(List<ChartSongOverviewRowDTO> songRows) {
-        Map<Integer, ChartOverviewAlbumAccumulator> accumulators = new LinkedHashMap<>();
-
-        for (ChartSongOverviewRowDTO row : songRows) {
-            if (row.getAlbumId() == null) {
-                continue;
-            }
-            accumulators.computeIfAbsent(row.getAlbumId(), ignored -> new ChartOverviewAlbumAccumulator(row))
-                .addSong(row);
-        }
-
-        List<ChartAlbumOverviewRowDTO> rows = new ArrayList<>();
-        for (ChartOverviewAlbumAccumulator accumulator : accumulators.values()) {
-            rows.add(accumulator.toDto());
-        }
-
-        rows.sort(Comparator.comparing(ChartAlbumOverviewRowDTO::getHighestPeak, Comparator.nullsLast(Integer::compareTo))
-            .thenComparing(ChartAlbumOverviewRowDTO::getTotalChartSpan, Comparator.reverseOrder())
-            .thenComparing(ChartAlbumOverviewRowDTO::getNumberOneSongsCount, Comparator.reverseOrder())
             .thenComparing(ChartAlbumOverviewRowDTO::getFirstDebutSortValue, Comparator.nullsLast(String::compareTo))
             .thenComparing(ChartAlbumOverviewRowDTO::getAlbumName, String.CASE_INSENSITIVE_ORDER));
         return rows;
@@ -3363,86 +3022,6 @@ public class ChartService {
         }
     }
 
-    private static final class ChartOverviewAlbumAccumulator {
-
-        private final Integer albumId;
-        private final Integer resolvedArtistId;
-        private final String albumName;
-        private final String artistName;
-        private final String genderClass;
-        private final boolean hasImage;
-        private final boolean artistHasImage;
-        private int chartedSongsCount;
-        private int totalChartSpan;
-        private Integer highestPeak;
-        private int numberOneSongsCount;
-        private int totalSpanAtNumberOne;
-        private String firstDebutDate;
-        private String firstDebutKey;
-        private String firstDebutSortValue;
-        private String lastAppearanceDate;
-        private String lastAppearanceKey;
-        private String lastAppearanceSortValue;
-
-        private ChartOverviewAlbumAccumulator(ChartSongOverviewRowDTO row) {
-            this.albumId = row.getAlbumId();
-            this.resolvedArtistId = row.getArtistId();
-            this.albumName = row.getAlbumName();
-            this.artistName = row.getArtistName();
-            this.genderClass = row.getGenderClass();
-            this.hasImage = row.isAlbumHasImage();
-            this.artistHasImage = row.isArtistHasImage();
-        }
-
-        private void addSong(ChartSongOverviewRowDTO row) {
-            chartedSongsCount++;
-            totalChartSpan += row.getTotalChartSpan();
-            totalSpanAtNumberOne += row.getSpanAtTop1();
-
-            if (highestPeak == null || row.getPeakPosition() < highestPeak) {
-                highestPeak = row.getPeakPosition();
-            }
-            if (row.getSpanAtTop1() > 0) {
-                numberOneSongsCount++;
-            }
-
-            if (firstDebutSortValue == null || compareSortValues(row.getFirstAppearanceSortValue(), firstDebutSortValue) < 0) {
-                firstDebutDate = row.getFirstAppearanceLabel();
-                firstDebutKey = row.getFirstAppearanceKey();
-                firstDebutSortValue = row.getFirstAppearanceSortValue();
-            }
-
-            if (lastAppearanceSortValue == null || compareSortValues(row.getLastAppearanceSortValue(), lastAppearanceSortValue) > 0) {
-                lastAppearanceDate = row.getLastAppearanceLabel();
-                lastAppearanceKey = row.getLastAppearanceKey();
-                lastAppearanceSortValue = row.getLastAppearanceSortValue();
-            }
-        }
-
-        private ChartAlbumOverviewRowDTO toDto() {
-            ChartAlbumOverviewRowDTO dto = new ChartAlbumOverviewRowDTO();
-            dto.setAlbumId(albumId);
-            dto.setResolvedArtistId(resolvedArtistId);
-            dto.setAlbumName(albumName);
-            dto.setArtistName(artistName);
-            dto.setHasImage(hasImage);
-            dto.setArtistHasImage(artistHasImage);
-            dto.setChartedSongsCount(chartedSongsCount);
-            dto.setTotalChartSpan(totalChartSpan);
-            dto.setHighestPeak(highestPeak);
-            dto.setNumberOneSongsCount(numberOneSongsCount);
-            dto.setTotalSpanAtNumberOne(totalSpanAtNumberOne);
-            dto.setFirstDebutDate(firstDebutDate);
-            dto.setFirstDebutKey(firstDebutKey);
-            dto.setFirstDebutSortValue(firstDebutSortValue);
-            dto.setLastAppearanceDate(lastAppearanceDate);
-            dto.setLastAppearanceKey(lastAppearanceKey);
-            dto.setLastAppearanceSortValue(lastAppearanceSortValue);
-            dto.setGenderClass(genderClass);
-            return dto;
-        }
-    }
-
     private final class ChartOverviewAlbumChartAccumulator {
 
         private final Integer albumId;
@@ -3843,167 +3422,42 @@ public class ChartService {
      * Get aggregated weekly song chart history for an artist including all groups
      */
     public List<ChartHistoryDTO> getAggregatedArtistSongChartHistory(Integer artistId, List<Integer> groupIds) {
-        List<Integer> allArtistIds = new ArrayList<>();
-        allArtistIds.add(artistId);
+        List<Integer> allArtistIds = new ArrayList<>(List.of(artistId));
         if (groupIds != null) {
             allArtistIds.addAll(groupIds);
         }
-        
-        String placeholders = String.join(",", allArtistIds.stream().map(id -> "?").toArray(String[]::new));
-        
-        String sql = """
-            SELECT s.id, s.name, ar.id as artist_id, ar.name as artist_name, MIN(ce.position) as peak_position, 
-                   COUNT(*) as total_weeks,
-                   MAX(CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END) as has_image,
-                   s.album_id
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Song s ON ce.song_id = s.id
-            INNER JOIN Artist ar ON s.artist_id = ar.id
-            WHERE s.artist_id IN (%s) AND c.chart_type = 'song' AND c.period_type = 'weekly'
-            GROUP BY s.id, s.name, ar.id, ar.name, s.album_id
-            """.formatted(placeholders);
-        
-        List<ChartHistoryDTO> result = new ArrayList<>();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, allArtistIds.toArray());
-        
-        for (Map<String, Object> row : rows) {
-            Integer songId = ((Number) row.get("id")).intValue();
-            Integer peakPosition = ((Number) row.get("peak_position")).intValue();
-            Integer totalWeeks = ((Number) row.get("total_weeks")).intValue();
-            Integer weeksAtPeak = countWeeksAtPosition(songId, peakPosition, "song");
-            String releaseDate = getReleaseDate(songId, "song");
-            String peakDate = getFirstPeakDate(songId, peakPosition, "song");
-            String debutDate = getDebutDate(songId, "song");
-            String peakWeek = getFirstPeakWeek(songId, peakPosition, "song");
-            String debutWeek = getDebutWeek(songId, "song");
-            boolean hasImage = ((Number) row.get("has_image")).intValue() == 1;
-            Integer albumId = row.get("album_id") != null ? ((Number) row.get("album_id")).intValue() : null;
-            Integer songArtistId = ((Number) row.get("artist_id")).intValue();
-
-            ChartHistoryDTO dto = new ChartHistoryDTO(
-                songId,
-                (String) row.get("name"),
-                (String) row.get("artist_name"),
-                peakPosition,
-                weeksAtPeak,
-                totalWeeks,
-                "song",
-                releaseDate,
-                peakDate,
-                debutDate,
-                peakWeek,
-                debutWeek
-            );
-            dto.setHasImage(hasImage);
-            dto.setAlbumId(albumId);
-            applyItunesPresence(dto);
-
-            // Mark as from group if artist is different from requested artist
-            if (!songArtistId.equals(artistId)) {
-                dto.setFromGroup(true);
-                dto.setSourceArtistId(songArtistId);
-                dto.setSourceArtistName((String) row.get("artist_name"));
-            }
-            result.add(dto);
-        }
-        
-        result.sort((a, b) -> {
-            int peakCompare = a.getPeakPosition().compareTo(b.getPeakPosition());
-            if (peakCompare != 0) return peakCompare;
-            return b.getWeeksAtPeak().compareTo(a.getWeeksAtPeak());
-        });
-        
+        List<ChartHistoryDTO> result = buildSongChartHistory(
+                "s.artist_id IN (SELECT value FROM json_each(?))", allArtistIds.toString());
+        // Mark as from group if artist is different from requested artist
+        result.forEach(song -> song.setFromGroup(!song.getSourceArtistId().equals(artistId)));
         return result;
     }
 
+    /** Leaves one row per linked song, the main version among the rows: each version already has the whole group's run. */
     public List<ChartHistoryDTO> combineLinkedSongChartHistory(List<ChartHistoryDTO> rows) {
-        if (!appConfigService.isCombineLinkedSongsEnabled() || rows == null || rows.isEmpty()) {
+        if (!appConfigService.isCombineLinkedSongsEnabled()) {
             return rows;
         }
-
-        List<Integer> songIds = rows.stream()
-                .map(ChartHistoryDTO::getId)
-                .filter(Objects::nonNull)
-                .toList();
-        if (songIds.isEmpty()) {
-            return rows;
-        }
-
-        Map<Integer, Integer> groupIds = songLinkService.getGroupIdsForSongs(songIds);
-        Map<String, List<ChartHistoryDTO>> grouped = new LinkedHashMap<>();
+        Map<Integer, Integer> groupIds = songLinkService.getGroupIdsForSongs(rows.stream().map(ChartHistoryDTO::getId).toList());
+        // The same song can come both from the artist and as a featured one, so only linked songs are merged
+        Map<Integer, List<ChartHistoryDTO>> groups = new LinkedHashMap<>();
+        List<ChartHistoryDTO> combined = new ArrayList<>();
         for (ChartHistoryDTO row : rows) {
             Integer groupId = groupIds.get(row.getId());
-            String key = groupId != null ? "g:" + groupId : "s:" + row.getId();
-            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(row);
-        }
-
-        List<ChartHistoryDTO> combined = new ArrayList<>();
-        for (List<ChartHistoryDTO> group : grouped.values()) {
-            if (group.size() == 1) {
-                ChartHistoryDTO single = group.get(0);
-                single.setTotalWeekBreakdownItems(buildLinkedSongWeekBreakdownItems(single.getId()));
-                combined.add(single);
-                continue;
-            }
-
-                ChartHistoryDTO representative = songLinkService.chooseRepresentativeSong(group, ChartHistoryDTO::getId, ChartHistoryDTO::getName);
-                if (representative == null) {
-                representative = group.get(0);
-                }
-
-            List<Integer> linkedSongIds = group.stream()
-                    .map(ChartHistoryDTO::getId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
-
-            CombinedSongChartHistoryMetrics metrics = getCombinedSongChartHistoryMetrics(linkedSongIds);
-
-            ChartHistoryDTO dto = copyChartHistory(representative);
-            dto.setHasImage(group.stream().anyMatch(ChartHistoryDTO::isHasImage));
-            dto.setPeakPosition(metrics.peakPosition());
-            dto.setWeeksAtPeak(metrics.weeksAtPeak());
-            dto.setTotalWeeks(metrics.totalWeeks());
-            dto.setPeakDate(metrics.peakDate());
-            dto.setPeakWeek(metrics.peakWeek());
-            dto.setDebutDate(metrics.debutDate());
-            dto.setDebutWeek(metrics.debutWeek());
-            dto.setTotalWeekBreakdownItems(buildLinkedSongWeekBreakdownItems(linkedSongIds));
-
-            dto.setFeaturedOn(group.stream().allMatch(ChartHistoryDTO::isFeaturedOn));
-            if (dto.isFeaturedOn()) {
-                dto.setSourceArtistId(representative.getSourceArtistId());
-                dto.setSourceArtistName(representative.getSourceArtistName());
+            if (groupId == null) {
+                combined.add(row);
             } else {
-                dto.setSourceArtistId(null);
-                dto.setSourceArtistName(null);
+                groups.computeIfAbsent(groupId, id -> new ArrayList<>()).add(row);
             }
-
-            dto.setFromGroup(group.stream().allMatch(ChartHistoryDTO::isFromGroup));
-            if (dto.isFromGroup()) {
-                dto.setSourceArtistId(representative.getSourceArtistId());
-                dto.setSourceArtistName(representative.getSourceArtistName());
-            } else if (!dto.isFeaturedOn()) {
-                dto.setSourceArtistId(null);
-                dto.setSourceArtistName(null);
-            }
-
-            combined.add(dto);
         }
-
-        combined.sort((a, b) -> {
-            int peakCompare = a.getPeakPosition().compareTo(b.getPeakPosition());
-            if (peakCompare != 0) {
-                return peakCompare;
-            }
-            int weeksAtPeakCompare = b.getWeeksAtPeak().compareTo(a.getWeeksAtPeak());
-            if (weeksAtPeakCompare != 0) {
-                return weeksAtPeakCompare;
-            }
-            return Integer.compare(b.getTotalWeeks() != null ? b.getTotalWeeks() : 0,
-                    a.getTotalWeeks() != null ? a.getTotalWeeks() : 0);
-        });
+        for (List<ChartHistoryDTO> versions : groups.values()) {
+            ChartHistoryDTO row = songLinkService.chooseRepresentativeSong(versions, ChartHistoryDTO::getId);
+            row.setHasImage(versions.stream().anyMatch(ChartHistoryDTO::isHasImage));
+            row.setFeaturedOn(versions.stream().allMatch(ChartHistoryDTO::isFeaturedOn));
+            row.setFromGroup(versions.stream().allMatch(ChartHistoryDTO::isFromGroup));
+            combined.add(row);
+        }
+        combined.sort(BEST_PEAK_FIRST);
         return combined;
     }
     
@@ -4141,16 +3595,19 @@ public class ChartService {
      */
     public WeeklyChartStatsDTO getSongWeeklyChartStats(Integer songId) {
         String sql = """
-            SELECT ce.position
+            SELECT MIN(ce.position)
             FROM ChartEntry ce
             INNER JOIN Chart c ON ce.chart_id = c.id
-            WHERE ce.song_id = ?
+            WHERE ce.song_id IN (%s)
               AND c.chart_type = 'song'
               AND c.period_type = 'weekly'
+            GROUP BY c.id
             ORDER BY c.period_start_date ASC
             """;
 
-        List<Integer> positions = jdbcTemplate.queryForList(sql, Integer.class, songId);
+        List<Integer> versionIds = getChartVersionIds(songId);
+        List<Integer> positions = jdbcTemplate.queryForList(
+            sql.formatted(String.join(",", Collections.nCopies(versionIds.size(), "?"))), Integer.class, versionIds.toArray());
 
         if (positions.isEmpty()) {
             return new WeeklyChartStatsDTO(0, null, 0);
@@ -4213,60 +3670,9 @@ public class ChartService {
      * Get featured song weekly chart history for an artist (songs where this artist is featured).
      */
     public List<ChartHistoryDTO> getFeaturedArtistSongChartHistory(Integer artistId) {
-        String sql = """
-            SELECT s.id, s.name, ar.id as primary_artist_id, ar.name as primary_artist_name, 
-                   MIN(ce.position) as peak_position, COUNT(*) as total_weeks,
-                   MAX(CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END) as has_image,
-                   s.album_id
-            FROM ChartEntry ce
-            INNER JOIN Chart c ON ce.chart_id = c.id
-            INNER JOIN Song s ON ce.song_id = s.id
-            INNER JOIN Artist ar ON s.artist_id = ar.id
-            INNER JOIN SongFeaturedArtist sfa ON sfa.song_id = s.id
-            WHERE sfa.artist_id = ? AND c.chart_type = 'song' AND c.period_type = 'weekly'
-            GROUP BY s.id, s.name, ar.id, ar.name, s.album_id
-            """;
-
-        List<ChartHistoryDTO> result = new ArrayList<>();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, artistId);
-
-        for (Map<String, Object> row : rows) {
-            Integer songId = ((Number) row.get("id")).intValue();
-            Integer peakPosition = ((Number) row.get("peak_position")).intValue();
-            Integer totalWeeks = ((Number) row.get("total_weeks")).intValue();
-            Integer weeksAtPeak = countWeeksAtPosition(songId, peakPosition, "song");
-            String releaseDate = getReleaseDate(songId, "song");
-            String peakDate = getFirstPeakDate(songId, peakPosition, "song");
-            String debutDate = getDebutDate(songId, "song");
-            String peakWeek = getFirstPeakWeek(songId, peakPosition, "song");
-            String debutWeek = getDebutWeek(songId, "song");
-            boolean hasImage = ((Number) row.get("has_image")).intValue() == 1;
-            Integer albumId = row.get("album_id") != null ? ((Number) row.get("album_id")).intValue() : null;
-
-            ChartHistoryDTO dto = new ChartHistoryDTO(
-                songId,
-                (String) row.get("name"),
-                (String) row.get("primary_artist_name"),
-                peakPosition,
-                weeksAtPeak,
-                totalWeeks,
-                "song",
-                releaseDate,
-                peakDate,
-                debutDate,
-                peakWeek,
-                debutWeek
-            );
-            dto.setHasImage(hasImage);
-            dto.setAlbumId(albumId);
-            dto.setFeaturedOn(true);
-            dto.setSourceArtistId(((Number) row.get("primary_artist_id")).intValue());
-            dto.setSourceArtistName((String) row.get("primary_artist_name"));
-            dto.setTotalWeekBreakdownItems(buildLinkedSongWeekBreakdownItems(songId));
-            applyItunesPresence(dto);
-            result.add(dto);
-        }
-
+        List<ChartHistoryDTO> result = buildSongChartHistory(
+                "s.id IN (SELECT song_id FROM SongFeaturedArtist WHERE artist_id = ?)", artistId);
+        result.forEach(song -> song.setFeaturedOn(true));
         return result;
     }
 
@@ -4381,21 +3787,11 @@ public class ChartService {
             "WHERE s.album_id = ? " +
             "ORDER BY s.track_number ASC, s.name ASC";
 
-        String chartedSql =
-            "SELECT s.id AS song_id, MIN(ce.position) AS peak_position, COUNT(ce.id) AS total_weeks " +
-            "FROM ChartEntry ce " +
-            "JOIN Chart c ON ce.chart_id = c.id " +
-            "JOIN Song s ON ce.song_id = s.id " +
-            "WHERE s.album_id = ? AND c.chart_type = 'song' AND c.period_type = 'weekly' " +
-            "GROUP BY s.id";
-
         List<Map<String, Object>> allSongs = jdbcTemplate.queryForList(allSongsSql, albumId);
-        List<Map<String, Object>> chartedStats = jdbcTemplate.queryForList(chartedSql, albumId);
-
-        Map<Integer, Map<String, Object>> chartedBySongId = new HashMap<>();
-        for (Map<String, Object> row : chartedStats) {
-            int songId = ((Number) row.get("song_id")).intValue();
-            chartedBySongId.put(songId, row);
+        Map<Integer, WeeklyRun> runs = getWeeklySongRuns("s.album_id = ?", albumId);
+        if (appConfigService.isCombineLinkedSongsEnabled()) {
+            // Two versions on the same album share one run, so only the main one shows it
+            runs.keySet().removeAll(songLinkService.hiddenVersions(new ArrayList<>(runs.keySet())));
         }
 
         List<Map<String, Object>> result = new ArrayList<>();
@@ -4407,21 +3803,17 @@ public class ChartService {
             entry.put("trackNumber", song.get("track_number"));
             entry.put("releaseDate", getReleaseDate(songId, "song"));
 
-            Map<String, Object> chartStat = chartedBySongId.get(songId);
-            if (chartStat != null) {
-                int peak = ((Number) chartStat.get("peak_position")).intValue();
-                int totalWeeks = ((Number) chartStat.get("total_weeks")).intValue();
-                int weeksAtPeak = countWeeksAtPosition(songId, peak, "song") != null
-                    ? countWeeksAtPosition(songId, peak, "song") : 0;
+            WeeklyRun run = runs.get(songId);
+            if (run != null) {
                 entry.put("charted", true);
-                entry.put("peakPosition", peak);
-                entry.put("weeksAtPeak", weeksAtPeak);
-                entry.put("totalWeeks", totalWeeks);
-                entry.put("peakDate", getFirstPeakDate(songId, peak, "song"));
-                entry.put("debutDate", getDebutDate(songId, "song"));
-                entry.put("peakWeek", getFirstPeakWeek(songId, peak, "song"));
-                entry.put("debutWeek", getDebutWeek(songId, "song"));
-                entry.put("peakNumberOne", peak == 1);
+                entry.put("peakPosition", run.peak());
+                entry.put("weeksAtPeak", run.weeksAtPeak());
+                entry.put("totalWeeks", run.weeks());
+                entry.put("peakDate", run.peakDate());
+                entry.put("debutDate", run.debutDate());
+                entry.put("peakWeek", run.peakWeek());
+                entry.put("debutWeek", run.debutWeek());
+                entry.put("peakNumberOne", run.peak() == 1);
             } else {
                 entry.put("charted", false);
                 entry.put("peakPosition", null);

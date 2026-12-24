@@ -18,7 +18,6 @@ public class SongCardDTO {
     private Integer ethnicityId;
     private String ethnicityName;
     private Integer genderId;
-    private String releaseYear;
     private String releaseDate;
     private String firstListenedDate;
     private String lastListenedDate;
@@ -188,14 +187,6 @@ public class SongCardDTO {
 
     public void setGenderId(Integer genderId) {
         this.genderId = genderId;
-    }
-
-    public String getReleaseYear() {
-        return releaseYear;
-    }
-
-    public void setReleaseYear(String releaseYear) {
-        this.releaseYear = releaseYear;
     }
 
     public String getReleaseDate() {

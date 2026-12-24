@@ -4,6 +4,7 @@ import library.dto.ConsistencyPeriodDTO;
 import library.service.ConsistencyRankService;
 import library.service.ConsistencyRankService.Catalog;
 import library.service.ConsistencyRankService.ConsistencyRanks;
+import library.util.SongVersions;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -74,7 +75,7 @@ class ConsistencyRankServiceTest {
     void itemsWithoutPlaysHaveNoRanks() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             ConsistencyRankService service = new ConsistencyRankService(db.jdbcTemplate);
-            assertThat(service.findRanks(Catalog.SONGS, 6)).isEmpty();
+            assertThat(service.findRanks(Catalog.SONGS, 6, SongVersions.SEPARATE)).isEmpty();
             assertThat(Catalog.fromPath("albums")).contains(Catalog.ALBUMS);
             assertThat(Catalog.fromPath("genres")).isEmpty();
         }
@@ -109,6 +110,6 @@ class ConsistencyRankServiceTest {
     }
 
     private static ConsistencyRanks rank(ConsistencyRankService service, Catalog catalog, int id) {
-        return service.findRanks(catalog, id).orElseThrow();
+        return service.findRanks(catalog, id, SongVersions.SEPARATE).orElseThrow();
     }
 }

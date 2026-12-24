@@ -4,6 +4,7 @@ import library.dto.FeaturedArtistDTO;
 import library.dto.BreakdownDTO;
 import library.dto.CatalogBreakdownCounts;
 import library.dto.SongCardDTO;
+import library.dto.SongStatsQuery;
 import library.entity.Album;
 import library.entity.Artist;
 import library.entity.Song;
@@ -26,6 +27,7 @@ import library.util.CatalogLimit;
 import library.util.DateFormatUtils;
 import library.util.SongGeneralSummaries;
 import library.util.ArtistFilterMode;
+import library.util.SongVersions;
 import library.service.iTunesLibraryService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Controller;
@@ -154,7 +156,6 @@ public class SongController {
             @RequestParam(required = false) String accountMode,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) Integer ageAtReleaseMin,
             @RequestParam(required = false) Integer ageAtReleaseMax,
             @RequestParam(required = false) String birthDate,
@@ -294,7 +295,7 @@ public class SongController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -319,7 +320,7 @@ public class SongController {
         List<SongCardDTO> songs = CatalogLimit.trimPage(fetchSongs.fetch(page, effectivePerPage, includeExtendedStats), page, effectivePerPage, limitTop);
         
         // Get total count for pagination
-        long totalCount = lazyCard ? songs.size() : songService.countSongs(q, artistFilter, featuredArtist, album,
+        SongStatsQuery filters = new SongStatsQuery(q, artistFilter, featuredArtist, album,
                 genre, genreMode, subgenre, subgenreMode, language, languageMode,
                 gender, genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
                 releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
@@ -327,10 +328,10 @@ public class SongController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                itunesIdsJson, inItunes,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                itunesIdsJson, inItunes,
                 playCountMin, playCountMax,
                 trackNumber, trackNumberMode,
                 lengthMin, lengthMax, lengthMode,
@@ -345,7 +346,9 @@ public class SongController {
                 seasonalChartPeak, seasonalChartSeasons,
                 seasonalChartDateFromConverted, seasonalChartDateToConverted, seasonalChartSeason,
                 yearlyChartPeak, yearlyChartYears,
-                yearlyChartDateFromConverted, yearlyChartDateToConverted);
+                yearlyChartDateFromConverted, yearlyChartDateToConverted,
+                null, null, null, null, null, null, null, 0, 0, false, null);
+        long totalCount = lazyCard ? songs.size() : songService.countSongs(filters);
         long filteredCount = totalCount;
         totalCount = CatalogLimit.capTotal(totalCount, limitTop);
         int totalPages = (int) Math.ceil((double) totalCount / effectivePerPage);
@@ -354,33 +357,7 @@ public class SongController {
         CatalogBreakdownCounts breakdownCounts = lazyCard ? CatalogBreakdownCounts.empty()
                 : CatalogLimit.cuts(limitTop, filteredCount) ? CatalogLimit.countBreakdowns(fetchSongs.fetch(0, limitTop, false),
                         SongCardDTO::getGenderId, SongCardDTO::getGenreId, SongCardDTO::getEthnicityId, SongCardDTO::getLanguageId, SongCardDTO::getCountry)
-                : songService.countSongBreakdowns(q, artistFilter, featuredArtist, album,
-                genre, genreMode, subgenre, subgenreMode, language, languageMode,
-                gender, genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
-                releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
-                firstListenedDateConverted, firstListenedDateFromConverted, firstListenedDateToConverted, firstListenedDateMode,
-                lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
-                listenedDateFromConverted, listenedDateToConverted,
-                organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
-                birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
-                deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                itunesIdsJson, inItunes,
-                playCountMin, playCountMax,
-                trackNumber, trackNumberMode,
-                lengthMin, lengthMax, lengthMode,
-                weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                weeklyChartDateFromConverted, weeklyChartDateToConverted, weeklyChartSeason,
-                trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                trlDateFromConverted, trlDateToConverted,
-                vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                vatosCuntdownDateFromConverted, vatosCuntdownDateToConverted,
-                billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                billboardDateFromConverted, billboardDateToConverted,
-                seasonalChartPeak, seasonalChartSeasons,
-                seasonalChartDateFromConverted, seasonalChartDateToConverted, seasonalChartSeason,
-                yearlyChartPeak, yearlyChartYears,
-                yearlyChartDateFromConverted, yearlyChartDateToConverted);
+                : songService.countSongBreakdowns(filters);
         
         // Add data to model
         model.addAttribute("currentSection", "songs");
@@ -429,7 +406,6 @@ public class SongController {
         model.addAttribute("accountMode", accountMode != null ? accountMode : "includes");
         model.addAttribute("ageMin", ageMin);
         model.addAttribute("ageMax", ageMax);
-        model.addAttribute("ageMode", ageMode);
         model.addAttribute("ageAtReleaseMin", ageAtReleaseMin);
         model.addAttribute("ageAtReleaseMax", ageAtReleaseMax);
         model.addAttribute("birthDate", birthDate);
@@ -594,7 +570,6 @@ public class SongController {
             @RequestParam(required = false) String accountMode,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) Integer ageAtReleaseMin,
             @RequestParam(required = false) Integer ageAtReleaseMax,
             @RequestParam(required = false) String birthDate,
@@ -726,7 +701,7 @@ public class SongController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -751,7 +726,7 @@ public class SongController {
         Integer limitTop = CatalogLimit.normalize(top);
         songs = CatalogLimit.trimPage(songs, page, effectivePerPage, limitTop);
 
-        long totalCount = songService.countSongs(q, artistFilter, featuredArtist, album,
+        long totalCount = songService.countSongs(new SongStatsQuery(q, artistFilter, featuredArtist, album,
                 genre, genreMode, subgenre, subgenreMode, language, languageMode,
                 gender, genderMode, ethnicity, ethnicityMode, country, countryMode, tag, tagMode, account, accountMode,
                 releaseDateConverted, releaseDateFromConverted, releaseDateToConverted, releaseDateMode,
@@ -759,10 +734,10 @@ public class SongController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                itunesIdsJson, inItunes,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                itunesIdsJson, inItunes,
                 playCountMin, playCountMax,
                 trackNumber, trackNumberMode,
                 lengthMin, lengthMax, lengthMode,
@@ -777,7 +752,8 @@ public class SongController {
                 seasonalChartPeak, seasonalChartSeasons,
                 seasonalChartDateFromConverted, seasonalChartDateToConverted, seasonalChartSeason,
                 yearlyChartPeak, yearlyChartYears,
-                yearlyChartDateFromConverted, yearlyChartDateToConverted);
+                yearlyChartDateFromConverted, yearlyChartDateToConverted,
+                null, null, null, null, null, null, null, 0, 0, false, null));
 
         Map<String, Object> result = new HashMap<>();
         result.put("items", songs);
@@ -791,7 +767,7 @@ public class SongController {
     @GetMapping("/{id}/rank-moves")
     @ResponseBody
     public DetailPlaysService.RankMoves rankMoves(@PathVariable Integer id) {
-        return detailPlaysService.rankMoves(DetailPlaysService.Kind.SONG, id);
+        return detailPlaysService.rankMoves(DetailPlaysService.Kind.SONG, id, songService.songVersions());
     }
 
     @GetMapping("/{id}")
@@ -815,7 +791,6 @@ public class SongController {
         
         // Get artist and album names
         String artistName = songService.getArtistName(song.get().getArtistId());
-        String artistGender = songService.getArtistGender(song.get().getArtistId());
         String artistCountry = songService.getArtistCountry(song.get().getArtistId());
         String albumName = song.get().getAlbumId() != null ? 
                           songService.getAlbumName(song.get().getAlbumId()) : null;
@@ -826,7 +801,6 @@ public class SongController {
         model.addAttribute("showAlbumCoverOverSong", showAlbumCoverOverSong);
         model.addAttribute("hasGalleryImage", hasGalleryImage);
         model.addAttribute("artistName", artistName);
-        model.addAttribute("artistGender", artistGender);
         model.addAttribute("artistCountry", artistCountry);
         model.addAttribute("albumName", albumName);
         List<library.dto.LinkedSongDTO> linkedSongs = songLinkService.getLinkedSongs(id);
@@ -856,6 +830,8 @@ public class SongController {
         
         // NEW: add song play count
         model.addAttribute("songPlayCount", songService.getPlayCountForSong(id));
+        // Deleting works on this version alone, so its dialogs count its own plays
+        model.addAttribute("ownPlayCount", songService.getOwnPlayCount(id));
         model.addAttribute("songVatitoPlayCount", songService.getVatitoPlayCountForSong(id));
         int songLegacyPlays = songService.getRobertloverPlayCountForSong(id);
         model.addAttribute("songRobertloverPlayCount", songLegacyPlays);
@@ -923,9 +899,10 @@ public class SongController {
         
         // Tab and plays data
         model.addAttribute("activeTab", tab);
-        java.util.Map<Integer, Integer[]> yearRanks = detailPlaysService.yearRanks(DetailPlaysService.Kind.SONG, id);
+        SongVersions versions = songService.songVersions();
+        java.util.Map<Integer, Integer[]> yearRanks = detailPlaysService.yearRanks(DetailPlaysService.Kind.SONG, id, versions);
         model.addAttribute("ranksByYear", DetailPlaysService.overallByYear(yearRanks));
-        model.addAttribute("playsTab", detailPlaysService.build(detailPlaysService.songScope(id), yearRanks));
+        model.addAttribute("playsTab", detailPlaysService.build(detailPlaysService.songScope(id, versions), yearRanks));
         
         // Add featured artists for this song (for editing)
         model.addAttribute("featuredArtists", songService.getFeaturedArtistsForSong(id));
@@ -961,19 +938,19 @@ public class SongController {
         
         // Add Spanish Rap rank (special combination)
         if (songService.isSongSpanishRap(id)) {
-            model.addAttribute("rankBySpanishRap", songService.getSongSpanishRapRank(id));
+            model.addAttribute("rankBySpanishRap", rankings.get("spanishRap"));
             model.addAttribute("rapGenreId", lookupRepository.getGenreIdByName("Rap"));
             model.addAttribute("spanishLanguageId", lookupRepository.getLanguageIdByName("Spanish"));
         }
 
         // Weekly chart run, then the overall, release year, artist and album ranks
         model.addAttribute("weeklyChartStats", chartService.getSongWeeklyChartStats(id));
-        model.addAttribute("overallPosition", songService.getSongOverallPosition(id));
+        model.addAttribute("overallPosition", rankings.get("overall"));
         model.addAttribute("totalSongCount", songService.getSongCount());
-        model.addAttribute("rankByReleaseYear", songService.getSongRankByReleaseYear(id));
+        model.addAttribute("rankByReleaseYear", rankings.get("releaseYear"));
         model.addAttribute("releaseYear", songService.getSongReleaseYear(id));
-        model.addAttribute("rankByArtist", songService.getSongRankByArtist(id));
-        model.addAttribute("rankByAlbum", songService.getSongRankByAlbum(id));
+        model.addAttribute("rankByArtist", rankings.get("artist"));
+        model.addAttribute("rankByAlbum", rankings.get("album"));
 
         // TRL, Vato's Cuntdown and Billboard Hot 100 runs (General tab rows and the Chart History tab)
         Map<String, Object> trlStats = trlService.getTrlStatsBySongId(id);
@@ -1004,7 +981,9 @@ public class SongController {
                              @RequestParam(required = false) List<Integer> tags,
                              HttpServletRequest request) {
         song.setId(id);
+        Integer mainVersion = songLinkService.chooseMainSongId(songLinkService.getLinkedSongIds(id));
         songService.saveSong(song);
+        chartService.queueWeeklySongChartsIfMainVersionChanged(id, mainVersion);
         tagService.saveSongTags(id, tags);
         return DetailRedirects.backTo("/songs/" + id, request);
     }
@@ -1145,6 +1124,7 @@ public class SongController {
     public String deleteSong(@PathVariable Integer id) {
         try {
             songService.deleteSong(id);
+            chartService.forgetDeletedLinkedSongs();
             return "success";
         } catch (IllegalStateException e) {
             return "error:" + e.getMessage();
@@ -1312,7 +1292,6 @@ public class SongController {
             @RequestParam(required = false) String accountMode,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) Integer ageAtReleaseMin,
             @RequestParam(required = false) Integer ageAtReleaseMax,
             @RequestParam(required = false) String birthDate,
@@ -1441,7 +1420,7 @@ public class SongController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-            ageMin, ageMax, ageMode,
+            ageMin, ageMax,
             ageAtReleaseMin, ageAtReleaseMax,
             birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
             deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,

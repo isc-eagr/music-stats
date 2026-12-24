@@ -72,10 +72,6 @@ public class PcService {
         return jdbcTemplate.query(buildOverviewRowsSql(false), this::mapOverviewRow);
     }
 
-    public List<ChartAlbumOverviewRowDTO> getAlbumOverviewRows() {
-        return getAlbumOverviewRows(getOverviewRows());
-    }
-
     public List<ChartAlbumOverviewRowDTO> getAlbumOverviewRows(List<PcOverviewRowDTO> entries) {
         Map<Integer, AlbumSongInfo> albumSongInfoBySongId = getAlbumSongInfoBySongId(entries);
         Map<Integer, AlbumOverviewAccumulator> grouped = new LinkedHashMap<>();
@@ -106,18 +102,6 @@ public class PcService {
             .thenComparing(row -> ChartAggregationUtils.safeLower(row.getArtistName()))
             .thenComparing(row -> ChartAggregationUtils.safeLower(row.getAlbumName())));
         return rows;
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows() {
-        return getArtistOverviewRows(getOverviewRows(), false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(List<PcOverviewRowDTO> entries) {
-        return getArtistOverviewRows(entries, false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(boolean includeFeatured) {
-        return getArtistOverviewRows(getOverviewRows(), includeFeatured);
     }
 
     public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(List<PcOverviewRowDTO> entries, boolean includeFeatured) {
@@ -203,14 +187,6 @@ public class PcService {
             artistName, songTitle);
     }
 
-    public List<PcOverviewRowDTO> getOverviewRows(int page, int size) {
-        int safePage = Math.max(1, page);
-        int safeSize = Math.max(1, Math.min(size, 500));
-        int offset = (safePage - 1) * safeSize;
-
-        return jdbcTemplate.query(buildOverviewRowsSql(true), this::mapOverviewRow, safeSize, offset);
-    }
-
     private String buildOverviewRowsSql(boolean paged) {
         String sql =
             "SELECT * FROM ( " +
@@ -219,8 +195,7 @@ public class PcService {
             "           MIN(e.chart_date) AS first_week, " +
             "           MAX(e.chart_date) AS last_week, " +
             "           COUNT(DISTINCT e.chart_date) AS days_on_countdown, " +
-            "           MIN(e.position) AS peak_position, " +
-            "           COUNT(DISTINCT LOWER(TRIM(e.artist_name)) || '||' || LOWER(TRIM(e.song_title))) AS raw_variant_count " +
+            "           MIN(e.position) AS peak_position " +
             "    FROM vatos_cuntdown_entry e " +
             "    WHERE e.is_close_call = 0 AND e.song_id IS NOT NULL " +
             "    GROUP BY e.song_id " +
@@ -249,8 +224,7 @@ public class PcService {
             "           MIN(e.chart_date) AS first_week, " +
             "           MAX(e.chart_date) AS last_week, " +
             "           COUNT(DISTINCT e.chart_date) AS days_on_countdown, " +
-            "           MIN(e.position) AS peak_position, " +
-            "           1 AS raw_variant_count " +
+            "           MIN(e.position) AS peak_position " +
             "    FROM vatos_cuntdown_entry e " +
             "    WHERE e.is_close_call = 0 AND e.song_id IS NULL " +
             "    GROUP BY e.artist_name, e.song_title " +
@@ -277,7 +251,7 @@ public class PcService {
             ") " +
             "SELECT 1 AS matched, mg.song_id, s.album_id, s.name AS song_title, a.name AS artist_name, " +
             "       mg.first_week, mg.last_week, md.debut_position, mg.days_on_countdown, mg.peak_position, " +
-            "       COALESCE(mp.days_at_peak, 0) AS days_at_peak, mp.peak_week, mg.raw_variant_count, " +
+            "       COALESCE(mp.days_at_peak, 0) AS days_at_peak, mp.peak_week, " +
             "       a.id AS resolved_artist_id, LOWER(g.name) AS gender_name, " +
             "       CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END AS has_image, " +
             "       CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END AS album_has_image, " +
@@ -296,7 +270,7 @@ public class PcService {
             "UNION ALL " +
             "SELECT 0 AS matched, NULL AS song_id, NULL AS album_id, ug.song_title, ug.artist_name, " +
             "       ug.first_week, ug.last_week, ud.debut_position, ug.days_on_countdown, ug.peak_position, " +
-            "       COALESCE(up.days_at_peak, 0) AS days_at_peak, up.peak_week, ug.raw_variant_count, " +
+            "       COALESCE(up.days_at_peak, 0) AS days_at_peak, up.peak_week, " +
             "       NULL AS resolved_artist_id, NULL AS gender_name, " +
             "       0 AS has_image, 0 AS album_has_image, 0 AS artist_has_image, " +
             "       COALESCE(ut.days_at_top1, 0) AS days_at_top1, " +
@@ -337,7 +311,6 @@ public class PcService {
         row.setDaysOnCountdown(rs.getInt("days_on_countdown"));
         row.setPeakPosition(rs.getInt("peak_position"));
         row.setDaysAtPeak(rs.getInt("days_at_peak"));
-        row.setRawVariantCount(rs.getInt("raw_variant_count"));
         // Map gender name to CSS class: female->pink (genderId 1), male->blue (genderId 2)
         // IMPORTANT: genderId 1 = female, genderId 2 = male (not intuitive but matches original schema)
         String genderName = rs.getString("gender_name");
@@ -409,7 +382,6 @@ public class PcService {
         target.setDaysOnCountdown(source.getDaysOnCountdown());
         target.setPeakPosition(source.getPeakPosition());
         target.setDaysAtPeak(source.getDaysAtPeak());
-        target.setRawVariantCount(source.getRawVariantCount());
         target.setGenderClass(featuredArtistRef.genderClass());
         target.setDaysAtTop1(source.getDaysAtTop1());
         target.setDaysAtTop5(source.getDaysAtTop5());
@@ -879,10 +851,6 @@ public class PcService {
     /** Genre / ethnicity / language / country for the recap page's breakdown tiles. */
     public void applyBreakdownAttributes(List<Map<String, Object>> rows) {
         ChartRowAttributes.applyToRecapRows(jdbcTemplate, rows);
-    }
-
-    public List<Map<String, Object>> getFallOffsForDate(String chartDate) {
-        return getFallOffsForDate(chartDate, null);
     }
 
     public List<Map<String, Object>> getFallOffsForDate(String chartDate, List<Map<String, Object>> currentEntries) {

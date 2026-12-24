@@ -368,6 +368,16 @@ class MusicCatalogRepositoryRegressionTest {
             assertThat(album.firstFullListenDate()).isEqualTo("2024-06-01");
             assertThat(album.lastFullListenDate()).isEqualTo("2024-06-02");
 
+            // Artist page albums: the latest full listen, nothing for an album never played in full
+            var fullyPlayed = new library.dto.ArtistAlbumDTO();
+            fullyPlayed.setId(6);
+            var neverFull = new library.dto.ArtistAlbumDTO();
+            neverFull.setId(1);
+            new library.service.AlbumService(db.albumRepository, null, null, db.jdbcTemplate, null)
+                    .fillLastFullListens(List.of(fullyPlayed, neverFull));
+            assertThat(fullyPlayed.getLastFullListenDate()).isEqualTo("02-Jun-2024");
+            assertThat(neverFull.getLastFullListenDate()).isNull();
+
             var detailStats = db.albumRepository.findFullListenStatsForAlbum(6);
             assertThat(detailStats.fullAlbumPlays()).isEqualTo(2);
             assertThat(detailStats.firstFullListenDate()).isEqualTo("2024-06-01");

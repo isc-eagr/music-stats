@@ -7,6 +7,7 @@ import library.dto.BreakdownDTO;
 import library.dto.CatalogBreakdownCounts;
 import library.entity.Artist;
 import library.repository.LookupRepository;
+import library.service.AlbumService;
 import library.service.AppConfigService;
 import library.service.ArtistService;
 import library.service.BillboardHot100Service;
@@ -43,6 +44,7 @@ import java.util.Optional;
 public class ArtistController {
     
     private final ArtistService artistService;
+    private final AlbumService albumService;
     private final ChartService chartService;
     private final LookupRepository lookupRepository;
     private final ItunesService itunesService;
@@ -56,7 +58,7 @@ public class ArtistController {
     private final DetailAssociationsService detailAssociationsService;
     private final DetailChartHistoryService detailChartHistoryService;
 
-    public ArtistController(ArtistService artistService, ChartService chartService, LookupRepository lookupRepository,
+    public ArtistController(ArtistService artistService, AlbumService albumService, ChartService chartService, LookupRepository lookupRepository,
                              ItunesService itunesService, ThemeService themeService, AppConfigService appConfigService,
                              BillboardHot100Service billboardHot100Service, PcService pcService, TrlService trlService,
                              TagService tagService, DetailPlaysService detailPlaysService,
@@ -64,6 +66,7 @@ public class ArtistController {
                              DetailChartHistoryService detailChartHistoryService) {
         this.detailChartHistoryService = detailChartHistoryService;
         this.artistService = artistService;
+        this.albumService = albumService;
         this.chartService = chartService;
         this.lookupRepository = lookupRepository;
         this.itunesService = itunesService;
@@ -165,7 +168,6 @@ public class ArtistController {
             @RequestParam(required = false) String accountMode,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) String organized,
             @RequestParam(required = false) Integer imageCountMin,
             @RequestParam(required = false) Integer imageCountMax,
@@ -240,7 +242,7 @@ public class ArtistController {
                 subgenre, subgenreMode, language, languageMode, country, countryMode,
                 tag, tagMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                account, accountMode, ageMin, ageMax, ageMode,
+                account, accountMode, ageMin, ageMax,
                 firstListenedDateConverted, firstListenedDateFromConverted, firstListenedDateToConverted, firstListenedDateMode,
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
@@ -262,7 +264,7 @@ public class ArtistController {
                 languageMode, country, countryMode,
                 tag, tagMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                account, accountMode, ageMin, ageMax, ageMode,
+                account, accountMode, ageMin, ageMax,
                 firstListenedDateConverted, firstListenedDateFromConverted, firstListenedDateToConverted, firstListenedDateMode,
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
@@ -286,7 +288,7 @@ public class ArtistController {
                 languageMode, country, countryMode,
                 tag, tagMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                account, accountMode, ageMin, ageMax, ageMode,
+                account, accountMode, ageMin, ageMax,
                 firstListenedDateConverted, firstListenedDateFromConverted, firstListenedDateToConverted, firstListenedDateMode,
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
@@ -359,7 +361,6 @@ public class ArtistController {
         // Age filter attributes
         model.addAttribute("ageMin", ageMin);
         model.addAttribute("ageMax", ageMax);
-        model.addAttribute("ageMode", ageMode);
         
         // Birth date filter attributes
         model.addAttribute("birthDate", birthDate);
@@ -455,7 +456,6 @@ public class ArtistController {
             @RequestParam(required = false) String accountMode,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) String organized,
             @RequestParam(required = false) Integer imageCountMin,
             @RequestParam(required = false) Integer imageCountMax,
@@ -523,7 +523,7 @@ public class ArtistController {
                 subgenre, subgenreMode, language, languageMode, country, countryMode,
                 tag, tagMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                account, accountMode, ageMin, ageMax, ageMode,
+                account, accountMode, ageMin, ageMax,
                 firstListenedDateConverted, firstListenedDateFromConverted, firstListenedDateToConverted, firstListenedDateMode,
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
@@ -545,7 +545,7 @@ public class ArtistController {
                 languageMode, country, countryMode,
                 tag, tagMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
-                account, accountMode, ageMin, ageMax, ageMode,
+                account, accountMode, ageMin, ageMax,
                 firstListenedDateConverted, firstListenedDateFromConverted, firstListenedDateToConverted, firstListenedDateMode,
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
@@ -634,7 +634,6 @@ public class ArtistController {
         
         ArtistService.ArtistScopedMetrics scopedMetrics = artistService.getScopedMetricsForArtist(
                 id, includeMain, includeGroups, includeFeatured);
-        model.addAttribute("albumCount", scopedMetrics.albumCount());
         model.addAttribute("songCount", scopedMetrics.songCount());
         model.addAttribute("artistPlayCount", scopedMetrics.playCount());
         model.addAttribute("artistVatitoPlayCount", scopedMetrics.vatitoPlayCount());
@@ -688,6 +687,7 @@ public class ArtistController {
         if (includeMain) {
             albumsList.addAll(artistService.getCrossArtistAlbumsForArtist(id));
         }
+        albumService.fillLastFullListens(albumsList);
         model.addAttribute("albums", albumsList);
         
         // Add songs list for the artist
@@ -911,7 +911,6 @@ public class ArtistController {
         }
         
         // Get gender name for bar color
-        model.addAttribute("artistGenderName", artistService.getArtistGenderName(id));
         
         // Add ranking chips data - optimized single query
         java.util.Map<String, Integer> rankings = artistService.getAllArtistRankings(id);
@@ -1053,6 +1052,7 @@ public class ArtistController {
     public String deleteArtist(@PathVariable Integer id) {
         try {
             artistService.deleteArtist(id);
+            chartService.forgetDeletedLinkedSongs();
             return "success";
         } catch (IllegalStateException e) {
             return "error:" + e.getMessage();

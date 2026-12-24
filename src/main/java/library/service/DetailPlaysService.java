@@ -1,5 +1,7 @@
 package library.service;
 
+import library.util.LegacyPlays;
+import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
@@ -20,7 +22,8 @@ import java.util.TreeMap;
  * running total, calendar), plays by year, listening rhythm, latest plays and the overall rank moves.
  *
  * Plays follow the page's scope (an artist's Main / Groups / Featured toggles). Ranks always use the
- * catalog definition shown on the General tab: an artist's own songs, an album's songs, the song itself.
+ * catalog definition shown on the General tab: an artist's own songs, an album's songs, the song with its linked
+ * versions.
  */
 @Service
 public class DetailPlaysService {
@@ -62,7 +65,14 @@ public class DetailPlaysService {
     }
 
     public Scope songScope(int songId) {
-        return new Scope(Kind.SONG, songId, "s.id = ?", List.of(songId), Set.of());
+        return songScope(songId, SongVersions.SEPARATE);
+    }
+
+    /** A song's page counts the plays of every version linked to it. */
+    public Scope songScope(int songId, SongVersions versions) {
+        List<Integer> ids = versions.versionsOf(songId);
+        return new Scope(Kind.SONG, songId, "s.id IN (" + String.join(",", ids.stream().map(id -> "?").toList()) + ")",
+                List.copyOf(ids), Set.of());
     }
 
     public record TopSong(int id, String name, long plays) {}
@@ -162,7 +172,7 @@ public class DetailPlaysService {
         chart.put("hours", hoursByYear(from, params));
         chart.put("milestones", milestones(from, params, scope.kind(), total));
         chart.put("releases", releases(scope));
-        chart.put("excludedDay", MaleFunFactsService.EXCLUDED_DAY);
+        chart.put("excludedDay", LegacyPlays.INITIAL_LOAD_DAY);
         return new PlaysTab(total, total - legacy, legacy, years, latest(params, scope), chart);
     }
 
@@ -208,7 +218,7 @@ public class DetailPlaysService {
         Map<String, long[]> hours = new TreeMap<>();
         jdbcTemplate.query("SELECT strftime('%Y', p.play_date) AS y, CAST(strftime('%H', p.play_date) AS INTEGER) AS h, COUNT(*) AS n"
                 + from + "AND strftime('%H', p.play_date) IS NOT NULL AND p.play_date NOT LIKE '"
-                + MaleFunFactsService.EXCLUDED_DAY + "%' GROUP BY 1, 2", (RowCallbackHandler) rs ->
+                + LegacyPlays.INITIAL_LOAD_DAY + "%' GROUP BY 1, 2", (RowCallbackHandler) rs ->
                 hours.computeIfAbsent(rs.getString("y"), y -> new long[24])[rs.getInt("h")] = rs.getLong("n"), params);
         return hours;
     }
@@ -256,7 +266,10 @@ public class DetailPlaysService {
                 }, params);
     }
 
-    /** Ranking definition per catalog: the item key, the join that ties a play to it, its gender and its artist's name. */
+    /**
+     * Ranking definition per catalog: the item key, the join that ties a play to it, its gender and its artist's name.
+     * A song stands for its linked versions, so its plays go through {@code song_entry}.
+     */
     private record Ranking(String table, String key, String join, String gender, String name, String artist) {}
 
     private static Ranking ranking(Kind kind) {
@@ -264,17 +277,25 @@ public class DetailPlaysService {
             case ARTIST -> new Ranking("Artist e", "e.id", "JOIN Song s ON s.artist_id = e.id", "e.gender_id", "e.name", "NULL");
             case ALBUM -> new Ranking("Album e JOIN Artist ar ON ar.id = e.artist_id", "e.id",
                     "JOIN Song s ON s.album_id = e.id", "ar.gender_id", "e.name", "ar.name");
-            case SONG -> new Ranking("Song s JOIN Artist ar ON ar.id = s.artist_id", "s.id", "",
-                    "COALESCE(s.override_gender_id, ar.gender_id)", "s.name", "ar.name");
+            case SONG -> new Ranking("Song e JOIN Artist ar ON ar.id = e.artist_id", "e.id", "JOIN Song s ON s.id = e.id",
+                    "COALESCE(e.override_gender_id, ar.gender_id)", "e.name", "ar.name");
         };
     }
 
     /** Year -> [overall rank, gender rank] among the items with plays that year (same ordering as the General tab). */
     public Map<Integer, Integer[]> yearRanks(Kind kind, int id) {
+        return yearRanks(kind, id, SongVersions.SEPARATE);
+    }
+
+    /** Linked versions add up as one song, shown as this version (so by its gender) on its own page. */
+    public Map<Integer, Integer[]> yearRanks(Kind kind, int id, SongVersions versions) {
         Ranking r = ranking(kind);
         String sql = """
-                WITH year_song_plays AS MATERIALIZED (
+                WITH {entries}, song_plays AS MATERIALIZED (
                     SELECT strftime('%Y', play_date) AS year, song_id, COUNT(*) AS plays FROM Play GROUP BY year, song_id
+                ), year_song_plays AS MATERIALIZED (
+                    SELECT sp.year, COALESCE(se.entry_id, sp.song_id) AS song_id, SUM(sp.plays) AS plays
+                    FROM song_plays sp LEFT JOIN song_entry se ON se.song_id = sp.song_id GROUP BY 1, 2
                 ), totals AS (
                     SELECT {key} AS id, {gender} AS gender_id, ysp.year, SUM(ysp.plays) AS plays
                     FROM {table} {join} JOIN year_song_plays ysp ON ysp.song_id = s.id
@@ -282,12 +303,14 @@ public class DetailPlaysService {
                 )
                 SELECT year, overall_rank, gender_rank FROM (
                     SELECT id, year,
-                           ROW_NUMBER() OVER (PARTITION BY year ORDER BY plays DESC, id) AS overall_rank,
+                           ROW_NUMBER() OVER (PARTITION BY year ORDER BY plays DESC, {tie}) AS overall_rank,
                            CASE WHEN gender_id IS NOT NULL
-                                THEN ROW_NUMBER() OVER (PARTITION BY year, gender_id ORDER BY plays DESC, id) END AS gender_rank
+                                THEN ROW_NUMBER() OVER (PARTITION BY year, gender_id ORDER BY plays DESC, {tie}) END AS gender_rank
                     FROM totals
                 ) WHERE id = ? AND year IS NOT NULL
-                """.replace("{key}", r.key()).replace("{gender}", r.gender())
+                """.replace("{entries}", versions.seenFrom(id).cte())
+                .replace("{tie}", "CASE WHEN id = " + id + " THEN " + versions.entryOf(id) + " ELSE id END")
+                .replace("{key}", r.key()).replace("{gender}", r.gender())
                 .replace("{table}", r.table()).replace("{join}", r.join());
         Map<Integer, Integer[]> result = new LinkedHashMap<>();
         jdbcTemplate.query(sql, (RowCallbackHandler) rs -> result.put(Integer.parseInt(rs.getString("year")),
@@ -313,6 +336,11 @@ public class DetailPlaysService {
      * falls when another goes above it (an equal total keeps whoever was ahead).
      */
     public RankMoves rankMoves(Kind kind, int id) {
+        return rankMoves(kind, id, SongVersions.SEPARATE);
+    }
+
+    /** Linked versions move as one song. */
+    public RankMoves rankMoves(Kind kind, int id, SongVersions versions) {
         Ranking r = ranking(kind);
         Map<Integer, Object[]> info = new HashMap<>();
         jdbcTemplate.query("SELECT " + r.key() + " AS id, " + r.name() + " AS name, " + r.gender() + " AS gender_id, "
@@ -320,10 +348,12 @@ public class DetailPlaysService {
                 (RowCallbackHandler) rs -> info.put(rs.getInt("id"),
                         new Object[]{rs.getString("name"), (Integer) rs.getObject("gender_id"), rs.getString("artist_name")}),
                 new Object[0]);
+        SongVersions seen = versions.seenFrom(id);
         TreeMap<String, Map<Integer, Long>> byDay = new TreeMap<>();
         jdbcTemplate.query("SELECT " + r.key() + " AS id, date(p.play_date) AS day, COUNT(*) AS n FROM " + r.table() + " " + r.join()
                 + " JOIN Play p ON p.song_id = s.id WHERE date(p.play_date) IS NOT NULL GROUP BY 1, 2", (RowCallbackHandler) rs ->
-                byDay.computeIfAbsent(rs.getString("day"), d -> new HashMap<>()).put(rs.getInt("id"), rs.getLong("n")), new Object[0]);
+                byDay.computeIfAbsent(rs.getString("day"), d -> new HashMap<>())
+                        .merge(kind == Kind.SONG ? seen.entryOf(rs.getInt("id")) : rs.getInt("id"), rs.getLong("n"), Long::sum), new Object[0]);
         return replay(id, byDay, info);
     }
 

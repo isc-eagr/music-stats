@@ -1,6 +1,9 @@
 package library;
 
 import library.dto.CountryCardDTO;
+import library.service.CatalogDetailService;
+import library.service.CatalogFilters;
+import library.service.CatalogSliceService;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -110,6 +113,32 @@ class CatalogListTableRenderTest {
     }
 
     @Test
+    void namesOpenTheLibraryPageWithTheSliceAndCountsStayPlainWhenNoListCanShowIt() {
+        Element plain = render(List.of(country("Puerto Rico", 900, 300)), "plays").selectFirst("#catalogListTable tbody tr");
+        assertThat(plain.selectFirst("td[data-col=name] a").attr("href")).isEqualTo("/library?country=Puerto%20Rico");
+
+        // Release years in a row: the Artists list has no release dates, the others take the range
+        Element range = row(slice("2020", "2021"));
+        assertThat(range.selectFirst("td[data-col=name] a").attr("href")).isEqualTo("/library?country=Puerto%20Rico&releaseYear=2020&releaseYear=2021");
+        assertThat(range.select("td[data-col=artists] a[href], td[data-col=mcartists] a[href]")).isEmpty();
+        assertThat(range.selectFirst("td[data-col=songs] a").attr("href"))
+                .contains("releaseDateFrom=2020-01-01&releaseDateTo=2021-12-31");
+        // With a gap between them no list can show the slice, so only the periods won still open
+        Element gap = row(slice("2020", "2022"));
+        assertThat(gap.selectFirst("td[data-col=plays] a").text()).isEqualTo("1200");
+        assertThat(gap.select("a.cl-count-link[href]")).hasSize(6).allMatch(a -> a.attr("href").contains("winningCountry="));
+    }
+
+    private static Element row(CatalogSliceService.SliceView slice) {
+        return render(List.of(country("Puerto Rico", 900, 300)), "plays", slice).selectFirst("#catalogListTable tbody tr");
+    }
+
+    private static CatalogSliceService.SliceView slice(String... releaseYears) {
+        CatalogFilters f = CatalogFilters.from(CatalogDetailService.Dimension.COUNTRY, Map.of("releaseYear", List.of(releaseYears)));
+        return new CatalogSliceService.SliceView(f, true, List.of(), "/countries", f.listSuffix(null), f.linkable());
+    }
+
+    @Test
     void emptyListKeepsOneFullWidthRowAndNoTotals() {
         Document doc = render(List.of(), "plays");
         Element table = doc.selectFirst("#catalogListTable");
@@ -134,6 +163,10 @@ class CatalogListTableRenderTest {
     }
 
     private static Document render(List<CountryCardDTO> items, String sortBy) {
+        return render(items, sortBy, null);
+    }
+
+    private static Document render(List<CountryCardDTO> items, String sortBy, CatalogSliceService.SliceView slice) {
         ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
         resolver.setPrefix("templates/");
         resolver.setSuffix(".html");
@@ -153,6 +186,7 @@ class CatalogListTableRenderTest {
         Context context = new Context();
         // Fragment parameters left out of the selector are read from variables with the same names.
         context.setVariable("items", items);
+        context.setVariable("slice", slice);
         context.setVariable("emptyLabel", "countries");
         context.setVariable("showParent", false);
         context.setVariable("showMalePercentages", true);

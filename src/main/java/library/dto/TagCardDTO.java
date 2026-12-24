@@ -42,40 +42,20 @@ public class TagCardDTO {
         return id;
     }
 
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
     public String getName() {
         return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 
     public int getArtistCount() {
         return artistCount;
     }
 
-    public void setArtistCount(int artistCount) {
-        this.artistCount = artistCount;
-    }
-
     public int getAlbumCount() {
         return albumCount;
     }
 
-    public void setAlbumCount(int albumCount) {
-        this.albumCount = albumCount;
-    }
-
     public int getSongCount() {
         return songCount;
-    }
-
-    public void setSongCount(int songCount) {
-        this.songCount = songCount;
     }
 
     public int getMaleArtistCount() {

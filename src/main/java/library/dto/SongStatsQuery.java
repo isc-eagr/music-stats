@@ -47,7 +47,6 @@ public record SongStatsQuery(
         String inItunes,
         Integer ageMin,
         Integer ageMax,
-        String ageMode,
         Integer ageAtReleaseMin,
         Integer ageAtReleaseMax,
         String birthDate,

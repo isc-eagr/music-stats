@@ -8,10 +8,10 @@
     <link rel="stylesheet" th:href="@{/css/catalog-modal.css(v=1)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
-    <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=2)}">
+    <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=5)}">
     <th:block th:replace="~{fragments/share-history :: styles}"></th:block>
     <script th:src="@{/js/list-utils.js(v=4)}"></script>
-    <script th:src="@{/js/catalog-slice.js(v=1)}" defer></script>
+    <script th:src="@{/js/catalog-slice.js(v=4)}" defer></script>
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -92,8 +92,8 @@
             </div>
         </div>
         
-        <!-- Other catalogs, gender, release and listen years: the list shows that slice only -->
-        <div th:replace="~{fragments/catalog-slice :: strip(${slice.chips}, ${slice.groups}, ${slice.filtered}, ${slice.clearHref})}"></div>
+        <!-- Any combination of the other catalogs, gender, release and listen years: the list shows that slice only -->
+        <div th:replace="~{fragments/catalog-slice :: bar(${slice.selectors}, ${slice.clearHref})}"></div>
 
         <!-- Active Filters Chips -->
         <div class="active-filters" id="activeFilters">

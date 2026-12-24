@@ -31,19 +31,6 @@ public class ChartEntry {
     @Column(name = "play_count", nullable = false)
     private Integer playCount;
     
-    // Transient fields for display (populated by queries)
-    @Transient
-    private String songName;
-    
-    @Transient
-    private String artistName;
-    
-    @Transient
-    private String albumName;
-    
-    @Transient
-    private boolean hasImage;
-    
     // Default constructor
     public ChartEntry() {
     }
@@ -115,37 +102,5 @@ public class ChartEntry {
     
     public void setPlayCount(Integer playCount) {
         this.playCount = playCount;
-    }
-    
-    public String getSongName() {
-        return songName;
-    }
-    
-    public void setSongName(String songName) {
-        this.songName = songName;
-    }
-    
-    public String getArtistName() {
-        return artistName;
-    }
-    
-    public void setArtistName(String artistName) {
-        this.artistName = artistName;
-    }
-    
-    public String getAlbumName() {
-        return albumName;
-    }
-    
-    public void setAlbumName(String albumName) {
-        this.albumName = albumName;
-    }
-    
-    public boolean isHasImage() {
-        return hasImage;
-    }
-    
-    public void setHasImage(boolean hasImage) {
-        this.hasImage = hasImage;
     }
 }

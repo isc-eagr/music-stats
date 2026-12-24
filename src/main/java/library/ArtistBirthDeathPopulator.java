@@ -159,7 +159,7 @@ public class ArtistBirthDeathPopulator {
 			}
 		}
 
-		String sql = "SELECT id, name, birth_date, death_date, country FROM Artist " + whereBuilder + " ORDER BY id";
+		String sql = "SELECT id, name, birth_date, death_date FROM Artist " + whereBuilder + " ORDER BY id";
 
 		List<ArtistData> artists = jdbcTemplate.query(sql, (rs, rowNum) -> {
 			ArtistData artist = new ArtistData();
@@ -167,7 +167,6 @@ public class ArtistBirthDeathPopulator {
 			artist.name = rs.getString("name");
 			artist.birthDate = rs.getString("birth_date");
 			artist.deathDate = rs.getString("death_date");
-			artist.country = rs.getString("country");
 			return artist;
 		});
 
@@ -194,7 +193,7 @@ public class ArtistBirthDeathPopulator {
 				
 				// Try MusicBrainz first (unless wikidata-only mode)
 				if (!wikidataOnly) {
-					String mbid = searchArtistMBID(artist.name, artist.country, knownSongs);
+					String mbid = searchArtistMBID(artist.name, knownSongs);
 					
 					if (mbid != null) {
 						Map<String, Object> artistData = getArtistDataFromMusicBrainz(mbid);
@@ -300,7 +299,7 @@ public class ArtistBirthDeathPopulator {
 	 * Search MusicBrainz for an artist and return the MBID
 	 * Uses discography verification to disambiguate artists with the same name
 	 */
-	private String searchArtistMBID(String artistName, String country, List<String> knownSongs) 
+	private String searchArtistMBID(String artistName, List<String> knownSongs)
 			throws IOException, InterruptedException {
 		respectMusicBrainzRateLimit();
 
@@ -373,7 +372,6 @@ public class ArtistBirthDeathPopulator {
 		for (ArtistCandidate candidate : candidates) {
 			try {
 				int matchScore = verifyArtistDiscography(candidate.mbid, knownSongs);
-				candidate.matchScore = matchScore;
 				
 				String disambInfo = "";
 				if (candidate.disambiguation != null) {
@@ -816,7 +814,6 @@ public class ArtistBirthDeathPopulator {
 		String name;
 		String birthDate;
 		String deathDate;
-		String country;
 	}
 
 	/**
@@ -827,6 +824,5 @@ public class ArtistBirthDeathPopulator {
 		String name;
 		String country;
 		String disambiguation;
-		int matchScore;
 	}
 }

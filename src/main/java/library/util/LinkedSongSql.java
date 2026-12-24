@@ -46,6 +46,14 @@ public final class LinkedSongSql {
         };
     }
 
+    /** What a play's or chart entry's song id has to match to count for the song {@code s}: itself or any linked version. */
+    public static String sameSong(boolean combineLinkedSongs) {
+        return combineLinkedSongs
+                ? "IN (SELECT s.id UNION ALL SELECT v.song_id FROM song_link_group_member o "
+                        + "JOIN song_link_group_member v ON v.group_id = o.group_id WHERE o.song_id = s.id)"
+                : "= s.id";
+    }
+
     /**
      * Counts songs over rows that already hold one row per song (and period), matching {@code when} or all of
      * them when it is null. Combined, the linked songs are counted once per group, so only those few rows need a

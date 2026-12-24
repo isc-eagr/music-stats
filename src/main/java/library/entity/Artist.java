@@ -57,28 +57,6 @@ public class Artist {
     @Column(name = "death_date")
     private LocalDate deathDate;
     
-    // Transient fields for display
-    @Transient
-    private String genderName;
-    
-    @Transient
-    private String ethnicityName;
-    
-    @Transient
-    private String genreName;
-    
-    @Transient
-    private String subgenreName;
-    
-    @Transient
-    private String languageName;
-    
-    @Transient
-    private Integer songCount;
-    
-    @Transient
-    private Integer albumCount;
-    
     @Transient
     private Boolean inItunes;
 
@@ -169,62 +147,6 @@ public class Artist {
 
     public void setUpdateDate(Timestamp updateDate) {
         this.updateDate = updateDate;
-    }
-
-    public String getGenderName() {
-        return genderName;
-    }
-
-    public void setGenderName(String genderName) {
-        this.genderName = genderName;
-    }
-
-    public String getEthnicityName() {
-        return ethnicityName;
-    }
-
-    public void setEthnicityName(String ethnicityName) {
-        this.ethnicityName = ethnicityName;
-    }
-
-    public String getGenreName() {
-        return genreName;
-    }
-
-    public void setGenreName(String genreName) {
-        this.genreName = genreName;
-    }
-
-    public String getSubgenreName() {
-        return subgenreName;
-    }
-
-    public void setSubgenreName(String subgenreName) {
-        this.subgenreName = subgenreName;
-    }
-
-    public String getLanguageName() {
-        return languageName;
-    }
-
-    public void setLanguageName(String languageName) {
-        this.languageName = languageName;
-    }
-
-    public Integer getSongCount() {
-        return songCount;
-    }
-
-    public void setSongCount(Integer songCount) {
-        this.songCount = songCount;
-    }
-
-    public Integer getAlbumCount() {
-        return albumCount;
-    }
-
-    public void setAlbumCount(Integer albumCount) {
-        this.albumCount = albumCount;
     }
 
     public Boolean getIsBand() {

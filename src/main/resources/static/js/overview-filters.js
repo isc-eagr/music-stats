@@ -16,15 +16,6 @@
         return facetOptionsPromise;
     }
 
-    // Every page, data request and export uses the same applied URL state.
-    function appendTo(url) {
-        filterKeys().forEach(key => {
-            url.searchParams.delete(key);
-            params.getAll(key).forEach(value => url.searchParams.append(key, value));
-        });
-        return url;
-    }
-
     function navigate(next) {
         next.delete('page');
         next.delete('filter');
@@ -37,7 +28,7 @@
         navigate(next);
     }
 
-    window.overviewFilters = { appendTo, reset };
+    window.overviewFilters = { reset };
 
     document.addEventListener('DOMContentLoaded', () => {
         const root = document.getElementById('overviewFilters');
@@ -205,7 +196,6 @@
                 getFacetOptions().then(allOptions => {
                     const options = allOptions[name] || [];
                     facetSelect.staticOptions = options;
-                    const labelsByValue = new Map(options.map(option => [String(option.value), option.label]));
                     const optionsByValue = new Map(options.map(option => [String(option.value), option]));
                     selectedValues.forEach(value => {
                         const option = optionsByValue.get(String(value));
@@ -337,14 +327,6 @@
                 }
             });
             navigate(next);
-        });
-
-        // Only overview navigation inherits filters; catalog/detail links keep their own queries.
-        document.querySelectorAll('.overview-tab-link, a.sort-link, a.pc-sort-link, a.trl-sort-link, a.bb-sort-link, .overview-toolbar a, .pc-toolbar a, .trl-toolbar a, .bb-toolbar a').forEach(link => {
-            const url = new URL(link.href, window.location.origin);
-            if (url.pathname !== window.location.pathname) return;
-            appendTo(url);
-            link.href = url.toString();
         });
     });
 })();

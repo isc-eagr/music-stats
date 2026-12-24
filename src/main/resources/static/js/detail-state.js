@@ -3,7 +3,7 @@
    - switchTab() records the open tab as ?tab= (General is the default and is left out).
    - Other scripts record their own state with DetailState.setParam (Chart History: chart, chartView, chartPeriod).
    - Forms posting to this page (or below it) carry the query along; the controller redirects back with it.
-   - The scroll position comes back when the page reloads itself (toggles, saves, pagination). */
+   - The scroll position comes back when the page reloads itself (toggles, saves). */
 (function () {
     'use strict';
 

@@ -265,8 +265,6 @@ public class DeezerAlbumCoverPopulator {
 	 */
 	private DeezerAlbum parseAlbum(JsonNode albumNode) {
 		DeezerAlbum album = new DeezerAlbum();
-		album.id = albumNode.get("id").asInt();
-		album.title = albumNode.get("title").asString();
 
 		// Get all available cover URLs
 		JsonNode coverSmall = albumNode.get("cover_small");
@@ -444,8 +442,6 @@ public class DeezerAlbumCoverPopulator {
 	 * Data class for Deezer album info
 	 */
 	private static class DeezerAlbum {
-		int id;
-		String title;
 		String coverSmall;   // 56x56
 		String coverMedium;  // 250x250
 		String coverBig;     // 500x500

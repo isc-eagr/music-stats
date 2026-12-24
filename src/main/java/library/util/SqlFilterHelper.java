@@ -239,27 +239,27 @@ public final class SqlFilterHelper {
     }
 
     public static void appendChartStatsFilter(StringBuilder sql, List<Object> params,
-                                              String chartEntryItemColumn, String outerItemIdExpression,
+                                              String chartEntryItemColumn, String outerItemMatch,
                                               String chartType, String periodType, String countAlias,
                                               Integer peak, Integer countMin,
                                               String dateFrom, String dateTo,
                                               String season) {
-        appendChartStatsFilter(sql, params, chartEntryItemColumn, outerItemIdExpression, chartType, periodType,
+        appendChartStatsFilter(sql, params, chartEntryItemColumn, outerItemMatch, chartType, periodType,
                 countAlias, peak, countMin, dateFrom, dateTo, season, null);
     }
 
     public static void appendChartStatsFilter(StringBuilder sql, List<Object> params,
-                                              String chartEntryItemColumn, String outerItemIdExpression,
+                                              String chartEntryItemColumn, String outerItemMatch,
                                               String chartType, String periodType, String countAlias,
                                               Integer peak, Integer countMin,
                                               String dateFrom, String dateTo,
                                               String season, Integer atPeakMin) {
-        appendChartStatsFilter(sql, params, chartEntryItemColumn, outerItemIdExpression, chartType, periodType,
+        appendChartStatsFilter(sql, params, chartEntryItemColumn, outerItemMatch, chartType, periodType,
                 countAlias, peak, null, countMin, dateFrom, dateTo, season, atPeakMin, null);
     }
 
     public static void appendChartStatsFilter(StringBuilder sql, List<Object> params,
-                                              String chartEntryItemColumn, String outerItemIdExpression,
+                                              String chartEntryItemColumn, String outerItemMatch,
                                               String chartType, String periodType, String countAlias,
                                               Integer peak, String peakMode, Integer countMin,
                                               String dateFrom, String dateTo,
@@ -274,7 +274,7 @@ public final class SqlFilterHelper {
             sql.append("SELECT MIN(ce.position) as peak, COUNT(DISTINCT c.id) as ").append(countAlias).append(" ");
             sql.append("FROM ChartEntry ce ");
             sql.append("INNER JOIN Chart c ON ce.chart_id = c.id ");
-            sql.append("WHERE ").append(chartEntryItemColumn).append(" = ").append(outerItemIdExpression);
+            sql.append("WHERE ").append(chartEntryItemColumn).append(" ").append(outerItemMatch);
             sql.append(" AND c.chart_type = '").append(chartType).append("' AND c.period_type = '").append(periodType).append("'");
             appendChartDateOverlapFilter(sql, params, "c.period_start_date", "c.period_end_date", dateFrom, dateTo);
             appendChartSeasonFilter(sql, params, periodType, season);
@@ -294,7 +294,7 @@ public final class SqlFilterHelper {
             sql.append("SELECT ce.position, COUNT(DISTINCT c.id) as at_peak ");
             sql.append("FROM ChartEntry ce ");
             sql.append("INNER JOIN Chart c ON ce.chart_id = c.id ");
-            sql.append("WHERE ").append(chartEntryItemColumn).append(" = ").append(outerItemIdExpression);
+            sql.append("WHERE ").append(chartEntryItemColumn).append(" ").append(outerItemMatch);
             sql.append(" AND c.chart_type = '").append(chartType).append("' AND c.period_type = '").append(periodType).append("'");
             appendChartDateOverlapFilter(sql, params, "c.period_start_date", "c.period_end_date", dateFrom, dateTo);
             appendChartSeasonFilter(sql, params, periodType, season);

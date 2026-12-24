@@ -19,7 +19,9 @@ public final class TopLists {
     public static final int SIZE = 50;
 
     public record TopRow(int rank, String name, String sub, String plays, int barPct, String gender, String href, String img) {}
-    public record TopColumn(String title, String note, List<TopRow> all, List<TopRow> male, List<TopRow> female) {}
+    /** The Artists / Albums / Songs list with the page's filters, whole and per gender (null = that list can't show it). */
+    public record ListLinks(String all, String male, String female) {}
+    public record TopColumn(String title, String note, ListLinks links, List<TopRow> all, List<TopRow> male, List<TopRow> female) {}
 
     private TopLists() {
     }
@@ -36,9 +38,10 @@ public final class TopLists {
 
     /**
      * One column from {id: {plays, gender bucket}} totals. {@code name} gives {name, sub} for an id; {@code hrefBase}
-     * is "/artists/", "/albums/" or "/songs/" and picks the thumbnail.
+     * is "/artists/", "/albums/" or "/songs/" and picks the thumbnail; {@code links} are the lists its title opens.
      */
-    public static TopColumn column(String title, Map<Integer, long[]> totals, Function<Integer, String[]> name, String hrefBase) {
+    public static TopColumn column(String title, Map<Integer, long[]> totals, Function<Integer, String[]> name, String hrefBase,
+                                   ListLinks links) {
         List<List<TopRow>> lists = new ArrayList<>();
         for (int g = -1; g <= 1; g++) {
             final int filter = g;
@@ -58,7 +61,7 @@ public final class TopLists {
         }
         long maleTop10 = lists.get(0).stream().limit(10).filter(r -> "m".equals(r.gender())).count();
         String note = maleTop10 == 0 ? "no men in the top 10" : maleTop10 + " male in the top 10";
-        return new TopColumn(title, note, lists.get(0), lists.get(1), lists.get(2));
+        return new TopColumn(title, note, links, lists.get(0), lists.get(1), lists.get(2));
     }
 
     /** "44 of your top 50 artists are male" from the artist column, null when it is empty. */

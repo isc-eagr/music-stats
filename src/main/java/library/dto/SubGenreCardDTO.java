@@ -3,7 +3,6 @@ package library.dto;
 public class SubGenreCardDTO extends CatalogWinningPeriodStatsDTO implements CatalogCardStats {
     private Integer id;
     private String name;
-    private Integer parentGenreId;
     private String parentGenreName;
     private boolean hasImage;
     private Integer playCount;
@@ -45,14 +44,6 @@ public class SubGenreCardDTO extends CatalogWinningPeriodStatsDTO implements Cat
 
     public void setName(String name) {
         this.name = name;
-    }
-
-    public Integer getParentGenreId() {
-        return parentGenreId;
-    }
-
-    public void setParentGenreId(Integer parentGenreId) {
-        this.parentGenreId = parentGenreId;
     }
 
     public String getParentGenreName() {

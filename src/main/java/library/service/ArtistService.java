@@ -78,7 +78,7 @@ public class ArtistService {
                                           List<Integer> tagIds, String tagMode,
                                           String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
                                           List<String> accounts, String accountMode,
-                                          Integer ageMin, Integer ageMax, String ageMode,
+                                          Integer ageMin, Integer ageMax,
                                           String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode,
                                           String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                                           String listenedDateFrom, String listenedDateTo,
@@ -111,7 +111,7 @@ public class ArtistService {
                 name, genderIds, genderMode, ethnicityIds, ethnicityMode, 
                 genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
                 countries, countryMode, tagIds, tagMode, deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                accounts, accountMode, ageMin, ageMax, ageMode,
+                accounts, accountMode, ageMin, ageMax,
                 firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
                 lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
                 listenedDateFrom, listenedDateTo,
@@ -231,7 +231,7 @@ public class ArtistService {
                             List<Integer> tagIds, String tagMode,
                             String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
                             List<String> accounts, String accountMode,
-                            Integer ageMin, Integer ageMax, String ageMode,
+                            Integer ageMin, Integer ageMax,
                             String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode,
                             String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                             String listenedDateFrom, String listenedDateTo,
@@ -256,7 +256,7 @@ public class ArtistService {
                 name, genderIds, genderMode,
                 ethnicityIds, ethnicityMode, genreIds, genreMode, subgenreIds, subgenreMode,
                 languageIds, languageMode, countries, countryMode, tagIds, tagMode, deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                accounts, accountMode, ageMin, ageMax, ageMode,
+                accounts, accountMode, ageMin, ageMax,
                 firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
                 lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
                 listenedDateFrom, listenedDateTo,
@@ -280,7 +280,7 @@ public class ArtistService {
                             List<Integer> tagIds, String tagMode,
                             String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
                             List<String> accounts, String accountMode,
-                            Integer ageMin, Integer ageMax, String ageMode,
+                            Integer ageMin, Integer ageMax,
                             String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode,
                             String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                             String listenedDateFrom, String listenedDateTo,
@@ -306,7 +306,7 @@ public class ArtistService {
                 name, genderIds, genderMode, ethnicityIds, ethnicityMode,
                 genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
                 countries, countryMode, tagIds, tagMode, deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                accounts, accountMode, ageMin, ageMax, ageMode,
+                accounts, accountMode, ageMin, ageMax,
                 firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
                 lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
                 listenedDateFrom, listenedDateTo,
@@ -673,80 +673,6 @@ public class ArtistService {
         return count != null ? count : 0;
     }
 
-    // Get average song length for an artist (formatted as mm:ss)
-    public String getAverageSongLengthFormatted(int artistId) {
-        String sql = "SELECT AVG(length_seconds) FROM Song WHERE artist_id = ? AND length_seconds IS NOT NULL";
-        try {
-            Double avgSeconds = jdbcTemplate.queryForObject(sql, Double.class, artistId);
-            if (avgSeconds == null || avgSeconds == 0) {
-                return "-";
-            }
-            int totalSeconds = (int) Math.round(avgSeconds);
-            int minutes = totalSeconds / 60;
-            int seconds = totalSeconds % 60;
-            return String.format("%d:%02d", minutes, seconds);
-        } catch (Exception e) {
-            return "-";
-        }
-    }
-    
-    // Get average plays per song for an artist
-    public String getAveragePlaysPerSong(int artistId) {
-        String sql = """
-            SELECT AVG(play_count) FROM (
-                SELECT COALESCE(COUNT(p.id), 0) as play_count
-                FROM Song s
-                LEFT JOIN Play p ON s.id = p.song_id
-                WHERE s.artist_id = ?
-                GROUP BY s.id
-            )
-            """;
-        try {
-            Double avgPlays = jdbcTemplate.queryForObject(sql, Double.class, artistId);
-            if (avgPlays == null || avgPlays == 0) {
-                return "-";
-            }
-            // Format with one decimal place if not a whole number
-            if (avgPlays == Math.floor(avgPlays)) {
-                return String.format("%.0f", avgPlays);
-            } else {
-                return String.format("%.1f", avgPlays);
-            }
-        } catch (Exception e) {
-            return "-";
-        }
-    }
-
-    public String getAveragePlaysPerAlbum(int artistId) {
-        String sql = """
-            SELECT CASE WHEN COUNT(DISTINCT al.id) > 0 
-                        THEN CAST(COALESCE(SUM(play_count), 0) AS REAL) / COUNT(DISTINCT al.id)
-                        ELSE 0 END
-            FROM Album al
-            LEFT JOIN (
-                SELECT s.album_id, COUNT(p.id) as play_count
-                FROM Song s
-                LEFT JOIN Play p ON s.id = p.song_id
-                WHERE s.artist_id = ?
-                GROUP BY s.album_id
-            ) sp ON al.id = sp.album_id
-            WHERE al.artist_id = ?
-            """;
-        try {
-            Double avgPlays = jdbcTemplate.queryForObject(sql, Double.class, artistId, artistId);
-            if (avgPlays == null || avgPlays == 0) {
-                return "-";
-            }
-            if (avgPlays == Math.floor(avgPlays)) {
-                return String.format("%.0f", avgPlays);
-            } else {
-                return String.format("%.1f", avgPlays);
-            }
-        } catch (Exception e) {
-            return "-";
-        }
-    }
-    
     // Get all songs for an artist with play counts
     public List<ArtistSongDTO> getSongsForArtist(int artistId) {
         String sql = """
@@ -878,12 +804,7 @@ public class ArtistService {
                 continue;
             }
 
-                ArtistSongDTO representative = songLinkService.chooseRepresentativeSong(group, ArtistSongDTO::getId, ArtistSongDTO::getName);
-                if (representative == null) {
-                representative = group.get(0);
-                }
-
-            ArtistSongDTO dto = copyArtistSong(representative);
+            ArtistSongDTO dto = copyArtistSong(songLinkService.chooseRepresentativeSong(group, ArtistSongDTO::getId));
             dto.setHasImage(group.stream().anyMatch(ArtistSongDTO::getHasImage));
             dto.setAlbumHasImage(group.stream().anyMatch(ArtistSongDTO::getAlbumHasImage));
             dto.setVatitoPlays(group.stream().mapToInt(song -> song.getVatitoPlays() != null ? song.getVatitoPlays() : 0).sum());

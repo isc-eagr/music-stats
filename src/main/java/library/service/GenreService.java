@@ -3,7 +3,6 @@ package library.service;
 import library.dto.GenreCardDTO;
 import library.entity.Genre;
 import library.repository.GenreRepository;
-import library.repository.LookupRepository;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,14 +17,12 @@ import java.util.stream.Collectors;
 public class GenreService {
     
     private final GenreRepository genreRepository;
-    private final LookupRepository lookupRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CatalogWinningPeriodService winningPeriodService;
     
-    public GenreService(GenreRepository genreRepository, LookupRepository lookupRepository,
+    public GenreService(GenreRepository genreRepository,
             JdbcTemplate jdbcTemplate, CatalogWinningPeriodService winningPeriodService) {
         this.genreRepository = genreRepository;
-        this.lookupRepository = lookupRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
@@ -467,10 +464,6 @@ public class GenreService {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    public Map<Integer, String> getGenres() {
-        return lookupRepository.getAllGenres();
     }
 
     /**

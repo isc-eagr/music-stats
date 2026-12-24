@@ -3,7 +3,6 @@ package library;
 import library.dto.GenderCardDTO;
 import library.dto.TimeframeCardDTO;
 import library.dto.YearCardDTO;
-import library.repository.LookupRepository;
 import library.repository.SongRepositoryImpl;
 import library.service.AppConfigService;
 import library.service.CatalogWinningPeriodService;
@@ -45,7 +44,7 @@ class LinkedSongCountTest {
         assertThat(home.getSongCountsByGender(combine).get("female")).isEqualTo((long) femaleSongs);
 
         // Genders catalog
-        GenderService genders = new GenderService(new LookupRepository(db.jdbcTemplate), db.jdbcTemplate,
+        GenderService genders = new GenderService(db.jdbcTemplate,
                 new CatalogWinningPeriodService(db.jdbcTemplate));
         genders.setAppConfigService(config);
         GenderCardDTO female = genders.getGenders(null, "plays", "desc").stream()

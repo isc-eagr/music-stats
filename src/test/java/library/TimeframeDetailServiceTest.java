@@ -189,7 +189,7 @@ class TimeframeDetailServiceTest {
         });
         var genres = d.mix().get(0).rows();
         assertThat(genres).extracting(MixRow::name).containsExactly("Reggaeton", "Pop", "Not set");
-        assertThat(genres.get(0).href()).isEqualTo("/genres/1");
+        assertThat(genres.get(0).href()).isEqualTo("/library?genre=1");
         String reggaeton = "listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&periodLabel=2024&genre=1&genreMode=includes";
         assertThat(cell(genres.get(0), "artists").href()).isEqualTo("/artists?" + reggaeton + "&view=table");
         assertThat(cell(genres.get(0), "albums").href()).isEqualTo("/albums?" + reggaeton + "&view=table");
@@ -384,6 +384,10 @@ class TimeframeDetailServiceTest {
         // Column notes always count the male rows
         assertThat(artists.note()).isEqualTo("2 male in the top 10");
         assertThat(d.tops().get(1).all().get(0).sub()).isEqualTo("Bad Bunny");
+        // The column titles open the lists the hero opens: the period's, whole or by gender
+        assertThat(d.tops()).extracting(c -> c.links().all()).containsExactlyElementsOf(d.bars().subList(0, 3).stream().map(b -> b.href()).toList());
+        assertThat(artists.links().all()).startsWith("/artists?listenedDateFrom=" + d.period().from() + "&listenedDateTo=" + d.period().to());
+        assertThat(artists.links().male()).startsWith(artists.links().all()).contains("&genderMode=includes&gender=");
 
         var disc = d.discoveries();
         assertThat(disc.artists()).extracting(TimeframeDetailService.Discovery::name).containsExactly("Karol G", "Selena");
@@ -584,7 +588,7 @@ class TimeframeDetailServiceTest {
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=plays]").eachText())
                 .containsExactly("11", "78.57%", "9", "81.82%", "+28.57%");
         // The name opens the genre page; the count and the male count open their own lists
-        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().selectFirst("td.cd-mn > a").attr("href")).isEqualTo("/genres/1");
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().selectFirst("td.cd-mn > a").attr("href")).isEqualTo("/library?genre=1");
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=artists] a.cd-mix-n").eachAttr("href"))
                 .hasSize(2).allMatch(h -> h.startsWith("/artists?")).anyMatch(h -> h.contains("&gender=2&genderMode=includes"));
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=time]").eachText())
@@ -696,7 +700,7 @@ class TimeframeDetailServiceTest {
         // Each genre row: the artists played in 2024 whose own genre it is, the albums whose album cascade it is,
         // as the row's /artists and /albums links list them
         for (MixRow row : d.mix().get(0).rows()) {
-            String g = row.unset() ? "IS NULL" : "= " + row.href().substring(row.href().lastIndexOf('/') + 1);
+            String g = row.unset() ? "IS NULL" : "= " + row.href().substring(row.href().lastIndexOf('=') + 1);
             assertThat(cell(row, "artists").raw()).as(row.name()).isEqualTo(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM Artist WHERE genre_id " + g + " AND id" + played, Long.class));
             assertThat(cell(row, "albums").raw()).as(row.name()).isEqualTo(jdbc.queryForObject(

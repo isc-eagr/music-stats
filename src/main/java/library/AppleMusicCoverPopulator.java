@@ -229,7 +229,7 @@ public class AppleMusicCoverPopulator {
         
         if (upgradeOnly) {
             sql = """
-                SELECT a.id, a.name, ar.name as artist_name, ar.country, LENGTH(a.image) as current_size
+                SELECT a.id, a.name, ar.name as artist_name, LENGTH(a.image) as current_size
                 FROM Album a
                 INNER JOIN Artist ar ON a.artist_id = ar.id
                 WHERE a.image IS NOT NULL
@@ -237,7 +237,7 @@ public class AppleMusicCoverPopulator {
                 """;
         } else if (missingOnly) {
             sql = """
-                SELECT a.id, a.name, ar.name as artist_name, ar.country, 0 as current_size
+                SELECT a.id, a.name, ar.name as artist_name, 0 as current_size
                 FROM Album a
                 INNER JOIN Artist ar ON a.artist_id = ar.id
                 WHERE a.image IS NULL
@@ -245,7 +245,7 @@ public class AppleMusicCoverPopulator {
                 """;
         } else {
             sql = """
-                SELECT a.id, a.name, ar.name as artist_name, ar.country, COALESCE(LENGTH(a.image), 0) as current_size
+                SELECT a.id, a.name, ar.name as artist_name, COALESCE(LENGTH(a.image), 0) as current_size
                 FROM Album a
                 INNER JOIN Artist ar ON a.artist_id = ar.id
                 ORDER BY a.id
@@ -257,7 +257,6 @@ public class AppleMusicCoverPopulator {
             album.id = rs.getInt("id");
             album.name = rs.getString("name");
             album.artistName = rs.getString("artist_name");
-            album.artistCountry = rs.getString("country");
             album.currentImageSize = rs.getInt("current_size");
             return album;
         });
@@ -276,7 +275,7 @@ public class AppleMusicCoverPopulator {
                     log("  Current image: " + MaintenanceToolSupport.formatBytes(album.currentImageSize));
                 }
 
-                String imageUrl = searchAppleMusicCover(album.artistName, album.name, true, album.artistCountry);
+                String imageUrl = searchAppleMusicCover(album.artistName, album.name, true);
 
                 if (imageUrl != null && !imageUrl.isEmpty()) {
                     albumsFound++;
@@ -325,7 +324,7 @@ public class AppleMusicCoverPopulator {
                         
                         // Retry this same album after waiting
                         albumsProcessed--; // Decrement so it doesn't count as processed yet
-                        String imageUrl = searchAppleMusicCover(album.artistName, album.name, true, album.artistCountry);
+                        String imageUrl = searchAppleMusicCover(album.artistName, album.name, true);
                         
                         if (imageUrl != null && !imageUrl.isEmpty()) {
                             albumsFound++;
@@ -384,7 +383,7 @@ public class AppleMusicCoverPopulator {
         
         if (upgradeOnly) {
             sql = """
-                SELECT s.id, s.name, ar.name as artist_name, ar.country,
+                SELECT s.id, s.name, ar.name as artist_name,
                        LENGTH(s.single_cover) as current_size
                 FROM Song s
                 INNER JOIN Artist ar ON s.artist_id = ar.id
@@ -393,7 +392,7 @@ public class AppleMusicCoverPopulator {
                 """;
         } else if (missingOnly) {
             sql = """
-                SELECT s.id, s.name, ar.name as artist_name, ar.country,
+                SELECT s.id, s.name, ar.name as artist_name,
                        0 as current_size
                 FROM Song s
                 INNER JOIN Artist ar ON s.artist_id = ar.id
@@ -402,7 +401,7 @@ public class AppleMusicCoverPopulator {
                 """;
         } else {
             sql = """
-                SELECT s.id, s.name, ar.name as artist_name, ar.country,
+                SELECT s.id, s.name, ar.name as artist_name,
                        COALESCE(LENGTH(s.single_cover), 0) as current_size
                 FROM Song s
                 INNER JOIN Artist ar ON s.artist_id = ar.id
@@ -415,7 +414,6 @@ public class AppleMusicCoverPopulator {
             song.id = rs.getInt("id");
             song.name = rs.getString("name");
             song.artistName = rs.getString("artist_name");
-            song.artistCountry = rs.getString("country");
             song.currentImageSize = rs.getInt("current_size");
             return song;
         });
@@ -435,7 +433,7 @@ public class AppleMusicCoverPopulator {
                 }
 
                 // Search Apple Music for the song/single
-                String imageUrl = searchAppleMusicCover(song.artistName, song.name, false, song.artistCountry);
+                String imageUrl = searchAppleMusicCover(song.artistName, song.name, false);
 
                 if (imageUrl != null && !imageUrl.isEmpty()) {
                     songsFound++;
@@ -484,7 +482,7 @@ public class AppleMusicCoverPopulator {
                         
                         // Retry this same song after waiting
                         songsProcessed--; // Decrement so it doesn't count as processed yet
-                        String imageUrl = searchAppleMusicCover(song.artistName, song.name, false, song.artistCountry);
+                        String imageUrl = searchAppleMusicCover(song.artistName, song.name, false);
                         
                         if (imageUrl != null && !imageUrl.isEmpty()) {
                             songsFound++;
@@ -534,7 +532,7 @@ public class AppleMusicCoverPopulator {
      * Search Apple Music for cover art
      * Returns the artwork URL or null if not found
      */
-    private String searchAppleMusicCover(String artistName, String itemName, boolean isAlbum, String artistCountry) 
+    private String searchAppleMusicCover(String artistName, String itemName, boolean isAlbum)
             throws IOException, InterruptedException {
         respectRateLimit();
 
@@ -1120,7 +1118,6 @@ public class AppleMusicCoverPopulator {
         int id;
         String name;
         String artistName;
-        String artistCountry;
         int currentImageSize;
     }
 }

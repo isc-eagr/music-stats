@@ -485,12 +485,6 @@ public class DetailChartHistoryService {
                 .toList();
     }
 
-    private static <T> List<T> concat(List<T> a, List<T> b) {
-        List<T> all = new ArrayList<>(a);
-        all.addAll(b);
-        return all;
-    }
-
     static String count(long n, String unit) {
         boolean consonantY = unit.length() > 1 && unit.endsWith("y") && "aeiou".indexOf(unit.charAt(unit.length() - 2)) < 0;
         String plural = consonantY ? unit.substring(0, unit.length() - 1) + "ies" : unit + "s";

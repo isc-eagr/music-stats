@@ -125,7 +125,6 @@ public class AlbumController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) Integer ageAtReleaseMin,
             @RequestParam(required = false) Integer ageAtReleaseMax,
             @RequestParam(required = false) List<Integer> artist,
@@ -274,7 +273,7 @@ public class AlbumController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -302,7 +301,7 @@ public class AlbumController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -331,7 +330,7 @@ public class AlbumController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -394,7 +393,6 @@ public class AlbumController {
         model.addAttribute("accountMode", accountMode != null ? accountMode : "includes");
         model.addAttribute("ageMin", ageMin);
         model.addAttribute("ageMax", ageMax);
-        model.addAttribute("ageMode", ageMode);
         model.addAttribute("birthDate", birthDate);
         model.addAttribute("birthDateFrom", birthDateFrom);
         model.addAttribute("birthDateTo", birthDateTo);
@@ -524,7 +522,6 @@ public class AlbumController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer ageMin,
             @RequestParam(required = false) Integer ageMax,
-            @RequestParam(required = false) String ageMode,
             @RequestParam(required = false) Integer ageAtReleaseMin,
             @RequestParam(required = false) Integer ageAtReleaseMax,
             @RequestParam(required = false) List<Integer> artist,
@@ -666,7 +663,7 @@ public class AlbumController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -694,7 +691,7 @@ public class AlbumController {
                 lastListenedDateConverted, lastListenedDateFromConverted, lastListenedDateToConverted, lastListenedDateMode,
                 listenedDateFromConverted, listenedDateToConverted,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand,
-                ageMin, ageMax, ageMode, ageAtReleaseMin, ageAtReleaseMax,
+                ageMin, ageMax, ageAtReleaseMin, ageAtReleaseMax,
                 birthDateConverted, birthDateFromConverted, birthDateToConverted, birthDateMode,
                 deathDateConverted, deathDateFromConverted, deathDateToConverted, deathDateMode,
                 itunesIdsJson, inItunes,
@@ -768,13 +765,11 @@ public class AlbumController {
         Map<Integer, String> subgenres = albumService.getSubGenres();
         Map<Integer, String> languages = albumService.getLanguages();
         Map<Integer, String> genders = albumService.getGenders();
-        Map<Integer, String> ethnicities = albumService.getEthnicities();
         
         model.addAttribute("genres", genres);
         model.addAttribute("subgenres", subgenres);
         model.addAttribute("languages", languages);
         model.addAttribute("genders", genders);
-        model.addAttribute("ethnicities", ethnicities);
         model.addAttribute("tagOptions", tagService.getAllTagOptions());
         model.addAttribute("assignedTags", tagService.getAlbumTags(id));
         
@@ -805,7 +800,6 @@ public class AlbumController {
         // Add songs list, and how the album plays split across its songs
         List<AlbumSongDTO> songs = albumService.getSongsForAlbum(id);
         model.addAttribute("songs", songs);
-        model.addAttribute("songCount", songCount);
         model.addAttribute("playsShare", AlbumGeneralSummaries.playsShare(songs));
         model.addAttribute("albumCatalog", AlbumGeneralSummaries.catalog(songs, a.getArtistId()));
         
@@ -1018,6 +1012,7 @@ public class AlbumController {
     public String deleteAlbum(@PathVariable Integer id) {
         try {
             albumService.deleteAlbum(id);
+            chartService.forgetDeletedLinkedSongs();
             return "success";
         } catch (IllegalStateException e) {
             return "error:" + e.getMessage();

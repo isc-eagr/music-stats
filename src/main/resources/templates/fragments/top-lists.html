@@ -20,13 +20,24 @@
     </div>
     <div class="tf-three">
         <div th:each="c : ${columns}">
-            <p class="tf-th"><b th:text="${c.title}">Artists</b><span th:text="${c.note}">bar color = gender</span></p>
+            <p class="tf-th">
+                <b data-tf-list="all" th:insert="~{:: toptitle(${c.title}, ${c.links.all})}"></b>
+                <b data-tf-list="male" hidden th:insert="~{:: toptitle(${c.title}, ${c.links.male})}"></b>
+                <b data-tf-list="female" hidden th:insert="~{:: toptitle(${c.title}, ${c.links.female})}"></b>
+                <span th:text="${c.note}">bar color = gender</span>
+            </p>
             <div class="cd-scroll tf-list" data-tf-list="all" th:insert="~{:: toplist(${c.all})}"></div>
             <div class="cd-scroll tf-list" data-tf-list="male" hidden th:insert="~{:: toplist(${c.male})}"></div>
             <div class="cd-scroll tf-list" data-tf-list="female" hidden th:insert="~{:: toplist(${c.female})}"></div>
         </div>
     </div>
 </section>
+
+<!-- A column's title: opens the list page with the page's filters (plus the picked gender), plain text when the list can't show them -->
+<th:block th:fragment="toptitle(title, href)">
+    <a th:if="${href != null}" th:href="@{${href}}" th:title="'Open the ' + ${title} + ' list with these filters'" th:text="${title}">Artists</a>
+    <th:block th:if="${href == null}" th:text="${title}">Artists</th:block>
+</th:block>
 
 <th:block th:fragment="toplist(rows)">
     <a th:each="r : ${rows}" class="tf-tr" th:href="@{${r.href}}">

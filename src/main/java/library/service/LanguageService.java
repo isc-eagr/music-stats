@@ -3,7 +3,6 @@ package library.service;
 import library.dto.LanguageCardDTO;
 import library.entity.Language;
 import library.repository.LanguageRepository;
-import library.repository.LookupRepository;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,14 +17,12 @@ import java.util.stream.Collectors;
 public class LanguageService {
     
     private final LanguageRepository languageRepository;
-    private final LookupRepository lookupRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CatalogWinningPeriodService winningPeriodService;
     
-    public LanguageService(LanguageRepository languageRepository, LookupRepository lookupRepository,
+    public LanguageService(LanguageRepository languageRepository,
             JdbcTemplate jdbcTemplate, CatalogWinningPeriodService winningPeriodService) {
         this.languageRepository = languageRepository;
-        this.lookupRepository = lookupRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
@@ -465,10 +462,6 @@ public class LanguageService {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    public Map<Integer, String> getLanguages() {
-        return lookupRepository.getAllLanguages();
     }
 
     /**

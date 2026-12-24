@@ -100,13 +100,6 @@ public class ThemeService {
     // -------------------------------------------------------------------------
 
     /**
-     * Returns the existing assignment for (themeId, artistId) or empty.
-     */
-    public Optional<ArtistImageTheme> getAssignment(Integer themeId, Integer artistId) {
-        return imageThemeRepository.findByThemeIdAndArtistId(themeId, artistId);
-    }
-
-    /**
      * Assign an artist image (secondary or null = default) to a theme for a given artist.
      * Replaces any existing assignment.
      * Returns a Map with keys: wasReplaced (boolean), previousImageId (Integer|null)

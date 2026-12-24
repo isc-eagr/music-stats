@@ -894,9 +894,6 @@ function renderTopAlbumsTable() {
 }
 
 /**
- * Renders the Top Songs table
- */
-/**
  * Builds a single song row for the top table
  */
 function buildSongRow(song, rank) {
@@ -928,14 +925,6 @@ function buildSongRow(song, rank) {
         coverHtml = `<div class="cover-ph-song" style="width:50px;height:50px;background-color:#2a2a2a;border-radius:4px;"></div>`;
     }
     const rowClasses = [];
-    if (song.featuredOn) rowClasses.push('featured-song-row');
-    if (song.fromGroup) rowClasses.push('group-item-row');
-    let songLabel = '';
-    if (song.featuredOn && song.primaryArtistName) {
-        songLabel = ` <span class="featured-artist-label">(feat. on <a href="/artists/${song.primaryArtistId}">${escapeHtml(song.primaryArtistName)}</a>)</span>`;
-    } else if (song.fromGroup && song.sourceArtistName) {
-        songLabel = ` <span class="group-artist-label">(by <a href="/artists/${song.sourceArtistId}">${escapeHtml(song.sourceArtistName)}</a>)</span>`;
-    }
     const selectionEnabled = typeof window.isSongBulkSelectionEnabled === 'function' && window.isSongBulkSelectionEnabled();
     const isSelected = selectionEnabled
         && typeof window.isSongSelectedForBulkTagging === 'function'
@@ -954,7 +943,7 @@ function buildSongRow(song, rank) {
         <tr${finalRowClassAttr} data-id="${song.id}">
             <td class="rank-col ct-pin ct-pin-rank${ctRankClass(rank)}">${selectionCellHtml}</td>
             <td class="cover-col ct-pin ct-pin-cover">${coverHtml}</td>
-            <td class="ct-name ct-pin ct-pin-name"><a href="/songs/${song.id}">${escapeHtml(song.name || '-')}</a>${song.isSingle ? '<span class="ct-single" title="Single">Single</span>' : ''}${ctItunesBadge(song.inItunes)}${songLabel}</td>
+            <td class="ct-name ct-pin ct-pin-name"><a href="/songs/${song.id}">${escapeHtml(song.name || '-')}</a>${song.isSingle ? '<span class="ct-single" title="Single">Single</span>' : ''}${ctItunesBadge(song.inItunes)}</td>
             <td class="ct-sub"><a href="/artists/${song.artistId}">${escapeHtml(song.artistName || '-')}</a></td>
             <td class="ct-sub">${song.albumId ? `<a href="/albums/${song.albumId}">${escapeHtml(song.albumName)}</a>` : '-'}</td>
             <td style="text-align:right;display:${vis('random')};">${cellVal(song.__randomSortValue)}</td>

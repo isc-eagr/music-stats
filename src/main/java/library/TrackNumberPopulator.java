@@ -273,7 +273,7 @@ public class TrackNumberPopulator {
      */
     private void populateTrackNumbers() {
         String whereClause = force ? "" : "WHERE s.track_number IS NULL ";
-        String sql = "SELECT s.id, s.name, s.album_id, s.is_single, " +
+        String sql = "SELECT s.id, s.name, " +
                 "ar.name as artist_name, al.name as album_name " +
                 "FROM Song s " +
                 "INNER JOIN Artist ar ON s.artist_id = ar.id " +
@@ -285,8 +285,6 @@ public class TrackNumberPopulator {
             SongData song = new SongData();
             song.id = rs.getInt("id");
             song.name = rs.getString("name");
-            song.albumId = rs.getObject("album_id") != null ? rs.getInt("album_id") : null;
-            song.isSingle = rs.getObject("is_single") != null && rs.getBoolean("is_single");
             song.artistName = rs.getString("artist_name");
             song.albumName = rs.getString("album_name");
             return song;
@@ -630,8 +628,6 @@ public class TrackNumberPopulator {
     private static class SongData {
         int id;
         String name;
-        Integer albumId;
-        boolean isSingle;
         String artistName;
         String albumName;
     }

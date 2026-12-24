@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,20 +35,8 @@ public class BillboardHot100Service {
         this.dataSource = dataSource;
     }
 
-    public List<BillboardHot100OverviewRowDTO> getOverviewRows() {
-        return getOverviewRows(1, 250, "firstWeek", "desc", null);
-    }
-
     public List<BillboardHot100OverviewRowDTO> getAllOverviewRows() {
         return getAllOverviewRows(null);
-    }
-
-    public List<ChartAlbumOverviewRowDTO> getAllAlbumOverviewRows() {
-        return getAlbumOverviewRows(getAllOverviewRows());
-    }
-
-    public List<ChartArtistOverviewRowDTO> getAllArtistOverviewRows(boolean includeFeatured) {
-        return getArtistOverviewRows(getAllOverviewRows(), includeFeatured);
     }
 
     public List<Map<String, Object>> getChartRunBySongId(int songId) {
@@ -74,83 +61,6 @@ public class BillboardHot100Service {
             "    AND ce.song_id IS NULL " +
             "ORDER BY d.chart_date ASC",
             artistName, songTitle);
-    }
-
-    public List<BillboardHot100OverviewRowDTO> getOverviewRows(int page, int size) {
-        return getOverviewRows(page, size, "firstWeek", "desc", null);
-    }
-
-    public List<BillboardHot100OverviewRowDTO> getOverviewRows(int page, int size, String sort, String dir) {
-        return getOverviewRows(page, size, sort, dir, null);
-    }
-
-    public List<BillboardHot100OverviewRowDTO> getOverviewRows(int page, int size, String sort, String dir, String query) {
-        ensureDebutSnapshot();
-        if (!debutTableExists()) {
-            return Collections.emptyList();
-        }
-
-        int safePage = Math.max(1, page);
-        int safeSize = Math.max(1, Math.min(size, 500));
-        int offset = (safePage - 1) * safeSize;
-        String orderBy = buildOrderBy(sort, dir);
-
-        List<Object> params = new ArrayList<>();
-        String searchClause = buildOverviewSearchClause(query, params);
-        String sql = "SELECT matched, song_id, s_img.album_id, resolved_artist_id, song_title, artist_name, debut_week, last_week, peak_week, " +
-                 "debut_position, weeks_on_chart, peak_position, weeks_at_peak, gender_name, weeks_at_top1, weeks_at_top5, weeks_at_top10, " +
-                 "weeks_at_top20, weeks_at_top50, weeks_at_top100, " +
-                 "CASE WHEN s_img.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s_img.id) THEN 1 ELSE 0 END AS has_image, " +
-                 "CASE WHEN album_img.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = album_img.id) THEN 1 ELSE 0 END AS album_has_image, " +
-                 "CASE WHEN a_img.image IS NOT NULL THEN 1 ELSE 0 END AS artist_has_image " +
-                 "FROM billboard_hot100_debut overview " +
-                 "LEFT JOIN Song s_img ON s_img.id = overview.song_id " +
-                 "LEFT JOIN Album album_img ON album_img.id = s_img.album_id " +
-                 "LEFT JOIN Artist a_img ON a_img.id = overview.resolved_artist_id" +
-                 searchClause + " ORDER BY " + orderBy + " LIMIT ? OFFSET ?";
-        params.add(safeSize);
-        params.add(offset);
-
-        return jdbcTemplate.query(sql, this::mapOverviewRow, params.toArray());
-    }
-
-    public List<ChartAlbumOverviewRowDTO> getAlbumOverviewRows(int page, int size, String sort, String dir, String query) {
-        List<ChartAlbumOverviewRowDTO> rows = getAllAlbumOverviewRows(query);
-        rows.sort(buildAlbumOverviewComparator(sort, dir));
-        return paginate(rows, page, size);
-    }
-
-    public int countArtistOverviewRows(String query) {
-        return countArtistOverviewRows(query, false);
-    }
-
-    public int countArtistOverviewRows(String query, boolean includeFeatured) {
-        return getAllArtistOverviewRows(query, includeFeatured).size();
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(int page, int size, String sort, String dir, String query) {
-        return getArtistOverviewRows(page, size, sort, dir, query, false);
-    }
-
-    public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(int page, int size, String sort, String dir, String query, boolean includeFeatured) {
-        List<ChartArtistOverviewRowDTO> rows = getAllArtistOverviewRows(query, includeFeatured);
-        rows.sort(buildArtistOverviewComparator(sort, dir));
-        return paginate(rows, page, size);
-    }
-
-    private String buildOrderBy(String sort, String dir) {
-        String safeDir = "asc".equalsIgnoreCase(dir) ? "ASC" : "DESC";
-        return switch (sort) {
-            case "weeks" -> "weeks_on_chart " + safeDir + ", peak_position ASC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-            case "peak" -> "peak_position " + safeDir + ", weeks_on_chart DESC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-            case "weeksAtPeak" -> "weeks_at_peak " + safeDir + ", peak_position ASC, weeks_on_chart DESC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-            case "peakWeek" -> "peak_week " + safeDir + ", peak_position ASC, weeks_on_chart DESC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-            case "lastWeek" -> "last_week " + safeDir + ", first_week DESC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-            case "song" -> "song_title COLLATE NOCASE " + safeDir + ", artist_name COLLATE NOCASE ASC, first_week DESC";
-            case "artist" -> "artist_name COLLATE NOCASE " + safeDir + ", song_title COLLATE NOCASE ASC, first_week DESC";
-            case "firstWeek" -> "debut_week " + safeDir + ", last_week DESC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-            default -> "debut_week DESC, last_week DESC, artist_name COLLATE NOCASE ASC, song_title COLLATE NOCASE ASC";
-        };
     }
 
     private String buildOverviewSearchClause(String query, List<Object> params) {
@@ -228,11 +138,6 @@ public class BillboardHot100Service {
         return row;
     }
 
-    private List<ChartAlbumOverviewRowDTO> getAllAlbumOverviewRows(String query) {
-        List<BillboardHot100OverviewRowDTO> songRows = getAllOverviewRows(query);
-        return getAlbumOverviewRows(songRows);
-    }
-
     public List<ChartAlbumOverviewRowDTO> getAlbumOverviewRows(List<BillboardHot100OverviewRowDTO> songRows) {
         Map<Integer, AlbumSongInfo> albumSongInfoBySongId = getAlbumSongInfoBySongId(songRows);
         Map<Integer, AlbumOverviewAccumulator> grouped = new LinkedHashMap<>();
@@ -257,11 +162,6 @@ public class BillboardHot100Service {
             rows.add(accumulator.toRow());
         }
         return rows;
-    }
-
-    private List<ChartArtistOverviewRowDTO> getAllArtistOverviewRows(String query, boolean includeFeatured) {
-        List<BillboardHot100OverviewRowDTO> songRows = getAllOverviewRows(query);
-        return getArtistOverviewRows(songRows, includeFeatured);
     }
 
     public List<ChartArtistOverviewRowDTO> getArtistOverviewRows(
@@ -343,56 +243,6 @@ public class BillboardHot100Service {
         return target;
     }
 
-    private Comparator<ChartAlbumOverviewRowDTO> buildAlbumOverviewComparator(String sort, String dir) {
-        Comparator<ChartAlbumOverviewRowDTO> comparator = switch (sort) {
-            case "artist" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getArtistName()));
-            case "album" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getAlbumName()));
-            case "songs" -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getChartedSongsCount);
-            case "peak" -> Comparator.comparingInt(row -> row.getHighestPeak() == null ? Integer.MAX_VALUE : row.getHighestPeak());
-            case "numberOnes" -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getNumberOneSongsCount);
-            case "weeksAtNumberOne" -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getTotalSpanAtNumberOne);
-            case "firstWeek" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getFirstDebutDate()));
-            case "lastWeek" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getLastAppearanceDate()));
-            case "weeks" -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getTotalChartSpan);
-            default -> Comparator.comparingInt(ChartAlbumOverviewRowDTO::getTotalChartSpan);
-        };
-        if (!"asc".equalsIgnoreCase(dir)) {
-            comparator = comparator.reversed();
-        }
-        return comparator.thenComparing(row -> ChartAggregationUtils.safeLower(row.getArtistName()))
-            .thenComparing(row -> ChartAggregationUtils.safeLower(row.getAlbumName()));
-    }
-
-    private Comparator<ChartArtistOverviewRowDTO> buildArtistOverviewComparator(String sort, String dir) {
-        Comparator<ChartArtistOverviewRowDTO> comparator = switch (sort) {
-            case "artist" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getArtistName()));
-            case "songs" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getChartedSongsCount);
-            case "peak" -> Comparator.comparingInt(row -> row.getHighestPeak() == null ? Integer.MAX_VALUE : row.getHighestPeak());
-            case "numberOnes" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getNumberOneSongsCount);
-            case "weeksAtNumberOne" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getTotalSpanAtNumberOne);
-            case "firstWeek" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getFirstDebutDate()));
-            case "lastWeek" -> Comparator.comparing(row -> ChartAggregationUtils.safeLower(row.getLastAppearanceDate()));
-            case "weeks" -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getTotalChartSpan);
-            default -> Comparator.comparingInt(ChartArtistOverviewRowDTO::getTotalChartSpan);
-        };
-        if (!"asc".equalsIgnoreCase(dir)) {
-            comparator = comparator.reversed();
-        }
-        return comparator.thenComparing(row -> ChartAggregationUtils.safeLower(row.getArtistName()));
-    }
-
-    private <T> List<T> paginate(List<T> rows, int page, int size) {
-        if (rows.isEmpty()) {
-            return Collections.emptyList();
-        }
-        int safeSize = Math.max(1, Math.min(size, 500));
-        int totalPages = Math.max(1, (int) Math.ceil(rows.size() / (double) safeSize));
-        int safePage = Math.max(1, Math.min(page, totalPages));
-        int fromIndex = Math.min((safePage - 1) * safeSize, rows.size());
-        int toIndex = Math.min(fromIndex + safeSize, rows.size());
-        return rows.subList(fromIndex, toIndex);
-    }
-
     private Map<Integer, AlbumSongInfo> getAlbumSongInfoBySongId(List<BillboardHot100OverviewRowDTO> rows) {
         Set<Integer> songIds = new HashSet<>();
         for (BillboardHot100OverviewRowDTO row : rows) {
@@ -437,22 +287,6 @@ public class BillboardHot100Service {
             return title;
         }
         return title + " (" + weeksAtTop1 + (weeksAtTop1 == 1 ? " week" : " weeks") + ")";
-    }
-
-    public Map<String, Object> importAllCharts() {
-        try (Connection connection = dataSource.getConnection()) {
-            BillboardHot100ImportSupport.ImportReport report = BillboardHot100ImportSupport.importAllCharts(connection);
-            BillboardHot100ImportSupport.rebuildDebutTable(connection);
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("ok", true);
-            result.put("mode", "full");
-            result.put("chartsImported", report.chartCount());
-            result.put("rowsImported", report.entryCount());
-            result.put("preservedLinks", report.preservedLinks());
-            return result;
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to import Billboard Hot 100 data", e);
-        }
     }
 
     public Map<String, Object> importIncrementalCharts() {
@@ -651,10 +485,6 @@ public class BillboardHot100Service {
     /** Genre / ethnicity / language / country for the recap page's breakdown tiles. */
     public void applyBreakdownAttributes(List<Map<String, Object>> rows) {
         ChartRowAttributes.applyToRecapRows(jdbcTemplate, rows);
-    }
-
-    public List<Map<String, Object>> getFallOffsForDate(String chartDate) {
-        return getFallOffsForDate(chartDate, null);
     }
 
     public List<Map<String, Object>> getFallOffsForDate(String chartDate, List<Map<String, Object>> currentEntries) {

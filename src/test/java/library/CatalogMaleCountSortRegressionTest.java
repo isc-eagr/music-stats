@@ -48,11 +48,10 @@ class CatalogMaleCountSortRegressionTest {
     @Test
     void artistAndAlbumCountsFollowTheArtistLikeTheLists() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
-            LookupRepository lookups = new LookupRepository(db.jdbcTemplate);
             CatalogWinningPeriodService winning = new CatalogWinningPeriodService(db.jdbcTemplate);
             CountryService countries = new CountryService(db.jdbcTemplate, winning);
-            EthnicityService ethnicities = new EthnicityService(mock(EthnicityRepository.class), lookups, db.jdbcTemplate, winning);
-            LanguageService languages = new LanguageService(mock(LanguageRepository.class), lookups, db.jdbcTemplate, winning);
+            EthnicityService ethnicities = new EthnicityService(mock(EthnicityRepository.class), db.jdbcTemplate, winning);
+            LanguageService languages = new LanguageService(mock(LanguageRepository.class), db.jdbcTemplate, winning);
 
             var puertoRico = countries.getCountries(null, "plays", "desc").stream()
                     .filter(c -> "Puerto Rico".equals(c.getName())).findFirst().orElseThrow();
@@ -83,10 +82,10 @@ class CatalogMaleCountSortRegressionTest {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             LookupRepository lookups = new LookupRepository(db.jdbcTemplate);
             CatalogWinningPeriodService winning = new CatalogWinningPeriodService(db.jdbcTemplate);
-            GenreService genres = new GenreService(mock(GenreRepository.class), lookups, db.jdbcTemplate, winning);
+            GenreService genres = new GenreService(mock(GenreRepository.class), db.jdbcTemplate, winning);
             SubGenreService subgenres = new SubGenreService(mock(SubGenreRepository.class), lookups, db.jdbcTemplate, winning);
-            LanguageService languages = new LanguageService(mock(LanguageRepository.class), lookups, db.jdbcTemplate, winning);
-            EthnicityService ethnicities = new EthnicityService(mock(EthnicityRepository.class), lookups, db.jdbcTemplate, winning);
+            LanguageService languages = new LanguageService(mock(LanguageRepository.class), db.jdbcTemplate, winning);
+            EthnicityService ethnicities = new EthnicityService(mock(EthnicityRepository.class), db.jdbcTemplate, winning);
             CountryService countries = new CountryService(db.jdbcTemplate, winning);
 
             CATALOG_KEYS.forEach((sort, value) -> {

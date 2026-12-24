@@ -124,8 +124,13 @@ class ArtistGeneralTabTest {
         // One chip and one header per sortable field
         assertThat(doc.select(".dt-sortbar [data-sort-key]")).extracting(e -> e.attr("data-sort-key"))
                 .containsExactly("totalplays", "primaryplays", "legacyplays", "length", "releasedate",
-                        "firstlistened", "lastlistened", "timelistened", "name");
-        assertThat(doc.select("thead [data-sort-key]")).hasSize(9);
+                        "firstlistened", "lastlistened", "lastfulllisten", "timelistened", "name");
+        assertThat(doc.select("[data-sort-key=timelistened]")).extracting(e -> e.text()).containsOnly("Time listened");
+        // Songs have no full listens, so only the albums table gets that column
+        assertThat(doc.select("#songHead [data-sort-key]")).hasSize(9);
+        assertThat(doc.select("#songHead [data-sort-key=lastfulllisten]")).isEmpty();
+        assertThat(doc.select("#albumHead [data-sort-key]")).hasSize(10);
+        assertThat(doc.select("#albumHead [data-sort-key=lastfulllisten]").text()).isEqualTo("Last full listen");
 
         assertThat(doc.select("#shareTotal").text()).isEqualTo("102");
         assertThat(doc.select("#shareFirst").text()).isEqualTo("Debut|album|68.6");

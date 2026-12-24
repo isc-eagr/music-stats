@@ -271,22 +271,13 @@ button.sh-chip:hover { border-color: rgba(255, 255, 255, 0.2); background: rgba(
     font-size: 12px;
 }
 
-/* Highlight a card or table row picked from the chart, in that item's band color */
-.lb-row.share-glow {
-    animation: share-glow-card 1.5s ease-in-out 2;
-}
-
+/* Highlight a table row picked from the chart, in that item's band color */
 tr.share-glow > td {
     animation: share-glow-row 1.5s ease-in-out 2;
 }
 
 tr.share-glow > td:first-child {
     animation-name: share-glow-row-edge;
-}
-
-@keyframes share-glow-card {
-    0%, 100% { box-shadow: 0 0 0 2px rgba(var(--share-glow), 0.5), 0 0 18px rgba(var(--share-glow), 0.18); }
-    50% { box-shadow: 0 0 0 3px rgb(var(--share-glow)), 0 0 30px rgba(var(--share-glow), 0.4); }
 }
 
 @keyframes share-glow-row {
@@ -300,7 +291,6 @@ tr.share-glow > td:first-child {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .lb-row.share-glow,
     tr.share-glow > td { animation-duration: 0.01s; animation-iteration-count: 1; animation-fill-mode: forwards; }
 }
 

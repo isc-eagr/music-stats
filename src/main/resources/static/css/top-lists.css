@@ -7,6 +7,8 @@
 .tf-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .tf-th { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; }
 .tf-th b { font-size: 13px; }
+.cd-page .tf-th a { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.3); text-underline-offset: 3px; }
+.cd-page .tf-th a:hover { text-decoration-color: currentColor; }
 .tf-th span { font-size: 11px; color: #9ca3af; }
 .tf-list[hidden] { display: none; }
 
@@ -71,7 +73,7 @@
 .tf-tr .tf-im em { font-size: 18px; }
 .tf-im img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* ── Number ones: one column per week, month or year, scrolling sideways (timeframe and catalog detail pages) ── */
+/* ── Number ones: one column per week, month or year, scrolling sideways (timeframe detail pages) ── */
 .tf-n1-row {
     display: flex;
     gap: 12px;
@@ -91,8 +93,6 @@
 .tf-n1-it.is-empty .tf-im { opacity: 0.5; }
 .tf-n1-it.is-empty small::after { content: "\00a0"; display: block; font-size: 12px; margin-top: 2px; }   /* the missing name's line */
 .tf-n1-k { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9ca3af; }
-.tf-n1-it .tf-im.is-artist { height: 225px; }
-.tf-n1-it .tf-im.is-artist em { font-size: 44px; }
 /* A week's plays sit under its dates, which can span two months */
 .tf-n1-lbl:has(.tf-n1-p) { flex-wrap: wrap; gap: 0; }
 .tf-n1-p { flex: 0 0 100%; font-size: 11px; font-weight: 500; color: #9ca3af; }

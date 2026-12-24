@@ -41,14 +41,13 @@ public final class ChartOverviewRows {
             String lastKey,
             int[] tiers,
             boolean retired,
-            int rawVariantCount,
             List<String> linkedSongTitles,
             String releaseDate) {
 
         public SongRow withReleaseDate(String date) {
             return new SongRow(runKey, songId, albumId, artistId, title, artistName, albumName, gender, matched, coverUrl,
                     coverHoverUrl, span, actualSpan, peak, spanAtPeak, debutPosition, debutDate, debutKey, peakDate, peakKey,
-                    lastDate, lastKey, tiers, retired, rawVariantCount, linkedSongTitles, date);
+                    lastDate, lastKey, tiers, retired, linkedSongTitles, date);
         }
     }
 

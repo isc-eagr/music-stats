@@ -6,10 +6,9 @@
     <title>Playground - Music Stats</title>
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <link rel="stylesheet" th:href="@{/css/playground.css}">
-    <link th:if="${view == 'male'}" rel="stylesheet" th:href="@{/css/playground-male-facts.css(v=4)}">
     <th:block th:if="${view == 'reigns'}">
         <link rel="stylesheet" th:href="@{/css/detail-general.css(v=12)}">
-        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=21)}">
+        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=26)}">
         <link rel="stylesheet" th:href="@{/css/reigns.css(v=9)}">
         <script defer th:src="@{/js/detail-sort.js(v=2)}"></script>
     </th:block>
@@ -29,9 +28,6 @@
         <a role="tab" th:href="@{/playground(view='activity',year=${selectedYear})}"
            th:classappend="${view == 'activity'} ? 'active' : ''"
            aria-controls="activity-panel" th:attr="aria-selected=${view == 'activity'}">Year activity</a>
-        <a role="tab" th:href="@{/playground(view='male')}"
-           th:classappend="${view == 'male'} ? 'active' : ''"
-           aria-controls="male-panel" th:attr="aria-selected=${view == 'male'}">Male fun facts</a>
         <a role="tab" th:href="@{/playground(view='reigns')}"
            th:classappend="${view == 'reigns'} ? 'active' : ''"
            aria-controls="reigns-panel" th:attr="aria-selected=${view == 'reigns'}">Reigns</a>
@@ -39,10 +35,6 @@
 
     <section id="reigns-panel" th:if="${view == 'reigns'}" class="playground-view" role="tabpanel" aria-label="Reigns">
         <th:block th:replace="~{fragments/reigns-view :: reigns-view}"></th:block>
-    </section>
-
-    <section id="male-panel" th:if="${view == 'male'}" class="playground-view" role="tabpanel" aria-label="Male fun facts">
-        <th:block th:replace="~{fragments/male-facts-view :: male-facts-view}"></th:block>
     </section>
 
     <section id="activity-panel" th:if="${view == 'activity'}" class="playground-view" role="tabpanel" aria-label="Year activity">

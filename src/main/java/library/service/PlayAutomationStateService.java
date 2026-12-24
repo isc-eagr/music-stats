@@ -190,14 +190,13 @@ public class PlayAutomationStateService {
         int importLogLimit = config.importLogLimit();
         return new ImportPageState(
                 getRunIntervalSeconds(),
-                row.lastAttemptAt(),
                 row.lastSuccessAt(),
                 row.lastIssueAt(),
-            importLogLimit,
-            getRecentSuccessLogs(importLogLimit),
-            getRecentErrorLogs(importLogLimit),
-            getLatestSyncCheck(),
-            describeNextRun(config, Math.max(0L, row.lastAttemptEpochMillis()), LocalDateTime.now(ZoneId.systemDefault()))
+                importLogLimit,
+                getRecentSuccessLogs(importLogLimit),
+                getRecentErrorLogs(importLogLimit),
+                getLatestSyncCheck(),
+                describeNextRun(config, Math.max(0L, row.lastAttemptEpochMillis()), LocalDateTime.now(ZoneId.systemDefault()))
         );
     }
 
@@ -268,24 +267,21 @@ public class PlayAutomationStateService {
         return Math.max(AppConfigService.MIN_AUTOMATION_IMPORT_LOG_LIMIT, Math.min(limit, AppConfigService.MAX_AUTOMATION_IMPORT_LOG_LIMIT));
     }
 
-        private List<AutomationRunLogEntry> queryRecentRunLogs(String whereClause, int limit) {
+    private List<AutomationRunLogEntry> queryRecentRunLogs(String whereClause, int limit) {
         int safeLimit = Math.max(1, limit);
         return jdbcTemplate.query(
-            "SELECT id, run_started_at, run_finished_at, status, message, COALESCE(interval_seconds, interval_minutes * 60) AS interval_seconds, imported_count, unmatched_count, lastfm_playcount, local_playcount FROM play_import_automation_log " + whereClause + " ORDER BY id DESC LIMIT " + safeLimit,
+            "SELECT run_started_at, status, message, imported_count, unmatched_count, lastfm_playcount, local_playcount FROM play_import_automation_log " + whereClause + " ORDER BY id DESC LIMIT " + safeLimit,
             (rs, rowNum) -> new AutomationRunLogEntry(
-                rs.getLong("id"),
                 rs.getString("run_started_at"),
-                rs.getString("run_finished_at"),
                 rs.getString("status"),
                 rs.getString("message"),
-                rs.getInt("interval_seconds"),
                 rs.getInt("imported_count"),
                 rs.getInt("unmatched_count"),
                 getNullableInteger(rs.getObject("lastfm_playcount")),
                 getNullableInteger(rs.getObject("local_playcount"))
             )
         );
-        }
+    }
 
     private StateRow loadStateRow() {
         return jdbcTemplate.queryForObject(
@@ -365,7 +361,6 @@ public class PlayAutomationStateService {
 
     public static final class ImportPageState {
         private final int runIntervalSeconds;
-        private final String lastAttemptAt;
         private final String lastSuccessAt;
         private final String lastIssueAt;
         private final int importLogLimit;
@@ -374,11 +369,10 @@ public class PlayAutomationStateService {
         private final SyncCheck latestSyncCheck;
         private final String nextRunLabel;
 
-        public ImportPageState(int runIntervalSeconds, String lastAttemptAt, String lastSuccessAt, String lastIssueAt, int importLogLimit,
+        public ImportPageState(int runIntervalSeconds, String lastSuccessAt, String lastIssueAt, int importLogLimit,
                                List<AutomationRunLogEntry> successLogs, List<AutomationRunLogEntry> errorLogs,
                                SyncCheck latestSyncCheck, String nextRunLabel) {
             this.runIntervalSeconds = runIntervalSeconds;
-            this.lastAttemptAt = lastAttemptAt;
             this.lastSuccessAt = lastSuccessAt;
             this.lastIssueAt = lastIssueAt;
             this.importLogLimit = importLogLimit;
@@ -398,10 +392,6 @@ public class PlayAutomationStateService {
 
         public String getRunIntervalLabel() {
             return AppConfigService.formatInterval(runIntervalSeconds);
-        }
-
-        public String getLastAttemptAt() {
-            return lastAttemptAt;
         }
 
         public String getLastSuccessAt() {
@@ -426,40 +416,22 @@ public class PlayAutomationStateService {
     }
 
     public static final class AutomationRunLogEntry {
-        private final long logId;
         private final String runStartedAt;
-        private final String runFinishedAt;
         private final String status;
         private final String message;
-        private final int intervalSeconds;
         private final int importedCount;
         private final int unmatchedCount;
         private final Integer lastfmPlaycount;
         private final Integer localPlaycount;
 
-        public AutomationRunLogEntry(long logId, String runStartedAt, String runFinishedAt, String status, String message, int intervalSeconds, int importedCount, int unmatchedCount, Integer lastfmPlaycount, Integer localPlaycount) {
-            this.logId = logId;
+        public AutomationRunLogEntry(String runStartedAt, String status, String message, int importedCount, int unmatchedCount, Integer lastfmPlaycount, Integer localPlaycount) {
             this.runStartedAt = runStartedAt;
-            this.runFinishedAt = runFinishedAt;
             this.status = status;
             this.message = message;
-            this.intervalSeconds = intervalSeconds;
             this.importedCount = importedCount;
             this.unmatchedCount = unmatchedCount;
             this.lastfmPlaycount = lastfmPlaycount;
             this.localPlaycount = localPlaycount;
-        }
-
-        public long getLogId() {
-            return logId;
-        }
-
-        public String getRunStartedAt() {
-            return runStartedAt;
-        }
-
-        public String getRunFinishedAt() {
-            return runFinishedAt;
         }
 
         public String getStatus() {
@@ -468,10 +440,6 @@ public class PlayAutomationStateService {
 
         public String getMessage() {
             return message;
-        }
-
-        public String getIntervalLabel() {
-            return AppConfigService.formatInterval(intervalSeconds);
         }
 
         public int getImportedCount() {
@@ -484,10 +452,6 @@ public class PlayAutomationStateService {
 
         public Integer getLastfmPlaycount() {
             return lastfmPlaycount;
-        }
-
-        public Integer getLocalPlaycount() {
-            return localPlaycount;
         }
 
         /** Run date (dd/MM/yyyy) from the stored "dd/MM/yyyy HH:mm:ss" start time, used to group the Run history by day. */

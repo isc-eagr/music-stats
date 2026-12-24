@@ -1,12 +1,15 @@
 package library;
 
+import library.controller.CatalogDetailController;
 import library.service.CatalogDetailService;
 import library.service.CatalogDetailService.Detail;
 import library.service.CatalogDetailService.MixCell;
 import library.service.CatalogDetailService.MixRow;
+import library.service.CatalogDetailService.Stand;
 import library.service.CatalogDetailService.HeroBar;
 import library.service.CatalogDetailService.Dimension;
 import library.service.CatalogFilters;
+import library.service.CatalogMeasure;
 import library.service.CatalogPeriods;
 import library.service.TopLists;
 import org.jsoup.nodes.Document;
@@ -16,12 +19,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CatalogDetailServiceTest {
     private SingleConnectionDataSource dataSource;
@@ -89,14 +96,13 @@ class CatalogDetailServiceTest {
 
     @Test
     void genreFollowsTheOverrideCascadeAndSplitsByGender() {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
-        assertThat(d.name()).isEqualTo("Reggaeton");
+        Detail d = page(Dimension.GENRE, "1");
+        assertThat(d.title()).isEqualTo("Reggaeton");
         assertThat(d.typeLabel()).isEqualTo("Genre · 2 subgenres");
         assertThat(d.plays()).isEqualTo(7);
         assertThat(d.bars()).extracting(HeroBar::label).containsExactly("Artists", "Albums", "Songs", "Plays", "Time", "Avg / day");
-        assertThat(d.rankLabel()).isEqualTo("#1 of 2 genres");
-        assertThat(d.shareLabel()).isEqualTo("58.33% of all your plays");
-        assertThat(d.shareNote()).isEqualTo("7 of 12 plays");
+        assertThat(d.standing()).containsExactly(new Stand("#1", "of 2 genres by plays", null, true),
+                new Stand("58.33%", "of all your plays", "7 of 12 plays", false));
         assertThat(d.firstPlay()).isEqualTo("13/02/2005");
         assertThat(d.lastPlay()).isEqualTo("09/06/2024");
         assertThat(d.theme()).isEqualTo("gender-male");
@@ -120,14 +126,14 @@ class CatalogDetailServiceTest {
 
     @Test
     void breakdownAndMixesSkipThePagesOwnCatalogAndKeepUnsetValues() {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
+        Detail d = page(Dimension.GENRE, "1");
         // The Mix leads with the breakdown catalog, then the other catalogs
-        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Subgenres", "Languages", "Countries", "Release years", "Ethnicities");
-        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::column).containsExactly("Subgenre", "Language", "Country", "Released", "Ethnicity");
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Subgenres", "Countries", "Ethnicities", "Languages", "Listen years", "Release years");
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::column).containsExactly("Subgenre", "Country", "Ethnicity", "Language", "Listened", "Released");
         var breakdown = d.mix().get(0).rows();
         assertThat(breakdown).extracting(MixRow::name).containsExactly("Trap Latino", "Perreo", "Not set");
-        // The name opens the value's own page; each count opens its own list, as on the overview tables
-        assertThat(breakdown.get(0).href()).isEqualTo("/subgenres/10");
+        // The name adds its value to the picks; each count opens its own list, as on the overview tables
+        assertThat(breakdown.get(0).href()).isEqualTo("/library?genre=1&subgenre=10");
         assertThat(breakdown.get(0).unset()).isFalse();
         String trap = "genre=1&genreMode=includes&subgenre=10&subgenreMode=includes";
         assertThat(breakdown.get(0).cells()).extracting(MixCell::href).containsExactly(
@@ -142,9 +148,9 @@ class CatalogDetailServiceTest {
         assertThat(breakdown.get(2).href()).isNull();
         assertThat(breakdown.get(2).unset()).isTrue();
         assertThat(cell(breakdown.get(2), "albums").href()).isEqualTo("/albums?genre=1&genreMode=includes&subgenreMode=isnull&view=table");
-        var countries = d.mix().get(2).rows();
+        var countries = d.mix().get(1).rows();
         assertThat(countries).extracting(MixRow::name).containsExactly("Puerto Rico", "Colombia", "United States");
-        assertThat(countries.get(0).href()).isEqualTo("/countries/Puerto%20Rico");
+        assertThat(countries.get(0).href()).isEqualTo("/library?genre=1&country=Puerto%20Rico");
         assertThat(cell(countries.get(0), "songs").href())
                 .isEqualTo("/songs?genre=1&genreMode=includes&country=Puerto%20Rico&countryMode=includes&view=table");
         // Every row has artists, albums, songs, plays and time, in that order
@@ -174,22 +180,22 @@ class CatalogDetailServiceTest {
             assertThat(List.of(c.value(), c.male())).doesNotContainNull();
         });
 
-        Detail language = service.build(Dimension.LANGUAGE, "1").orElseThrow();
-        assertThat(language.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Genres", "Countries", "Release years", "Ethnicities", "Subgenres");
+        Detail language = page(Dimension.LANGUAGE, "1");
+        assertThat(language.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Genres", "Countries", "Ethnicities", "Listen years", "Release years", "Subgenres");
     }
 
-    private static CatalogDetailService.MixTab releaseYears(Detail d) {
-        return d.mix().stream().filter(t -> t.id().equals("releaseYear")).findFirst().orElseThrow();
+    private static CatalogDetailService.MixTab tab(Detail d, String id) {
+        return d.mix().stream().filter(t -> t.id().equals(id)).findFirst().orElseThrow();
     }
 
     @Test
     void releaseYearsAreATabOfTheMix() {
-        var rows = releaseYears(service.build(Dimension.GENRE, "1").orElseThrow()).rows();
+        var rows = tab(page(Dimension.GENRE, "1"), "releaseYear").rows();
         // Songs by their own date, else their album's; the Selena remix has neither
         assertThat(rows).extracting(MixRow::name).containsExactly("2022", "2021", "Not set");
         assertThat(rows).extracting(r -> cell(r, "plays").raw()).containsExactly(4L, 2L, 1L);
         assertThat(rows).extracting(r -> cell(r, "albums").raw()).containsExactly(1L, 1L, 1L);
-        assertThat(rows).extracting(MixRow::href).containsOnlyNulls();
+        assertThat(rows).extracting(MixRow::href).containsExactly("/library?genre=1&releaseYear=2022", "/library?genre=1&releaseYear=2021", null);
         assertThat(cell(rows.get(0), "songs").href()).isEqualTo("/songs?genre=1&genreMode=includes&releaseDateMode=between"
                 + "&releaseDateFrom=01/01/2022&releaseDateTo=31/12/2022&view=table");
         assertThat(cell(rows.get(2), "albums").href()).isEqualTo("/albums?genre=1&genreMode=includes&releaseDateMode=isnull&view=table");
@@ -200,7 +206,7 @@ class CatalogDetailServiceTest {
             assertThat(cell(r, "artists").maleHref()).isNull();
         });
         // An artist counts in every year it has a song from
-        assertThat(releaseYears(service.build(Dimension.LANGUAGE, "1").orElseThrow()).rows())
+        assertThat(tab(page(Dimension.LANGUAGE, "1"), "releaseYear").rows())
                 .filteredOn(r -> cell(r, "artists").maleRaw() == 1).extracting(MixRow::name).containsExactlyInAnyOrder("2020", "2022");
         // A page already on one release year has no tab for it
         assertThat(filtered(Dimension.GENRE, "1", Map.of("releaseYear", List.of("2022"))).mix())
@@ -209,7 +215,7 @@ class CatalogDetailServiceTest {
 
     @Test
     void periodsWonCountEveryPeriodTheCatalogWasTheMostPlayed() {
-        var won = service.build(Dimension.GENRE, "1").orElseThrow().won();
+        var won = page(Dimension.GENRE, "1").won();
         assertThat(won.tiles()).extracting(t -> t.label() + " " + t.won() + "/" + t.total() + " " + t.rank())
                 .containsExactly("Days 4/6 #1", "Weeks 3/5 #1", "Months 3/5 #1", "Seasons 3/5 #1", "Years 2/3 #1");
         assertThat(won.tiles().get(4).share()).isEqualTo("66.67%");
@@ -232,10 +238,10 @@ class CatalogDetailServiceTest {
         play(today + " 11:00", 301);                                    // tied with Provenza today: the lowest genre id wins
         play("2025-12-31 10:00", 301);                                  // one week cut in two by New Year
         play("2026-01-01 10:00", 301);
-        var pop = service.build(Dimension.GENRE, "2").orElseThrow().won();
+        var pop = page(Dimension.GENRE, "2").won();
         assertThat(pop.tiles().get(1).won()).isEqualTo("4");
         assertThat(pop.tiles().get(1).run()).isEqualTo("1 week");
-        var days = service.build(Dimension.GENRE, "1").orElseThrow().won().tiles().get(0);
+        var days = page(Dimension.GENRE, "1").won().tiles().get(0);
         assertThat(days.run()).isEqualTo("3 days");
         assertThat(days.ongoing()).isTrue();
         assertThat(days.runRange()).endsWith(" to now");
@@ -250,7 +256,7 @@ class CatalogDetailServiceTest {
             play((g == 9 ? "2010-08" : "2010-0" + g) + "-05 10:00", 900 + g);
         }
         play("2010-08-06 10:00", 908);
-        var d = service.build(Dimension.GENRE, "8").orElseThrow();
+        var d = page(Dimension.GENRE, "8");
         assertThat(d.won().rows()).extracting(CatalogPeriods.WonRow::name)
                 .containsExactly("Reggaeton", "Pop", "Genre 3", "Genre 4", "Genre 5", "Genre 6", "Genre 7", "Genre 8");
         // The page's own row always shows
@@ -263,7 +269,7 @@ class CatalogDetailServiceTest {
         assertThat(doc.select("[data-cd-more-btn]").text()).isEqualTo("+ 2 more");
         assertThat(doc.select(".cd-won-r.is-self").text()).startsWith("Genre 8");
 
-        var never = service.build(Dimension.GENRE, "9").orElseThrow().won();
+        var never = page(Dimension.GENRE, "9").won();
         assertThat(never.tiles().get(2).rank()).isNull();
         assertThat(never.tiles().get(2).run()).isNull();
         assertThat(never.rows()).last().satisfies(r -> {
@@ -274,13 +280,16 @@ class CatalogDetailServiceTest {
 
     @Test
     void numberOnesByYearAndNewPerYear() {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
-        assertThat(d.numberOnes().note()).isEqualTo("male #1s: 2 of 3 artists · 2 of 3 albums · 2 of 3 songs");
-        assertThat(d.numberOnes().years()).extracting(y -> y.label() + " " + y.artist().name() + " " + y.artist().plays())
+        Detail d = page(Dimension.GENRE, "1");
+        assertThat(d.numberOnes().artistMales()).isEqualTo("2 of 3 male");
+        assertThat(d.numberOnes().albumMales()).isEqualTo("2 of 3 male");
+        assertThat(d.numberOnes().songMales()).isEqualTo("2 of 3 male");
+        assertThat(d.numberOnes().years()).extracting(y -> y.label() + " " + y.artist().top().name() + " " + y.artist().top().plays())
                 .containsExactly("2024 Karol G 2", "2023 Bad Bunny 3", "2005 Bad Bunny 1");
-        assertThat(d.numberOnes().years().get(0).album().artist()).isEqualTo("Karol G");
-        assertThat(d.numberOnes().reigns()).extracting(CatalogPeriods.Reign::title)
-                .containsExactly("Bad Bunny · 2005 to 2023 · #1 2 years", "Karol G · 2024 · #1 1 year");
+        assertThat(d.numberOnes().years().get(0).album().top().artist()).isEqualTo("Karol G");
+        // Bars compare with the best year of the column; 2005 and 2023 share an artist but aren't years in a row
+        assertThat(d.numberOnes().years()).extracting(y -> y.artist().barPct()).containsExactly(67, 100, 33);
+        assertThat(d.numberOnes().years()).extracting(CatalogPeriods.YearOnes::streak).containsExactly(0, 0, 0);
 
         // Artists and albums are the page's own (Selena is a Pop artist, her remix album is Reggaeton)
         assertThat(d.newYears()).extracting(n -> n.measure() + ": " + n.note()).containsExactly("artists: 2 new artists · 1 male · 50.00%",
@@ -299,12 +308,31 @@ class CatalogDetailServiceTest {
         Detail y2023 = filtered(Dimension.LANGUAGE, "1", Map.of("listenYear", List.of("2023")));
         assertThat(y2023.numberOnes().years()).extracting(CatalogPeriods.YearOnes::label).containsExactly("2023");
         assertThat(y2023.newYears().get(0).note()).isEqualTo("1 new artist · 0 male · 0.00%");
-        assertThat(y2023.won().tiles().get(2).total()).isEqualTo("2");
+    }
+
+    @Test
+    void numberOnesRepeatTheArtistEveryYearAndNoteTheStreakOnItsNewest() {
+        // Karol G 2008 to 2010, then a year without plays, Karol G 2012 again, Bad Bunny 2013 to 2020
+        for (int y = 2008; y <= 2010; y++) play(y + "-05-05 10:00", 200);
+        play("2012-05-05 10:00", 200);
+        for (int y = 2013; y <= 2020; y++) play(y + "-05-05 10:00", 100);
+        Detail d = page(Dimension.GENRE, "1");
+        assertThat(d.numberOnes().years()).filteredOn(y -> y.streak() > 0).extracting(y -> y.label() + " " + y.streak())
+                .containsExactly("2020 8", "2010 3");
+
+        Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", d));
+        assertThat(doc.select(".cd-ones .cd-one-s").eachText()).containsExactly("8 years in a row", "3 years in a row");
+        assertThat(doc.select(".cd-ones tbody td:nth-child(2) .tf-im.is-artist")).hasSize(15);
+        assertThat(doc.select(".cd-ones tbody td:nth-child(2) b").eachText()).hasSize(15);
+        // Every year is in the table; the ones after the tenth wait behind the phone's button
+        assertThat(doc.select(".cd-ones tbody tr")).hasSize(15);
+        assertThat(doc.select(".cd-ones .is-late")).hasSize(5);
+        assertThat(doc.select("[data-cd-ones-btn]").text()).isEqualTo("+ 5 more years");
     }
 
     @Test
     void topListsCountOnlyTheCatalogsSongsAndSplitByGender() {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
+        Detail d = page(Dimension.GENRE, "1");
         // Bad Bunny's Pop-overridden song stays out, Selena's Reggaeton-overridden album counts
         var artists = d.tops().get(0);
         assertThat(artists.title()).isEqualTo("Artists");
@@ -329,8 +357,41 @@ class CatalogDetailServiceTest {
         assertThat(songs.all().get(2).barPct()).isEqualTo(25);
     }
 
+    @Test
+    void topTitlesOpenTheListsWithThePagesFiltersAndTheToggledGender() {
+        Detail d = page(Dimension.GENRE, "1");
+        String[] lists = {"/artists?", "/albums?", "/songs?"};
+        for (int i = 0; i < 3; i++) {
+            var links = d.tops().get(i).links();
+            assertThat(links.all()).isEqualTo(lists[i] + "genre=1&genreMode=includes&view=table");
+            assertThat(links.male()).startsWith(links.all()).contains("&genderMode=includes&gender=");
+            assertThat(links.female()).startsWith(links.all()).contains("&genderMode=includes&gender=").isNotEqualTo(links.male());
+        }
+        Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", d));
+        assertThat(doc.select(".tf-th b:not([hidden]) a").eachText()).containsExactly("Artists", "Albums", "Songs");
+        assertThat(doc.select(".tf-th b[data-tf-list=male][hidden] a").eachAttr("href"))
+                .containsExactlyElementsOf(d.tops().stream().map(c -> c.links().male()).toList());
+
+        // Artists have no release year, so that title stays plain text
+        Detail released = filtered(Dimension.GENRE, "1", Map.of("releaseYear", List.of("2022")));
+        assertThat(released.tops().get(0).links().all()).isNull();
+        assertThat(released.tops().get(2).links().all()).contains("releaseDateFrom=2022-01-01&releaseDateTo=2022-12-31");
+        Document plain = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", released));
+        assertThat(plain.select(".tf-th b:not([hidden])").eachText()).containsExactly("Artists", "Albums", "Songs");
+        assertThat(plain.select(".tf-th b:not([hidden]) a").eachText()).containsExactly("Albums", "Songs");
+    }
+
     private Detail filtered(Dimension dim, String key, Map<String, List<String>> params) {
-        return service.build(dim, key, CatalogFilters.from(dim, params)).orElseThrow();
+        return service.build(CatalogFilters.from(dim, params).with(CatalogMeasure.of(dim), key));
+    }
+
+    /** The Library page with exactly these picks. */
+    private Detail library(Map<String, List<String>> params) {
+        return service.build(CatalogFilters.from(null, params));
+    }
+
+    private Detail page(Dimension dim, String key) {
+        return filtered(dim, key, Map.of());
     }
 
     @Test
@@ -351,16 +412,17 @@ class CatalogDetailServiceTest {
     void filteredPageShowsOnlyTheSliceWithBothSharesAndNoRanks() {
         // Spanish + Reggaeton + Male = Bad Bunny's Titi only (his Pop-overridden song stays out)
         Detail d = filtered(Dimension.LANGUAGE, "1", Map.of("genre", List.of("1"), "gender", List.of("2")));
-        assertThat(d.filtered()).isTrue();
-        assertThat(d.title()).isEqualTo("Spanish · Reggaeton · Male");
+        assertThat(d.ranked()).isFalse();
+        assertThat(d.title()).isEqualTo("Reggaeton · Spanish · Male");
         assertThat(d.plays()).isEqualTo(4);
         assertThat(d.tops().get(2).all()).extracting(TopLists.TopRow::name).containsExactly("Titi");
         assertThat(d.bars().get(3).split().female()).isEqualTo("0");
-        // Measured against the page's own catalog: Spanish Reggaeton by men is a third of all Spanish plays
-        assertThat(d.sliceShareLabel()).isEqualTo("33.33% of your Spanish plays");
-        assertThat(d.sliceShareNote()).isEqualTo("4 of 12 plays");
-        assertThat(d.shareLabel()).isEqualTo("33.33% of all your plays");
-        assertThat(d.rankLabel()).isNull();
+        // What the picks keep of each picked measure (Titi is 4 of the 8 male plays), then of everything
+        assertThat(d.standing()).containsExactly(new Stand("50.00%", "of your Male plays", "4 of 8 plays", false),
+                new Stand("57.14%", "of your Reggaeton plays", "4 of 7 plays", false),
+                new Stand("33.33%", "of your Spanish plays", "4 of 12 plays", false),
+                new Stand("33.33%", "of all your plays", "4 of 12 plays", false));
+        assertThat(d.won()).isNull();
         assertThat(d.byPlays()).isEmpty();
         assertThat(d.byMale()).isEmpty();
         assertThat(d.years()).allSatisfy(y -> assertThat(y.values()).allSatisfy(v -> assertThat(v.rank()).isNull()));
@@ -370,51 +432,47 @@ class CatalogDetailServiceTest {
         assertThat(d.rhythm().hourNote()).isEqualTo("Peak hour 10:00 · 3 plays · 100.00%");
         // Every link keeps the filters; a link that sets a catalog itself replaces that catalog's filter
         assertThat(d.bars().get(0).href())
-                .isEqualTo("/artists?language=1&languageMode=includes&genre=1&genreMode=includes&gender=2&genderMode=includes&view=table");
+                .isEqualTo("/artists?genre=1&genreMode=includes&language=1&languageMode=includes&gender=2&genderMode=includes&view=table");
         assertThat(d.bars().get(0).split().maleHref())
-                .isEqualTo("/artists?language=1&languageMode=includes&genre=1&genreMode=includes&view=table&genderMode=includes&gender=2");
-        assertThat(d.mix().get(0).label()).isEqualTo("Genres");
-        assertThat(cell(d.mix().get(0).rows().get(0), "songs").href())
-                .isEqualTo("/songs?language=1&languageMode=includes&gender=2&genderMode=includes&genre=1&genreMode=includes&view=table");
-        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Genres", "Countries", "Release years", "Ethnicities", "Subgenres");
+                .isEqualTo("/artists?genre=1&genreMode=includes&language=1&languageMode=includes&view=table&genderMode=includes&gender=2");
+        // Every measure with one value picked has nothing left to compare; the subgenre link keeps the picks
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Countries", "Ethnicities", "Listen years", "Release years", "Subgenres");
+        assertThat(cell(tab(d, "subgenre").rows().get(0), "songs").href()).isEqualTo("/songs?genre=1&genreMode=includes&language=1&languageMode=includes"
+                + "&gender=2&genderMode=includes&subgenre=10&subgenreMode=includes&view=table");
+        assertThat(tab(d, "subgenre").rows().get(0).href()).isEqualTo("/library?genre=1&subgenre=10&language=1&gender=2");
 
         Detail g = filtered(Dimension.GENRE, "1", Map.of("country", List.of("Colombia")));
-        // A filtered catalog gets no Mix tab, and the genre page stops counting artists by their own genre
-        assertThat(g.mix()).extracting(CatalogDetailService.MixTab::label).containsExactly("Subgenres", "Languages", "Ethnicities", "Release years");
         assertThat(g.bars().subList(0, 3)).extracting(HeroBar::value).containsExactly("1", "1", "1");
     }
 
     @Test
-    void severalValuesOfOneCatalogMeanAnyOfThemAndChipsRemoveOneAtATime() {
+    void severalValuesOfOneMeasureMeanAnyOfThemAndTheSelectorsShowThem() {
         Detail d = filtered(Dimension.LANGUAGE, "1", Map.of("genre", List.of("1", "2"), "gender", List.of("1")));
         // Provenza (2) and the Selena remix (1) from Reggaeton, Bidi Bidi (1) from Pop
         assertThat(d.plays()).isEqualTo(4);
-        assertThat(d.title()).isEqualTo("Spanish · Reggaeton / Pop · Female");
-        assertThat(d.filterChips()).extracting(CatalogFilters.FilterChip::label).containsExactly("Reggaeton", "Pop", "Female");
-        assertThat(d.filterChips()).extracting(CatalogFilters.FilterChip::removeHref)
-                .containsExactly("/languages/1?genre=2&gender=1", "/languages/1?genre=1&gender=1", "/languages/1?genre=1&genre=2");
-        assertThat(d.filterChips().get(2).tone()).isEqualTo("f");
-        assertThat(d.clearHref()).isEqualTo("/languages/1");
-        // Pickers: every other catalog plus Gender, alphabetical, without the values already picked
-        assertThat(d.filterGroups()).extracting(CatalogFilters.FilterGroup::label)
-                .containsExactly("Genre", "Subgenre", "Ethnicity", "Country", "Gender", "Release year", "Listen year");
-        assertThat(d.filterGroups().get(0).options()).isEmpty();
-        assertThat(d.filterGroups().get(1).options()).extracting(CatalogFilters.FilterOption::label).containsExactly("Perreo", "Trap Latino");
-        assertThat(d.filterGroups().get(3).options()).extracting(CatalogFilters.FilterOption::label)
-                .containsExactly("Colombia", "Puerto Rico", "United States");
-        assertThat(d.filterGroups().get(4).options()).extracting(CatalogFilters.FilterOption::label).containsExactly("Male");
-        assertThat(d.filterGroups().get(5).options()).extracting(CatalogFilters.FilterOption::label)
-                .containsExactly("1995", "2020", "2021", "2022");
-        // Listen years run from the first play to the last, with no gaps
-        assertThat(d.filterGroups().get(6).options()).extracting(CatalogFilters.FilterOption::label)
-                .hasSize(20).startsWith("2005", "2006").endsWith("2023", "2024");
+        assertThat(d.title()).isEqualTo("Reggaeton / Pop · Spanish · Female");
+        // Two genres picked: the tab stays to compare them, and a name narrows the picks to it
+        assertThat(tab(d, "genre").rows()).extracting(MixRow::name).containsExactly("Reggaeton", "Pop");
+        assertThat(tab(d, "genre").rows().get(1).href()).isEqualTo("/library?genre=2&language=1&gender=1");
+        assertThat(d.clearHref()).isEqualTo("/library");
+        // Every measure, alphabetical, with every value and the picked ones checked
+        assertThat(d.selectors()).extracting(CatalogFilters.Selector::label)
+                .containsExactly("Country", "Ethnicity", "Gender", "Genre", "Language", "Listen year", "Release year", "Subgenre");
+        assertThat(d.selectors()).extracting(s -> s.picked().stream().map(CatalogFilters.Option::label).toList())
+                .containsExactly(List.of(), List.of(), List.of("Female"), List.of("Pop", "Reggaeton"), List.of("Spanish"), List.of(), List.of(), List.of());
+        assertThat(d.selectors().get(0).options()).extracting(CatalogFilters.Option::label).containsExactly("Colombia", "Puerto Rico", "United States");
+        assertThat(d.selectors().get(2).options()).extracting(o -> o.label() + " " + o.tone() + " " + o.checked())
+                .containsExactly("Female f true", "Male m false");
+        assertThat(d.selectors().get(2).tone()).isEqualTo("f");
+        // Years newest first; listen years run from the first play to the last, with no gaps
+        assertThat(d.selectors().get(6).options()).extracting(CatalogFilters.Option::label).containsExactly("2022", "2021", "2020", "1995");
+        assertThat(d.selectors().get(5).options()).extracting(CatalogFilters.Option::label).hasSize(20).startsWith("2024", "2023").endsWith("2005");
 
         // Values that name nothing are dropped, so the page is the plain one
         Detail unknown = filtered(Dimension.LANGUAGE, "1", Map.of("genre", List.of("99"), "country", List.of("Atlantis"), "gender", List.of("7"),
                 "releaseYear", List.of("1800"), "listenYear", List.of("1999")));
-        assertThat(unknown.filtered()).isFalse();
         assertThat(unknown.title()).isEqualTo("Spanish");
-        assertThat(unknown.rankLabel()).isNotNull();
+        assertThat(unknown.ranked()).isTrue();
     }
 
     @Test
@@ -428,8 +486,8 @@ class CatalogDetailServiceTest {
         // The lists take one date range: first to last year
         assertThat(two.bars().get(2).href()).isEqualTo("/songs?genre=1&genreMode=includes"
                 + "&releaseDateMode=between&releaseDateFrom=2021-01-01&releaseDateTo=2022-12-31&view=table");
-        assertThat(two.filterChips()).extracting(CatalogFilters.FilterChip::group).containsExactly("Released", "Released");
-        assertThat(two.filterChips().get(0).removeHref()).isEqualTo("/genres/1?releaseYear=2022");
+        // The Artists list has no release dates to filter by
+        assertThat(two.bars().get(0).href()).isNull();
     }
 
     @Test
@@ -444,37 +502,178 @@ class CatalogDetailServiceTest {
         assertThat(d.firstPlay()).isEqualTo("08/06/2024");
         assertThat(d.years()).extracting(CatalogDetailService.YearPill::year).containsExactly(2024);
         assertThat(d.rhythm().weekNote()).isEqualTo("Peak day Saturday · 2 plays · 66.67%");
-        assertThat(d.sliceShareLabel()).isEqualTo("42.86% of your Reggaeton plays");
+        assertThat(d.standing()).extracting(Stand::label).containsExactly("of your Reggaeton plays", "of your plays in 2024", "of all your plays");
+        assertThat(d.standing()).extracting(Stand::value).containsExactly("42.86%", "42.86%", "25.00%");
         assertThat(d.bars().get(0).href()).isEqualTo("/artists?genre=1&genreMode=includes"
                 + "&listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&view=table");
 
         Detail both = filtered(Dimension.GENRE, "1", Map.of("releaseYear", List.of("2022"), "listenYear", List.of("2023", "2024")));
         assertThat(both.plays()).isEqualTo(3);
         assertThat(both.title()).isEqualTo("Reggaeton · released 2022 · listened 2023 / 2024");
-        assertThat(both.sliceShareLabel()).isEqualTo("42.86% of your Reggaeton plays");
-        assertThat(both.filterChips()).extracting(CatalogFilters.FilterChip::label).containsExactly("2022", "2023", "2024");
-        assertThat(both.filterChips().get(2).removeHref()).isEqualTo("/genres/1?releaseYear=2022&listenYear=2023");
+        assertThat(both.standing()).extracting(Stand::label).containsExactly("of your Reggaeton plays", "of your plays in 2023 / 2024",
+                "of your plays of 2022 releases", "of all your plays");
     }
 
     @Test
-    void filteredPageRendersChipsTheSliceShareAndNoRanks() {
+    void combinationRendersItsPicksAndSharesAndNoRanks() {
         Detail d = filtered(Dimension.LANGUAGE, "1", Map.of("genre", List.of("1"), "gender", List.of("2")));
         Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", d));
-        assertThat(doc.select(".cd-filters a.cd-chip")).hasSize(2);
-        assertThat(doc.select(".cd-filters a.cd-chip.is-m").attr("href")).isEqualTo("/languages/1?genre=1");
-        assertThat(doc.select(".cd-filters a.cd-fclear").attr("href")).isEqualTo("/languages/1");
-        assertThat(doc.select("[data-cd-fgroup] option").eachAttr("value")).containsExactly("", "genre", "subgenre", "ethnicity", "country", "gender",
-                "releaseYear", "listenYear");
-        assertThat(doc.select("select[data-cd-fvals]")).allMatch(e -> e.hasAttr("hidden"));
-        assertThat(doc.select(".cd-stand b").eachText()).containsExactly("33.33%", "33.33%");
-        assertThat(doc.select(".cd-stand-l").first().text()).isEqualTo("of your Spanish plays");
-        assertThat(doc.select(".cd-peers")).isEmpty();
+        assertThat(doc.select(".cs-bar .cs-sel").eachAttr("data-cs-param")).containsExactly("country", "ethnicity", "gender", "genre", "language",
+                "listenYear", "releaseYear", "subgenre");
+        assertThat(doc.select(".cs-sel.is-on .multi-select-chip > span").eachText()).containsExactly("Male", "Reggaeton", "Spanish");
+        assertThat(doc.select(".multi-select-chip.is-m > span").eachText()).containsExactly("Male");
+        assertThat(doc.select(".multi-select-chip [data-cs-remove]").eachAttr("aria-label")).containsExactly("Remove Male", "Remove Reggaeton", "Remove Spanish");
+        assertThat(doc.select("[data-cs-param=genre] [data-cs-remove]").attr("data-cs-remove")).isEqualTo("1");
+        assertThat(doc.select(".cs-sel.is-m").attr("data-cs-param")).isEqualTo("gender");
+        assertThat(doc.select(".cs-sel:not(.is-on) .multi-select-chip")).isEmpty();
+        assertThat(doc.select("#cs-genre input[type=checkbox]").eachAttr("value")).containsExactly("2", "1");
+        assertThat(doc.select("#cs-genre input[checked]").eachAttr("value")).containsExactly("1");
+        assertThat(doc.select(".cs-menu")).allMatch(e -> e.hasAttr("hidden"));
+        assertThat(doc.select(".cs-bar a.cs-clear").attr("href")).isEqualTo("/library");
+        assertThat(doc.select(".cd-crumb")).isEmpty();
+        assertThat(doc.select(".cd-hero h1").text()).isEqualTo("Reggaeton · Spanish · Male");
+        assertThat(doc.select(".cd-stand b").eachText()).containsExactly("50.00%", "57.14%", "33.33%", "33.33%");
+        assertThat(doc.select(".cd-peers, .cd-won")).isEmpty();
         assertThat(doc.select(".cd-pill [data-cd-pill=plays] b").eachText()).noneMatch(t -> t.startsWith("#"));
-        assertThat(doc.select(".tf-top .dt-cap").text()).isEqualTo("Top of Spanish · Reggaeton · Male");
+        assertThat(doc.select(".tf-top .dt-cap").text()).isEqualTo("Top of Reggaeton · Spanish · Male");
+    }
 
-        Document plain = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", service.build(Dimension.GENRE, "1").orElseThrow()));
-        assertThat(plain.select(".cd-filters a.cd-chip, .cd-filters a.cd-fclear")).isEmpty();
-        assertThat(plain.select("[data-cd-fgroup] option").first().text()).isEqualTo("+ Filter by catalog, gender or year");
+    @Test
+    void nothingPickedIsTheWholeLibrary() {
+        Detail d = library(Map.of());
+        assertThat(d.title()).isEqualTo("Whole library");
+        assertThat(d.selectors()).allMatch(s -> s.picked().isEmpty());
+        assertThat(d.plays()).isEqualTo(12);
+        assertThat(d.bars().subList(0, 4)).extracting(HeroBar::value).containsExactly("3", "3", "5", "12");
+        long days = jdbc.queryForObject("SELECT julianday(MAX(date(play_date))) - julianday(MIN(date(play_date))) + 1 FROM Play WHERE song_id IS NOT NULL", Long.class);
+        assertThat(d.bars().get(5).value()).isEqualTo(String.format(java.util.Locale.US, "%.1f", 12.0 / days));
+        assertThat(d.bars().get(0).href()).isEqualTo("/artists?view=table");
+        assertThat(d.bars().get(2).split().maleHref()).isEqualTo("/songs?view=table&genderMode=includes&gender=2");
+        assertThat(d.standing()).isEmpty();
+        assertThat(d.won()).isNull();
+        assertThat(d.byPlays()).isEmpty();
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::label)
+                .containsExactly("Genres", "Countries", "Ethnicities", "Languages", "Listen years", "Release years", "Subgenres");
+        assertThat(cell(d.mix().get(0).rows().get(0), "songs").href()).isEqualTo("/songs?genre=1&genreMode=includes&view=table");
+        assertThat(cell(tab(d, "releaseYear").rows().get(0), "songs").href())
+                .isEqualTo("/songs?releaseDateMode=between&releaseDateFrom=01/01/2022&releaseDateTo=31/12/2022&view=table");
+        assertThat(d.newYears().get(0).bars().get(0).href()).startsWith("/artists?firstListenedDateMode=between&");
+
+        Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", d));
+        assertThat(doc.select(".cs-clear, .cd-crumb, .cd-stand, .cd-peers, .cd-won")).isEmpty();
+        assertThat(doc.select(".cd-page .dt-card .dt-cap").eachText()).contains("Over the years", "The mix", "Top of the library",
+                "Number ones by year", "New per year", "When you play it");
+    }
+
+    @Test
+    void severalMeasuresWithSeveralValuesEach() {
+        // Female, Reggaeton or Pop, Colombia or the United States: Provenza, the remix (album override) and Bidi Bidi (no override)
+        Detail d = library(Map.of("gender", List.of("1"), "genre", List.of("1", "2"), "country", List.of("Colombia", "United States")));
+        assertThat(d.plays()).isEqualTo(4);
+        assertThat(d.tops().get(2).all()).extracting(TopLists.TopRow::name).containsExactlyInAnyOrder("Provenza", "Como La Flor Remix", "Bidi Bidi");
+        assertThat(d.ranked()).isFalse();
+        // Two values of one measure are a combination too, and nothing may match
+        assertThat(library(Map.of("genre", List.of("1", "2"))).won()).isNull();
+        Detail none = library(Map.of("country", List.of("Colombia"), "gender", List.of("2")));
+        assertThat(none.empty()).isTrue();
+        Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", none));
+        assertThat(doc.select(".cd-empty").text()).isEqualTo("Nothing matches these picks.");
+        assertThat(doc.select(".cs-sel.is-on")).hasSize(2);
+        assertThat(doc.select(".cd-hero, .cd-years, .cd-when")).isEmpty();
+    }
+
+    @Test
+    void aGenderOrAReleaseYearAloneStandsAmongItsPeers() {
+        Detail male = library(Map.of("gender", List.of("2")));
+        assertThat(male.title()).isEqualTo("Male");
+        assertThat(male.standing().get(0)).isEqualTo(new Stand("#1", "of 2 genders by plays", null, true));
+        assertThat(male.won().tiles().get(4).won()).isEqualTo("3");
+        assertThat(male.won().rows()).extracting(CatalogPeriods.WonRow::name).containsExactly("Male", "Female");
+        assertThat(male.won().rows()).extracting(CatalogPeriods.WonRow::color).containsExactly("#60a5fa", "#f472b6");
+        assertThat(male.byPlays()).extracting(CatalogDetailService.PeerRow::href).containsExactly("/library?gender=2", "/library?gender=1");
+        assertThat(year(male, 19, "plays").rank()).isEqualTo(1);
+
+        Detail y2022 = library(Map.of("releaseYear", List.of("2022")));
+        assertThat(y2022.title()).isEqualTo("2022");
+        assertThat(y2022.typeLabel()).isEqualTo("Release year");
+        // Bad Bunny only: artists with a song from that year, not every artist
+        assertThat(y2022.bars().get(0).value()).isEqualTo("1");
+        assertThat(y2022.byPlays()).extracting(CatalogDetailService.PeerRow::name).containsExactly("2020", "2022", "2021", "1995");
+        assertThat(y2022.won()).isNotNull();
+        assertThat(year(y2022, 18, "artists").title()).isEqualTo("2023: #2 among release years · 1 artist");
+        Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", y2022));
+        assertThat(doc.select(".cd-crumb a").eachAttr("href")).containsExactly("/library", "/release-years");
+        assertThat(doc.select(".cd-peers .dt-cap").text()).isEqualTo("Where 2022 sits among all 4 release years");
+
+        // A listen year has no peers: every period in it would be its own
+        Detail listened = library(Map.of("listenYear", List.of("2024")));
+        assertThat(listened.title()).isEqualTo("2024");
+        assertThat(listened.ranked()).isFalse();
+        assertThat(listened.won()).isNull();
+        assertThat(listened.byPlays()).isEmpty();
+        assertThat(listened.standing()).extracting(Stand::value).containsExactly("58.33%");
+    }
+
+    @Test
+    void listenYearsAreATabOfTheMix() {
+        Detail d = library(Map.of());
+        var rows = tab(d, "listenYear").rows();
+        assertThat(rows).extracting(MixRow::name).containsExactly("2024", "2023", "2005");
+        assertThat(rows).extracting(r -> cell(r, "plays").raw()).containsExactly(7L, 4L, 1L);
+        // Everyone played that year, so Bad Bunny counts in all three
+        assertThat(rows).extracting(r -> cell(r, "artists").raw()).containsExactly(3L, 2L, 1L);
+        assertThat(rows).extracting(r -> cell(r, "songs").raw()).containsExactly(3L, 2L, 1L);
+        // Shares against the page's own totals, not the sum of the rows
+        assertThat(cell(rows.get(1), "artists").share()).isEqualTo("66.67");
+        assertThat(cell(rows.get(0), "artists").href()).isEqualTo("/artists?listenedDateFrom=2024-01-01&listenedDateTo=2024-12-31&view=table");
+        assertThat(rows.get(0).href()).isEqualTo("/library?listenYear=2024");
+        assertThat(library(Map.of("listenYear", List.of("2024"))).mix()).extracting(CatalogDetailService.MixTab::id).doesNotContain("listenYear");
+    }
+
+    @Test
+    void pickedYearsWithGapsAreCountedExactlyAndOpenNoList() {
+        jdbc.update("INSERT INTO Album (id, artist_id, name, release_date) VALUES (40, 1, 'In Between', '2021-07-01')");
+        Detail gap = library(Map.of("releaseYear", List.of("2020", "2022")));
+        assertThat(gap.plays()).isEqualTo(8);
+        assertThat(gap.bars().subList(0, 3)).extracting(HeroBar::value).containsExactly("1", "1", "2");
+        assertThat(gap.bars()).extracting(HeroBar::href).containsOnlyNulls();
+        assertThat(gap.bars().get(2).split().maleHref()).isNull();
+        assertThat(tab(gap, "genre").rows()).flatExtracting(MixRow::cells).extracting(MixCell::href).containsOnlyNulls();
+        assertThat(gap.newYears()).flatExtracting(CatalogPeriods.NewYears::bars).extracting(CatalogPeriods.NewBar::href).containsOnlyNulls();
+        // A row of the years' own tab is one year again, so it can open its list
+        assertThat(cell(tab(gap, "releaseYear").rows().get(0), "songs").href()).startsWith("/songs?releaseDateMode=between");
+        assertThat(library(Map.of("listenYear", List.of("2023", "2005"))).bars().get(2).href()).isNull();
+        assertThat(library(Map.of("listenYear", List.of("2024", "2023"))).bars().get(2).href())
+                .isEqualTo("/songs?listenedDateFrom=2023-01-01&listenedDateTo=2024-12-31&view=table");
+    }
+
+    @Test
+    void measuresWithoutValuesHaveNoSelectorAndNoTab() {
+        jdbc.execute("DELETE FROM SubGenre");
+        jdbc.execute("UPDATE Artist SET subgenre_id = NULL");
+        Detail d = page(Dimension.GENRE, "1");
+        assertThat(d.selectors()).extracting(CatalogFilters.Selector::param).doesNotContain("subgenre");
+        assertThat(d.mix()).extracting(CatalogDetailService.MixTab::id).startsWith("country").doesNotContain("subgenre");
+    }
+
+    @Test
+    void oldPagesRedirectWithTheirFilters() {
+        var controller = new CatalogDetailController(service);
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("gender", "2");
+        params.add("genre", "2");   // the page's own catalog never was a filter
+        params.add("listenYear", "2024");
+        assertThat(controller.genre("1", params)).isEqualTo("redirect:/library?genre=1&gender=2&listenYear=2024");
+        assertThat(controller.country("Puerto Rico", new LinkedMultiValueMap<>())).isEqualTo("redirect:/library?country=Puerto%20Rico");
+        assertThatThrownBy(() -> controller.genre("99", params)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        assertThatThrownBy(() -> controller.genre("abc", params)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.country("Atlantis", params)).isInstanceOf(ResponseStatusException.class);
+
+        var model = new ExtendedModelMap();
+        assertThat(controller.library(params, model)).isEqualTo("catalog/detail");
+        assertThat(model.get("currentSection")).isEqualTo("library");
+        controller.library(new LinkedMultiValueMap<>(Map.of("genre", List.of("1"))), model);
+        assertThat(model.get("currentSection")).isEqualTo("genres");
     }
 
     @Test
@@ -490,7 +689,7 @@ class CatalogDetailServiceTest {
 
     @Test
     void yearsCarryTheRankAmongPeersAndPeersAreRankedTwoWays() {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
+        Detail d = page(Dimension.GENRE, "1");
         assertThat(d.years()).hasSize(20);
         assertThat(year(d, 0, "plays").rank()).isEqualTo(1);
         assertThat(year(d, 1, "plays").rank()).isNull();
@@ -543,7 +742,7 @@ class CatalogDetailServiceTest {
 
     @Test
     void rhythmSplitsWeekdaysFromTheWeekendAndLeavesOutTheInitialLoad() {
-        var r = service.build(Dimension.GENRE, "1").orElseThrow().rhythm();
+        var r = page(Dimension.GENRE, "1").rhythm();
         assertThat(r.hourBands()).extracting(CatalogDetailService.Band::share).containsExactly(0, 50, 17, 33);
         assertThat(r.hours().get(10).best()).isTrue();
         assertThat(r.hourNote()).isEqualTo("Peak hour 10:00 · 3 plays · 50.00%");
@@ -561,28 +760,24 @@ class CatalogDetailServiceTest {
     }
 
     @Test
-    void subgenreCountryAndUnknownKeys() {
-        Detail sub = service.build(Dimension.SUBGENRE, "10").orElseThrow();
+    void subgenreAndCountryPages() {
+        Detail sub = page(Dimension.SUBGENRE, "10");
         assertThat(sub.parentName()).isEqualTo("Reggaeton");
-        assertThat(sub.parentHref()).isEqualTo("/genres/1");
+        assertThat(sub.parentHref()).isEqualTo("/library?genre=1");
         assertThat(sub.mix().get(0).label()).isEqualTo("Countries");
         Document subPage = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", sub));
         assertThat(subPage.select(".cd-eyebrow").text()).isEqualTo("Subgenre of Reggaeton");
-        assertThat(subPage.select(".cd-eyebrow a").attr("href")).isEqualTo("/genres/1");
+        assertThat(subPage.select(".cd-eyebrow a").attr("href")).isEqualTo("/library?genre=1");
 
-        Detail country = service.build(Dimension.COUNTRY, "Puerto Rico").orElseThrow();
+        Detail country = page(Dimension.COUNTRY, "Puerto Rico");
         assertThat(country.plays()).isEqualTo(8);
         assertThat(country.bars().get(0).href()).isEqualTo("/artists?country=Puerto%20Rico&countryMode=includes&view=table");
-        assertThat(country.byPlays().get(0).href()).isEqualTo("/countries/Puerto%20Rico");
-
-        assertThat(service.build(Dimension.COUNTRY, "Atlantis")).isEmpty();
-        assertThat(service.build(Dimension.GENRE, "99")).isEmpty();
-        assertThat(service.build(Dimension.GENRE, "abc")).isEmpty();
+        assertThat(country.byPlays().get(0).href()).isEqualTo("/library?country=Puerto%20Rico");
     }
 
     @Test
     void pageRendersEverySection() throws Exception {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
+        Detail d = page(Dimension.GENRE, "1");
         Document doc = DetailTemplateSupport.render("catalog/detail", ".cd-page", Map.of("d", d));
         assertThat(doc.select(".cd-page").hasClass("gender-male")).isTrue();
         assertThat(doc.select(".cd-hero h1").text()).isEqualTo("Reggaeton");
@@ -606,7 +801,7 @@ class CatalogDetailServiceTest {
         assertThat(playsBar.select(".cd-bar-track .is-m").attr("style")).isEqualTo("flex: 57 1 0");
         // The Mix: one card, a tab and a sortable table per catalog, the breakdown catalog first; no share change column
         assertThat(doc.select(".cd-mix")).hasSize(1);
-        assertThat(doc.select(".cd-mix [data-cd-mix-tab]").eachText()).containsExactly("Subgenres", "Languages", "Countries", "Release years", "Ethnicities");
+        assertThat(doc.select(".cd-mix [data-cd-mix-tab]").eachText()).containsExactly("Subgenres", "Countries", "Ethnicities", "Languages", "Listen years", "Release years");
         // Show buttons start on Plays; each column and bar is tagged with its measure
         assertThat(doc.select(".cd-mix").attr("data-show")).isEqualTo("plays");
         assertThat(doc.select(".cd-mix [data-cd-mix-show].is-on").attr("data-cd-mix-show")).isEqualTo("plays");
@@ -619,7 +814,7 @@ class CatalogDetailServiceTest {
                 .containsExactly("artists", "albums", "songs", "plays", "time");
         // The hero boxes carry the same names, so the measure shown lights its box up
         assertThat(doc.select(".cd-hero .cd-bar").eachAttr("data-bar")).contains("artists", "albums", "songs", "plays", "time");
-        assertThat(doc.select(".cd-mix .table-scroll > table.sticky-head")).hasSize(5);
+        assertThat(doc.select(".cd-mix .table-scroll > table.sticky-head")).hasSize(6);
         assertThat(doc.select("[data-cd-mix-panel=subgenre]").hasAttr("hidden")).isFalse();
         assertThat(doc.select("[data-cd-mix-panel=language]").hasAttr("hidden")).isTrue();
         assertThat(doc.select("[data-cd-mix-panel=subgenre] thead th").first().text()).isEqualTo("Subgenre");
@@ -629,7 +824,7 @@ class CatalogDetailServiceTest {
         assertThat(doc.select(".cd-mix tbody .cd-bbar .is-m")).isNotEmpty();
         assertThat(doc.select("[data-cd-mix-panel=subgenre] tr.is-unset").text()).contains("Not set");
         // Name to the subgenre page, songs count to its Songs table; the unset row's name is plain text
-        assertThat(doc.select("[data-cd-mix-panel=subgenre] tbody tr").first().selectFirst("td.cd-mn > a").attr("href")).isEqualTo("/subgenres/10");
+        assertThat(doc.select("[data-cd-mix-panel=subgenre] tbody tr").first().selectFirst("td.cd-mn > a").attr("href")).isEqualTo("/library?genre=1&subgenre=10");
         assertThat(doc.select("[data-cd-mix-panel=subgenre] tbody tr").first().selectFirst("td[data-m=songs] a.cd-mix-n").attr("href"))
                 .isEqualTo("/songs?genre=1&genreMode=includes&subgenre=10&subgenreMode=includes&view=table");
         assertThat(doc.select("[data-cd-mix-panel=subgenre] tr.is-unset td.cd-mn > a")).isEmpty();
@@ -670,11 +865,13 @@ class CatalogDetailServiceTest {
         assertThat(doc.select("a.cd-won-y").last().select("i.is-won")).hasSize(1);
         assertThat(doc.select(".cd-won-r")).hasSize(2);
         assertThat(doc.select("[data-cd-more-btn]")).isEmpty();
-        // Number ones: newest year first, a tall image for the artist and a segment per reign
-        assertThat(doc.select(".cd-ones .tf-n1-lbl").eachText()).containsExactly("2024", "2023", "2005");
-        assertThat(doc.select(".cd-ones .tf-n1-col").first().select("a.tf-n1-it").eachAttr("href")).containsExactly("/artists/2", "/albums/20", "/songs/200");
-        assertThat(doc.select(".cd-ones .tf-n1-it .tf-im.is-artist")).hasSize(3);
-        assertThat(doc.select(".cd-reigns a").eachText()).containsExactly("Bad Bunny'05–'23", "Karol G'24");
+        // Number ones: a row per year, newest first, with a portrait for the artist
+        assertThat(doc.select(".cd-ones tbody th").eachText()).containsExactly("2024", "2023", "2005");
+        assertThat(doc.select(".cd-ones thead small").eachText()).containsExactly("2 of 3 male", "2 of 3 male", "2 of 3 male");
+        assertThat(doc.select(".cd-ones .table-scroll > table.sticky-head tbody tr").first().select("a.cd-one").eachAttr("href"))
+                .containsExactly("/artists/2", "/albums/20", "/songs/200");
+        assertThat(doc.select(".cd-ones .cd-one .tf-im.is-artist")).hasSize(3);
+        assertThat(doc.select(".cd-ones .is-run, .cd-ones .is-late, [data-cd-ones-btn]")).isEmpty();
         // New per year: three buttons, artists first
         assertThat(doc.select("[data-cd-new-tab]").eachText()).containsExactly("Artists", "Albums", "Songs");
         assertThat(doc.select("[data-cd-new-panel]:not([hidden])").eachAttr("data-cd-new-panel")).containsExactly("artists");
@@ -688,7 +885,7 @@ class CatalogDetailServiceTest {
 
     @Test
     void mixAndHeroCountArtistsAndAlbumsAsTheListsFilterThem() {
-        Detail d = service.build(Dimension.GENRE, "1").orElseThrow();
+        Detail d = page(Dimension.GENRE, "1");
         // Hero: every artist whose own genre is Reggaeton, every album whose album cascade is, as /artists?genre=1 lists them
         assertThat(d.bars().get(0).value()).isEqualTo(String.valueOf(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM Artist WHERE genre_id = 1", Integer.class)));
@@ -697,7 +894,7 @@ class CatalogDetailServiceTest {
                 Integer.class)));
         // Each subgenre row: the artists and albums its links list (genre 1 and that subgenre, at their own level)
         for (MixRow row : d.mix().get(0).rows()) {
-            String sub = row.unset() ? "IS NULL" : "= " + row.href().substring(row.href().lastIndexOf('/') + 1);
+            String sub = row.unset() ? "IS NULL" : "= " + row.href().substring(row.href().lastIndexOf('=') + 1);
             assertThat(cell(row, "artists").raw()).as(row.name()).isEqualTo(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM Artist WHERE genre_id = 1 AND subgenre_id " + sub, Long.class));
             assertThat(cell(row, "albums").raw()).as(row.name()).isEqualTo(jdbc.queryForObject(

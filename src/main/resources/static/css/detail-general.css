@@ -700,7 +700,7 @@
     color: #e4e4e7;
 }
 
-/* How long ago, under the date, with the list Table view recency dot (green / amber / red / grey) */
+/* How long ago, under the date; Last play adds the list Table view recency dot (green / amber / red / grey) */
 .dt-ago {
     display: flex;
     align-items: center;
@@ -1940,6 +1940,7 @@ a.dt-album-name:hover {
 .dt-albums[data-active-sort="releasedate"] .dt-album-metric [data-metric="releasedate"],
 .dt-albums[data-active-sort="firstlistened"] .dt-album-metric [data-metric="firstlistened"],
 .dt-albums[data-active-sort="lastlistened"] .dt-album-metric [data-metric="lastlistened"],
+.dt-albums[data-active-sort="lastfulllisten"] .dt-album-metric [data-metric="lastfulllisten"],
 .dt-albums[data-active-sort="timelistened"] .dt-album-metric [data-metric="timelistened"] {
     display: flex;
 }
@@ -1973,10 +1974,16 @@ a.dt-album-name:hover {
 .dt-table .dt-col-total { width: 82px; }
 .dt-table .dt-col-num { width: 74px; }
 .dt-table .dt-col-date { width: 104px; }
-.dt-table .dt-col-time { width: 92px; }
+.dt-table .dt-col-full { width: 130px; }
+.dt-table .dt-col-time { width: 116px; }
 .dt-table .mobile-expand-col { width: 36px; }
 
 .dt-albums-table .dt-table .dt-col-total { width: 130px; }
+
+/* One more column than songs (Last full listen), so it needs more room before it scrolls sideways */
+@media (min-width: 901px) {
+    .dt-albums-table .dt-table { min-width: 1040px; }
+}
 
 .dt-table td {
     overflow: hidden;
@@ -2325,8 +2332,7 @@ a.dt-album-name:hover {
         padding-left: 12px;
     }
 
-    /* Phones show # / name / total only (the rest opens with +), so no sideways scroll.
-       The global hide-mobile rule only targets .table / .top-table, so the detail tables need their own. */
+    /* Phones show # / name / total only (the rest opens with +), so no sideways scroll. */
     .dt-table {
         min-width: 0;
         table-layout: fixed;

@@ -27,11 +27,9 @@ public class ChartEntryDTO {
 
     // Calculated stats from comparing with previous charts
     private Integer lastWeekPosition;      // null = new entry, -1 = re-entry
-    private Integer lastWeekPlayCount;
     private Integer peakPosition;
     private Integer timesAtPeak;
     private Integer weeksOnChart;
-    private String playBreakdown;
     private List<String> playBreakdownItems;
     
     // Getters and setters
@@ -171,24 +169,12 @@ public class ChartEntryDTO {
         this.lastWeekPosition = lastWeekPosition;
     }
     
-    public Integer getLastWeekPlayCount() {
-        return lastWeekPlayCount;
-    }
-    
-    public void setLastWeekPlayCount(Integer lastWeekPlayCount) {
-        this.lastWeekPlayCount = lastWeekPlayCount;
-    }
-    
     public Integer getPeakPosition() {
         return peakPosition;
     }
     
     public void setPeakPosition(Integer peakPosition) {
         this.peakPosition = peakPosition;
-    }
-    
-    public Integer getTimesAtPeak() {
-        return timesAtPeak;
     }
     
     public void setTimesAtPeak(Integer timesAtPeak) {
@@ -199,24 +185,12 @@ public class ChartEntryDTO {
         return timesAtPeak;
     }
 
-    public void setWeeksAtPeak(Integer weeksAtPeak) {
-        this.timesAtPeak = weeksAtPeak;
-    }
-    
     public Integer getWeeksOnChart() {
         return weeksOnChart;
     }
     
     public void setWeeksOnChart(Integer weeksOnChart) {
         this.weeksOnChart = weeksOnChart;
-    }
-
-    public String getPlayBreakdown() {
-        return playBreakdown;
-    }
-
-    public void setPlayBreakdown(String playBreakdown) {
-        this.playBreakdown = playBreakdown;
     }
 
     public List<String> getPlayBreakdownItems() {

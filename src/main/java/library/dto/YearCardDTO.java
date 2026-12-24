@@ -57,12 +57,6 @@ public class YearCardDTO {
     private String topSongArtistName;
     private Integer topSongGenderId;
 
-    // Winning attributes
-    private Integer winningGenderId;
-    private String winningGenderName;
-    private Integer winningGenreId;
-    private String winningGenreName;
-
     // Getters and Setters
     public Integer getYear() {
         return year;
@@ -355,38 +349,6 @@ public class YearCardDTO {
 
     public void setTopSongGenderId(Integer topSongGenderId) {
         this.topSongGenderId = topSongGenderId;
-    }
-
-    public Integer getWinningGenderId() {
-        return winningGenderId;
-    }
-
-    public void setWinningGenderId(Integer winningGenderId) {
-        this.winningGenderId = winningGenderId;
-    }
-
-    public String getWinningGenderName() {
-        return winningGenderName;
-    }
-
-    public void setWinningGenderName(String winningGenderName) {
-        this.winningGenderName = winningGenderName;
-    }
-
-    public Integer getWinningGenreId() {
-        return winningGenreId;
-    }
-
-    public void setWinningGenreId(Integer winningGenreId) {
-        this.winningGenreId = winningGenreId;
-    }
-
-    public String getWinningGenreName() {
-        return winningGenreName;
-    }
-
-    public void setWinningGenreName(String winningGenreName) {
-        this.winningGenreName = winningGenreName;
     }
 
     // Computed male percentages (for sorting and display)

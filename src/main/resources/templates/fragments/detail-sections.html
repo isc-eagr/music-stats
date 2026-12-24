@@ -106,7 +106,7 @@
     </div>
 </section>
 
-<!-- One leader of a Number ones column (styles in top-lists.css): image, kind, name and plays; artists have no second name -->
+<!-- One leader of a Number ones column (styles in top-lists.css): image, kind, name and plays -->
 <th:block th:fragment="n1(x, kind, empty)">
     <a th:if="${x != null}" class="tf-n1-it" th:href="@{${x.href}}" th:title="${x.name} + (${x.artist != null} ? ' · ' + ${x.artist} : '') + ' · ' + ${x.plays} + ' plays'">
         <span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span>
@@ -115,7 +115,7 @@
         <small><th:block th:if="${x.artist != null}" th:text="${x.artist} + ' · '">Bad Bunny · </th:block><span class="dt-num" th:text="${x.plays}">412</span></small>
     </a>
     <div th:if="${x == null}" class="tf-n1-it is-empty">
-        <span class="tf-im" th:classappend="${kind == 'Artist'} ? 'is-artist' : (${kind == 'Album'} ? 'cover-ph-album' : 'cover-ph-song')"></span>
+        <span class="tf-im" th:classappend="${kind == 'Album'} ? 'cover-ph-album' : 'cover-ph-song'"></span>
         <span class="tf-n1-k" th:text="${kind}">Album</span>
         <small th:text="${empty}">No plays</small>
     </div>

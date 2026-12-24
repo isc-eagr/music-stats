@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Catalog detail page (genre, subgenre, language, ethnicity, country).
+   Library page: any combination of catalogs, genders and years.
    Builds on the detail page tokens (.dt-page, detail-general.css) and reuses the
    When you listen panels of the Plays tab (detail-plays.css).
    ========================================================================== */
@@ -68,9 +68,12 @@
     overflow-wrap: anywhere;
 }
 
+/* Several picks spell out a long title */
+.cd-hero h1.is-long { font-size: 30px; line-height: 1.15; }
+
 .cd-hero-sub { font-size: 13px; color: #9ca3af; }
-.cd-page .cd-hero-sub a, .cd-page .cd-eyebrow a { color: var(--ad-t); text-decoration: underline; text-decoration-color: var(--ad-tintb); text-underline-offset: 3px; }
-.cd-page .cd-hero-sub a:hover, .cd-page .cd-eyebrow a:hover { color: #fff; }
+.cd-page .cd-eyebrow a { color: var(--ad-t); text-decoration: underline; text-decoration-color: var(--ad-tintb); text-underline-offset: 3px; }
+.cd-page .cd-eyebrow a:hover { color: #fff; }
 
 /* Where it stands among its peers: big numbers, no pills */
 .cd-standing { display: flex; flex-wrap: wrap; align-items: stretch; }
@@ -128,7 +131,6 @@
 }
 
 .cd-tile.is-link .cd-tile-l { color: var(--ad-t); }
-.cd-tile-l .dt-ico { width: 12px; height: 12px; stroke-width: 2.4; }
 .cd-tile-v { font-size: 22px; font-weight: 700; line-height: 1; white-space: nowrap; }
 
 /* ── Cards ── */
@@ -208,7 +210,7 @@
 .cd-bar-pc { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 600; }
 .cd-bar-pc .is-m { color: #93c5fd; }
 .cd-bar-pc .is-f { color: #f9a8d4; }
-.cd-page a.cd-bar-pc, .cd-page .cd-bar-pc a { text-decoration: none; }
+.cd-page .cd-bar-pc a { text-decoration: none; }
 .cd-page .cd-bar-pc a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .cd-bar-n { font-size: 11px; font-weight: 600; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -357,7 +359,8 @@
 .cd-mix-t th:first-child, .cd-mix-t td:first-child { padding-left: 4px; text-align: left; }
 .cd-mix-t tbody tr:last-child td { border-bottom: 0; }
 .cd-mix-t tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
-.cd-mix-t td.cd-mn { width: 28%; max-width: 0; font-family: inherit; }
+/* The floor keeps names readable on phones when the comparison column squeezes the table (timeframes) */
+.cd-mix-t td.cd-mn { width: 28%; min-width: 174px; max-width: 0; font-family: inherit; }
 .cd-mix-t td.cd-mn > a, .cd-mix-t td.cd-mn > span:not(.cd-bbar) { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f2f2f4; }
 .cd-mix-t td.cd-mn .cd-bbar { margin-top: 5px; }
 .cd-mix-t tr.is-unset td.cd-mn > span:not(.cd-bbar) { color: #8b8b93; font-style: italic; }
@@ -419,17 +422,75 @@
 }
 .cd-more:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 
-/* ── Number ones by year: who held the #1 artist, one segment per reign ── */
-.cd-reigns-l { margin-top: 18px; }
-.cd-reigns { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
-.cd-page .cd-reigns a {
-    display: flex; flex-direction: column; gap: 2px; flex: 1 0 76px; min-width: 0; padding-top: 8px;
-    border-top: 5px solid var(--cd-o); font-size: 12px;
+/* ── Number ones by year: a row per year led by its images, all --h tall (2:3 artist photo, square covers) ── */
+.cd-ones-t { --h: 132px; width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.cd-ones-t thead th {
+    padding: 0 0 10px;
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #d4d6dc;
+    background: var(--ad-bg, #18181a);
 }
-.cd-page .cd-reigns a.is-m { border-color: var(--cd-m); }
-.cd-page .cd-reigns a.is-f { border-color: var(--cd-f); }
-.cd-reigns b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-reigns span { font-size: 11px; color: #9ca3af; }
+.cd-ones-t thead th:first-child { width: 88px; }
+.cd-ones-t thead small { margin-left: 6px; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #93c5fd; }
+.cd-ones-t tbody th, .cd-ones-t td { height: calc(var(--h) + 12px); padding: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); text-align: left; }
+.cd-ones-t tbody th a { font-size: 26px; font-weight: 700; }
+.cd-page .cd-ones-t tbody th a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cd-one {
+    --w: var(--h);
+    position: relative;
+    display: grid;
+    align-content: center;
+    gap: 6px;
+    height: calc(var(--h) + 12px);
+    box-sizing: border-box;
+    padding: 0 28px 0 calc(var(--w) + 16px);
+}
+.cd-ones-t td:nth-child(2) .cd-one { --w: calc(var(--h) * 2 / 3); }
+.cd-one .tf-im, .cd-one .tf-im.is-artist { position: absolute; left: 0; top: 6px; width: var(--w); height: var(--h); border-width: 3px; border-radius: 10px; }
+.cd-one .tf-im em { font-size: 40px; }
+.cd-one-n b, .cd-one-n small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.cd-one-n b { font-size: 16px; font-weight: 600; line-height: 1.25; }
+.cd-one-n small { margin-top: 3px; -webkit-line-clamp: 1; font-size: 13px; color: #9ca3af; }
+.cd-one-p { font-size: 18px; font-weight: 700; }
+.cd-one-b { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.cd-one-b i { display: block; height: 100%; border-radius: 3px; background: var(--cd-o); }
+.cd-one.is-m .cd-one-b i { background: var(--cd-m); }
+.cd-one.is-f .cd-one-b i { background: var(--cd-f); }
+.cd-page a.cd-one:hover .cd-one-n b { text-decoration: underline; text-underline-offset: 3px; }
+.cd-one-s { font-size: 13px; font-weight: 600; color: #93c5fd; }
+.cd-one-none { font-size: 13px; color: #8b8b93; }
+.cd-ones-more { display: none; }
+
+@media (min-width: 901px) and (max-width: 1300px) {
+    .cd-ones-t { --h: 104px; }
+    .cd-one { padding-right: 16px; }
+}
+
+/* Phone and small tablet: each image over its name and plays, every year with its own artist photo. --h makes the
+   three images fill the row next to the year */
+@media (max-width: 900px) {
+    /* clip, not mobile.css's hidden: a hidden page is a scroll box, which would trap the table and its floating header */
+    .container-wide.cd-page:has(.cd-ones) { overflow-x: clip; }
+    .cd-ones-t { --h: calc((100vw - 2 * var(--page-gutter) - 42px - 46px - 24px) * 3 / 8); }
+    .cd-ones-t thead th { padding-right: 8px; vertical-align: top; }
+    .cd-ones-t thead th:first-child { width: 46px; }
+    .cd-ones-t thead th:nth-child(2) { width: calc(var(--h) * 2 / 3 + 8px); }
+    .cd-ones-t thead small { display: block; margin: 2px 0 0; font-size: 11px; }
+    .cd-ones-t tbody th, .cd-ones-t td { height: auto; padding: 10px 0; vertical-align: top; }
+    .cd-ones-t tbody th a { font-size: 16px; }
+    .cd-one { display: block; height: auto; padding: 0 8px 0 0; }
+    .cd-one .tf-im, .cd-one .tf-im.is-artist { position: relative; top: 0; margin-bottom: 6px; }
+    .cd-one-n b { font-size: 12.5px; }
+    .cd-one-s { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; line-height: 1.3; }
+    .cd-one-p { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: #a1a1aa; }
+    .cd-one-n small, .cd-one-b { display: none; }
+    .cd-ones:not(.is-open) .is-late { display: none; }
+    .cd-ones-more { display: block; width: 100%; min-height: 44px; margin: 6px 0 0; }
+}
 
 /* ── New per year ── */
 .cd-new-bars { display: grid; gap: 6px; }
@@ -454,6 +515,10 @@
 @media (max-width: 760px) {
     .cd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .cd-hero h1 { font-size: 34px; }
+    .cd-hero h1.is-long { font-size: 23px; }
+    /* Two per row, all starting at the same edge */
+    .cd-standing { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+    .cd-stand { min-width: 0; padding: 0; border-left: 0; }
     .cd-peer-cols, .cd-when-grid, .cd-when-grid.is-pair, .cd-won-cols { grid-template-columns: minmax(0, 1fr); }
     .cd-won-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cd-won-years, .cd-new-bars { gap: 2px; }

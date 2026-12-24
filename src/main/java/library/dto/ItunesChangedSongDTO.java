@@ -7,8 +7,6 @@ package library.dto;
  */
 public class ItunesChangedSongDTO {
 
-    private String persistentId;
-    
     // Old values (from snapshot)
     private String oldArtist;
     private String oldAlbumArtist;
@@ -46,13 +44,11 @@ public class ItunesChangedSongDTO {
     public ItunesChangedSongDTO() {
     }
 
-    public ItunesChangedSongDTO(String persistentId,
-                                 String oldArtist, String oldAlbumArtist, String oldAlbum, String oldName, String oldGenre,
+    public ItunesChangedSongDTO(String oldArtist, String oldAlbumArtist, String oldAlbum, String oldName, String oldGenre,
                                  String newArtist, String newAlbumArtist, String newAlbum, String newName, String newGenre,
                                  Integer trackNumber, Integer year,
                                  boolean foundInDatabase, Long databaseSongId,
                                  Integer oldTotalTime, Integer newTotalTime) {
-        this.persistentId = persistentId;
         this.oldArtist = oldArtist;
         this.oldAlbumArtist = oldAlbumArtist;
         this.oldAlbum = oldAlbum;
@@ -143,7 +139,6 @@ public class ItunesChangedSongDTO {
     }
 
     // Getters
-    public String getPersistentId() { return persistentId; }
     public String getOldArtist() { return oldArtist; }
     public String getOldAlbumArtist() { return oldAlbumArtist; }
     public String getOldAlbum() { return oldAlbum; }
@@ -164,10 +159,4 @@ public class ItunesChangedSongDTO {
     public boolean isGenreChanged() { return genreChanged; }
     public boolean isFoundInDatabase() { return foundInDatabase; }
     public Long getDatabaseSongId() { return databaseSongId; }
-    public Integer getOldTotalTime() { return oldTotalTime; }
-    public Integer getNewTotalTime() { return newTotalTime; }
-
-    // Setters
-    public void setTrackNumber(Integer trackNumber) { this.trackNumber = trackNumber; }
-    public void setYear(Integer year) { this.year = year; }
 }

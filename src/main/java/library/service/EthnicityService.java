@@ -3,7 +3,6 @@ package library.service;
 import library.dto.EthnicityCardDTO;
 import library.entity.Ethnicity;
 import library.repository.EthnicityRepository;
-import library.repository.LookupRepository;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,14 +17,12 @@ import java.util.stream.Collectors;
 public class EthnicityService {
     
     private final EthnicityRepository ethnicityRepository;
-    private final LookupRepository lookupRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CatalogWinningPeriodService winningPeriodService;
     
-    public EthnicityService(EthnicityRepository ethnicityRepository, LookupRepository lookupRepository,
+    public EthnicityService(EthnicityRepository ethnicityRepository,
             JdbcTemplate jdbcTemplate, CatalogWinningPeriodService winningPeriodService) {
         this.ethnicityRepository = ethnicityRepository;
-        this.lookupRepository = lookupRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
@@ -463,10 +460,6 @@ public class EthnicityService {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    public Map<Integer, String> getEthnicities() {
-        return lookupRepository.getAllEthnicities();
     }
 
     /**

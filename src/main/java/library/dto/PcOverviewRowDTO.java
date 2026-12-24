@@ -18,7 +18,6 @@ public class PcOverviewRowDTO {
     private int daysOnCountdown;
     private int peakPosition;
     private int daysAtPeak;
-    private int rawVariantCount;
     private String genderClass;
     private int daysAtTop1;
     private int daysAtTop5;
@@ -150,14 +149,6 @@ public class PcOverviewRowDTO {
 
     public void setDaysAtPeak(int daysAtPeak) {
         this.daysAtPeak = daysAtPeak;
-    }
-
-    public int getRawVariantCount() {
-        return rawVariantCount;
-    }
-
-    public void setRawVariantCount(int rawVariantCount) {
-        this.rawVariantCount = rawVariantCount;
     }
 
     public String getGenderClass() {

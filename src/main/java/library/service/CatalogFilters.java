@@ -14,11 +14,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Filters that narrow the secondary catalog pages (the detail page and the Genres / Subgenres / Languages / Ethnicities /
- * Countries lists) to a slice: values of the catalogs (several values of one = any of them, different ones = all of them),
+ * What is picked in the selector bar of the Library page and of the Genres / Subgenres / Languages / Ethnicities /
+ * Countries lists, narrowing them to a slice: values of the catalogs (several values of one = any of them, different ones = all of them),
  * genders (Gender ids, song override first), release years (song date, else its album's) and listen years (play dates).
  *
  * Catalogs, genders and release years pick songs ({@link #songSql()} over Song s, Artist ar, Album al); listen years pick
@@ -31,11 +32,30 @@ public record CatalogFilters(Map<Dimension, List<String>> values, List<String> g
     public static final String RELEASE_EXPR = "CAST(strftime('%Y', COALESCE(s.release_date, al.release_date)) AS INTEGER)";
     public static final String LISTEN_EXPR = "CAST(strftime('%Y', p.play_date) AS INTEGER)";
 
-    /** One active filter value; {@code removeHref} is the page without it. {@code tone} is m / f for genders, else null. */
-    public record FilterChip(String group, String label, String tone, String removeHref) {}
-    public record FilterOption(String value, String label) {}
-    /** The values still addable for one filter, alphabetical (years in order). */
-    public record FilterGroup(String param, String label, List<FilterOption> options) {}
+    /** {@code tone} is m / f for genders, else null. */
+    public record Option(String value, String label, String tone, boolean checked) {}
+
+    /** One selector of the bar: every value of a measure (alphabetical, years newest first) with the picked ones checked. */
+    public record Selector(String param, String label, boolean years, List<Option> options) {
+        private static final int SEARCH_FROM = 13;
+
+        public List<Option> picked() {
+            return options.stream().filter(Option::checked).toList();
+        }
+
+        /** m / f when only that gender is picked. */
+        public String tone() {
+            List<Option> picked = picked();
+            return picked.size() == 1 ? picked.get(0).tone() : null;
+        }
+
+        public boolean searchable() {
+            return !years && options.size() >= SEARCH_FROM;
+        }
+    }
+
+    /** One picked value and the measure it belongs to. */
+    public record Pick(CatalogMeasure measure, String value) {}
 
     /** Names behind the filter values: lookup ids per catalog, countries, genders and the years that have data. */
     public record Lookups(Map<Dimension, Map<String, String>> names, Map<String, String> genders, List<String> countries,
@@ -66,15 +86,69 @@ public record CatalogFilters(Map<Dimension, List<String>> values, List<String> g
             return new Lookups(names, genders, countries, released.stream().filter(java.util.Objects::nonNull).toList(), listened);
         }
 
-        String label(Dimension d, String key) {
+        String label(CatalogMeasure m, String key) {
             if (key == null) return "Not set";
-            if (d.byName()) return key;
-            return names.get(d).getOrDefault(key, "Unknown");
+            if (m.isYear() || m.byName()) return key;
+            return (m.dimension() == null ? genders : names.get(m.dimension())).getOrDefault(key, "Unknown");
+        }
+
+        /** Every value of a measure that can be picked. */
+        private List<String> values(CatalogMeasure m) {
+            if (m == CatalogMeasure.RELEASE_YEAR) return releaseYears;
+            if (m == CatalogMeasure.LISTEN_YEAR) return listenYears;
+            return m.byName() ? countries : List.copyOf((m.dimension() == null ? genders : names.get(m.dimension())).keySet());
         }
     }
 
     public boolean isEmpty() {
         return values.isEmpty() && genders.isEmpty() && releaseYears.isEmpty() && listenYears.isEmpty();
+    }
+
+    /** The picked values of one measure. */
+    public List<String> picked(CatalogMeasure m) {
+        if (m == CatalogMeasure.GENDER) return genders;
+        if (m == CatalogMeasure.RELEASE_YEAR) return releaseYears;
+        if (m == CatalogMeasure.LISTEN_YEAR) return listenYears;
+        return values.getOrDefault(m.dimension(), List.of());
+    }
+
+    /** These filters with {@code m} set to only {@code value}. */
+    public CatalogFilters with(CatalogMeasure m, String value) {
+        List<String> one = List.of(value);
+        if (m == CatalogMeasure.GENDER) return new CatalogFilters(values, one, releaseYears, listenYears);
+        if (m == CatalogMeasure.RELEASE_YEAR) return new CatalogFilters(values, genders, one, listenYears);
+        if (m == CatalogMeasure.LISTEN_YEAR) return new CatalogFilters(values, genders, releaseYears, one);
+        Map<Dimension, List<String>> v = new EnumMap<>(Dimension.class);
+        v.putAll(values);
+        v.put(m.dimension(), one);
+        return new CatalogFilters(v, genders, releaseYears, listenYears);
+    }
+
+    /** Only {@code m}'s picks. */
+    public CatalogFilters only(CatalogMeasure m) {
+        List<String> none = List.of();
+        return new CatalogFilters(m.dimension() == null ? Map.of() : Map.of(m.dimension(), picked(m)), m == CatalogMeasure.GENDER ? genders : none,
+                m == CatalogMeasure.RELEASE_YEAR ? releaseYears : none, m == CatalogMeasure.LISTEN_YEAR ? listenYears : none);
+    }
+
+    /** The measures with something picked. */
+    public List<CatalogMeasure> measures() {
+        return CatalogMeasure.ALL.stream().filter(m -> !picked(m).isEmpty()).toList();
+    }
+
+    /** The picked value when there is exactly one on the whole page. */
+    public Optional<Pick> single() {
+        List<CatalogMeasure> on = measures();
+        return on.size() == 1 && picked(on.get(0)).size() == 1 ? Optional.of(new Pick(on.get(0), picked(on.get(0)).get(0))) : Optional.empty();
+    }
+
+    /** False when the picked release or listen years skip a year: the lists take one range, so they can't show the slice. */
+    public boolean linkable() {
+        return noGaps(releaseYears) && noGaps(listenYears);
+    }
+
+    private static boolean noGaps(List<String> years) {
+        return years.isEmpty() || Integer.parseInt(years.get(years.size() - 1)) - Integer.parseInt(years.get(0)) == years.size() - 1;
     }
 
     public boolean hasListenYears() {
@@ -158,7 +232,8 @@ public record CatalogFilters(Map<Dimension, List<String>> values, List<String> g
 
     /**
      * Artists / Albums / Songs list params for these filters, leaving out {@code skip} (a param the link sets itself).
-     * The lists take one date range, so several release or listen years become the range from the first to the last.
+     * The lists take one date range, so release and listen years become the range from the first to the last; only right
+     * when they are {@link #linkable()}.
      */
     public String listQuery(String skip) {
         List<String> parts = new ArrayList<>();
@@ -171,11 +246,11 @@ public record CatalogFilters(Map<Dimension, List<String>> values, List<String> g
             genders.forEach(g -> parts.add("gender=" + g));
             parts.add("genderMode=includes");
         }
-        if (!releaseYears.isEmpty()) {
+        if (!"releaseYear".equals(skip) && !releaseYears.isEmpty()) {
             parts.add("releaseDateMode=between&releaseDateFrom=" + releaseYears.get(0) + "-01-01&releaseDateTo="
                     + releaseYears.get(releaseYears.size() - 1) + "-12-31");
         }
-        if (!listenYears.isEmpty()) {
+        if (!"listenYear".equals(skip) && !listenYears.isEmpty()) {
             parts.add("listenedDateFrom=" + listenYears.get(0) + "-01-01&listenedDateTo=" + listenYears.get(listenYears.size() - 1) + "-12-31");
         }
         return String.join("&", parts);
@@ -211,74 +286,46 @@ public record CatalogFilters(Map<Dimension, List<String>> values, List<String> g
         return q.isEmpty() ? base : base + (base.contains("?") ? "&" : "?") + q;
     }
 
-    // ── Labels, chips and pickers ──
+    // ── Labels and selectors ──
 
-    /** One label per filter ("Rap / Trap", "Male", "released 2015", "listened 2020 / 2021"). */
+    /** One label per filter ("Rap / Trap", "Male", "released 2015", "listened 2020 / 2021"), the first few values of long ones. */
     public List<String> labels(Lookups l) {
         List<String> out = new ArrayList<>();
-        values.forEach((d, vals) -> out.add(vals.stream().map(v -> l.label(d, v)).collect(Collectors.joining(" / "))));
-        if (!genders.isEmpty()) out.add(genders.stream().map(l.genders()::get).collect(Collectors.joining(" / ")));
-        if (!releaseYears.isEmpty()) out.add("released " + String.join(" / ", releaseYears));
-        if (!listenYears.isEmpty()) out.add("listened " + String.join(" / ", listenYears));
+        values.keySet().forEach(d -> out.add(label(CatalogMeasure.of(d), l)));
+        if (!genders.isEmpty()) out.add(label(CatalogMeasure.GENDER, l));
+        if (!releaseYears.isEmpty()) out.add("released " + label(CatalogMeasure.RELEASE_YEAR, l));
+        if (!listenYears.isEmpty()) out.add("listened " + label(CatalogMeasure.LISTEN_YEAR, l));
         return out;
     }
 
-    /** A chip per value, each linking to {@code base} with every other filter kept. */
-    public List<FilterChip> chips(String base, Lookups l) {
-        List<FilterChip> out = new ArrayList<>();
-        values.forEach((d, vals) -> {
-            for (String v : vals) {
-                Map<Dimension, List<String>> rest = new EnumMap<>(values);
-                List<String> left = without(vals, v);
-                if (left.isEmpty()) rest.remove(d); else rest.put(d, left);
-                out.add(new FilterChip(d.label, l.label(d, v), null,
-                        new CatalogFilters(rest, genders, releaseYears, listenYears).href(base)));
-            }
-        });
-        for (String g : genders) {
-            int b = CatalogDetailService.bucket(l.genders().get(g));
-            out.add(new FilterChip("Gender", l.genders().get(g), b == 0 ? "m" : b == 1 ? "f" : null,
-                    new CatalogFilters(values, without(genders, g), releaseYears, listenYears).href(base)));
-        }
-        for (String y : releaseYears) {
-            out.add(new FilterChip("Released", y, null, new CatalogFilters(values, genders, without(releaseYears, y), listenYears).href(base)));
-        }
-        for (String y : listenYears) {
-            out.add(new FilterChip("Listened", y, null, new CatalogFilters(values, genders, releaseYears, without(listenYears, y)).href(base)));
+    /** The picked values of one measure: "Rap / Trap", or "Rap / Trap / Pop + 2 more" past the third. */
+    public String label(CatalogMeasure m, Lookups l) {
+        List<String> picked = picked(m);
+        return picked.stream().limit(3).map(v -> l.label(m, v)).collect(Collectors.joining(" / "))
+                + (picked.size() > 3 ? " + " + (picked.size() - 3) + " more" : "");
+    }
+
+    /** A selector per measure but {@code page}'s own (null = all of them), leaving out measures without values. */
+    public List<Selector> selectors(Dimension page, Lookups l) {
+        List<Selector> out = new ArrayList<>();
+        for (CatalogMeasure m : CatalogMeasure.ALL) {
+            if (page != null && m.dimension() == page) continue;
+            List<String> picked = picked(m);
+            List<Option> options = l.values(m).stream().filter(v -> l.label(m, v) != null)
+                    .map(v -> new Option(v, l.label(m, v), m == CatalogMeasure.GENDER ? tone(l.label(m, v)) : null, picked.contains(v)))
+                    .sorted(m.isYear() ? Comparator.comparingInt((Option o) -> -Integer.parseInt(o.value()))
+                            : Comparator.comparing(Option::label, String.CASE_INSENSITIVE_ORDER)).toList();
+            if (!options.isEmpty()) out.add(new Selector(m.param(), m.label(), m.isYear(), options));
         }
         return out;
     }
 
-    /** Every catalog but {@code page} (null = all of them), then Gender, Release year and Listen year, without picked values. */
-    public List<FilterGroup> groups(Dimension page, Lookups l) {
-        List<FilterGroup> out = new ArrayList<>();
-        for (Dimension d : Dimension.values()) {
-            if (d == page) continue;
-            List<String> picked = values.getOrDefault(d, List.of());
-            List<FilterOption> options = (d.byName() ? l.countries().stream().map(c -> new FilterOption(c, c))
-                    : l.names().get(d).entrySet().stream().map(e -> new FilterOption(e.getKey(), e.getValue())))
-                    .filter(o -> !picked.contains(o.value()) && o.label() != null)
-                    .sorted(Comparator.comparing(FilterOption::label, String.CASE_INSENSITIVE_ORDER)).toList();
-            out.add(new FilterGroup(d.param, d.label, options));
-        }
-        out.add(new FilterGroup("gender", "Gender", l.genders().entrySet().stream()
-                .filter(e -> !genders.contains(e.getKey()) && e.getValue() != null)
-                .map(e -> new FilterOption(e.getKey(), e.getValue()))
-                .sorted(Comparator.comparing(FilterOption::label, String.CASE_INSENSITIVE_ORDER)).toList()));
-        out.add(new FilterGroup("releaseYear", "Release year", years(l.releaseYears(), releaseYears)));
-        out.add(new FilterGroup("listenYear", "Listen year", years(l.listenYears(), listenYears)));
-        return out;
-    }
-
-    private static List<FilterOption> years(List<String> all, List<String> picked) {
-        return all.stream().filter(y -> !picked.contains(y)).map(y -> new FilterOption(y, y)).toList();
+    private static String tone(String gender) {
+        int b = CatalogDetailService.bucket(gender);
+        return b == 0 ? "m" : b == 1 ? "f" : null;
     }
 
     // ── Helpers ──
-
-    private static List<String> without(List<String> list, String value) {
-        return list.stream().filter(x -> !x.equals(value)).toList();
-    }
 
     private static List<String> sorted(List<String> years) {
         return years.stream().sorted(Comparator.comparingInt(Integer::parseInt)).toList();

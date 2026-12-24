@@ -161,7 +161,7 @@
 
     function renderSlots(list) {
         const body = lists[list];
-        body.querySelectorAll('tr.pd-slot, tr.pd-empty').forEach(row => row.remove());
+        body.querySelectorAll('tr.pd-slot').forEach(row => row.remove());
         const count = rows(list).length;
         const start = parseInt(body.dataset.pdStart || '1', 10);
         const open = maxOf[list] - count;
@@ -297,7 +297,7 @@
 
     function add(list, item) {
         const body = lists[list];
-        const firstSlot = body.querySelector('tr.pd-slot, tr.pd-empty');
+        const firstSlot = body.querySelector('tr.pd-slot');
         const html = newRowHtml(list, item);
         if (firstSlot) firstSlot.insertAdjacentHTML('beforebegin', html); else body.insertAdjacentHTML('beforeend', html);
         const row = rows(list).find(r => r.dataset.id === String(item.id));

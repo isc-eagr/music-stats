@@ -551,7 +551,7 @@ class TemplateContractTest {
         assertThat(detail.select("#artistAlbums .dt-shelf .dt-album-len")).hasSize(1);
         assertThat(detail.select("#artistAlbums .dt-shelf .dt-album-metric [data-metric]"))
                 .extracting(e -> e.attr("data-metric"))
-                .contains("primaryplays", "legacyplays", "releasedate", "firstlistened", "lastlistened", "timelistened");
+                .contains("primaryplays", "legacyplays", "releasedate", "firstlistened", "lastlistened", "lastfulllisten", "timelistened");
         assertThat(Files.readString(Path.of("src/main/resources/static/js/detail-sort.js"), StandardCharsets.UTF_8))
                 .contains("root.dataset.activeSort = state.key");
 

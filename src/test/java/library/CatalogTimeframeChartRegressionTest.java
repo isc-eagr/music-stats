@@ -8,7 +8,6 @@ import library.dto.TimeframeResultDTO;
 import library.repository.ChartEntryRepository;
 import library.repository.ChartRepository;
 import library.repository.GenreRepository;
-import library.repository.LookupRepository;
 import library.service.AppConfigService;
 import library.service.CatalogWinningPeriodService;
 import library.service.ChartService;
@@ -34,7 +33,6 @@ class CatalogTimeframeChartRegressionTest {
     void genderCatalogAggregatesEffectiveGenderCountsAndTopItems() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             GenderService service = new GenderService(
-                    new LookupRepository(db.jdbcTemplate),
                     db.jdbcTemplate,
                     new CatalogWinningPeriodService(db.jdbcTemplate));
 
@@ -69,7 +67,6 @@ class CatalogTimeframeChartRegressionTest {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             GenreService service = new GenreService(
                     mock(GenreRepository.class),
-                    new LookupRepository(db.jdbcTemplate),
                     db.jdbcTemplate,
                     new CatalogWinningPeriodService(db.jdbcTemplate));
 

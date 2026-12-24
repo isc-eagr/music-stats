@@ -116,7 +116,7 @@ class ImportPageStateTest {
     @Test
     void runLogEntriesSplitIntoDayAndTimeForTheRunHistory() {
         PlayAutomationStateService.AutomationRunLogEntry entry = new PlayAutomationStateService.AutomationRunLogEntry(
-                1L, "22/11/2026 21:40:12", "22/11/2026 21:40:16", "SUCCESS", "ok", 600, 6, 0, 1006, 1006);
+                "22/11/2026 21:40:12", "SUCCESS", "ok", 6, 0, 1006, 1006);
 
         assertThat(entry.getRunDay()).isEqualTo("22/11/2026");
         assertThat(entry.getRunTime()).isEqualTo("21:40");
@@ -128,7 +128,7 @@ class ImportPageStateTest {
         assertThat(PlayAutomationStateService.AutomationRunLogEntry.dayLabel("19/11/2026", today)).isEqualTo("19/11/2026");
 
         PlayAutomationStateService.AutomationRunLogEntry error = new PlayAutomationStateService.AutomationRunLogEntry(
-                2L, null, null, "ERROR", "failed", 600, 0, 0, null, null);
+                null, "ERROR", "failed", 0, 0, null, null);
         assertThat(error.getRunDay()).isEmpty();
         assertThat(error.getRunTime()).isEmpty();
         assertThat(error.getSyncDifference()).isNull();

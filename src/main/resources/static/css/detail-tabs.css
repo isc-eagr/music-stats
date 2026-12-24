@@ -118,12 +118,6 @@
     border-bottom-color: #3b82f6;
 }
 
-/* Override detail-right-section when tabs are present */
-.detail-grid .detail-tabs + .detail-right-section {
-    grid-column: 2;
-    margin-top: 0;
-}
-
 @media (max-width: 1200px) {
     .toggles-container {
         gap: var(--detail-toggle-container-gap-compact, var(--detail-toggle-container-gap, 16px));
@@ -213,10 +207,6 @@
         gap: 12px;
     }
     
-    .detail-grid .detail-tabs + .detail-right-section,
-    .detail-grid .detail-tabs ~ .detail-content-section {
-        grid-column: 1;
-    }
 }
 
 @media (max-width: 768px) {
@@ -286,9 +276,4 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-}
-
-/* Content section when following tabs */
-.detail-grid .detail-tabs ~ .detail-content-section {
-    grid-column: 2;
 }

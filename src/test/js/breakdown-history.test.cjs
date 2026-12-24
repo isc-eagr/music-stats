@@ -23,6 +23,8 @@ class Element {
     createTBody() { this.body = new Element(); this.append(this.body); return this.body; }
 }
 
+// The measure colours of css/global.css
+const MEASURE_COLORS = { '--mc-genre': '#c4b5fd', '--mc-ethnicity': '#fde047', '--mc-language': '#5eead4', '--mc-country': '#e8c49a' };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function setup(data, options = {}) {
     const defaults = { breakdown: 'gender', measure: 'plays', mode: 'cumulative', interval: 'month', year: '',
@@ -36,7 +38,7 @@ function setup(data, options = {}) {
     const requests = [];
     const document = { getElementById: get, createElement: () => new Element(), createTextNode: text => text, body: new Element() };
     const context = { document, URLSearchParams, AbortController,
-        getComputedStyle: () => ({ getPropertyValue: () => '#fff' }),
+        getComputedStyle: () => ({ getPropertyValue: name => MEASURE_COLORS[name] || '#fff' }),
         requestAnimationFrame: callback => { callback(); return 1; },
         Chart: class { constructor(canvas, config) { charts.push(config); } destroy() {} },
         fetch: (url, options) => {
@@ -48,8 +50,8 @@ function setup(data, options = {}) {
     context.Chart.helpers = { getRelativePosition: event => event };
     context.window = context;
     vm.createContext(context);
-    // The page loads the shared Chart.js helpers (ShareChartCore) before the breakdown script
-    for (const file of ['share-chart-core.js', 'breakdown-history.js']) {
+    // The page loads the measure colours and the shared Chart.js helpers (ShareChartCore) before the breakdown script
+    for (const file of ['measure-colors.js', 'share-chart-core.js', 'breakdown-history.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js', file), 'utf8'), context);
     }
     return { get: name => get(`history-${name}`), charts, requests, interaction: context.Chart.Interaction.modes,

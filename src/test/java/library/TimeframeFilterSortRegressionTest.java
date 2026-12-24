@@ -141,6 +141,24 @@ class TimeframeFilterSortRegressionTest {
     }
 
     @Test
+    void pagePastTheEndStillReportsTheFullCount() {
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            for (String periodType : List.of("days", "weeks", "months", "seasons", "years", "decades")) {
+                Map<String, Object> filters = mapOf("periodType", periodType, "playsMin", 1, "malePlayPctMin", 1.0);
+                long expected = timeframes(db, filters).getTotalCount();
+
+                Map<String, Object> pastTheEnd = mapOf("periodType", periodType, "playsMin", 1, "malePlayPctMin", 1.0,
+                        "page", 500);
+                TimeframeResultDTO result = timeframes(db, pastTheEnd);
+
+                assertThat(expected).as(periodType).isPositive();
+                assertThat(result.getTimeframes()).as(periodType).isEmpty();
+                assertThat(result.getTotalCount()).as(periodType).isEqualTo(expected);
+            }
+        }
+    }
+
+    @Test
     void maleCountAndAccountSortsOrderPeriodsInBothDirections() {
         Map<String, java.util.function.Function<TimeframeCardDTO, Number>> sorts = Map.of(
                 "primary_plays", TimeframeCardDTO::getVatitoPlayCount,

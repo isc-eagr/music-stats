@@ -15,23 +15,6 @@ function loadFilters(search) {
     return { filters: window.overviewFilters, destination: () => destination };
 }
 
-test('paging and export retain repeated values and modes without changing requested page or sort', () => {
-    const { filters } = loadFilters('?artist=1&artist=2&artistMode=excludes&includeFeaturedSongs=true&totalChartSpan=5&totalChartSpanTo=10&totalChartSpanMode=between&topSong=3&q=music');
-    for (const endpoint of ['data', 'song-export']) {
-        const url = new URL('http://localhost/charts/weekly/overview/' + endpoint + '?page=2&sort=song&dir=asc');
-        filters.appendTo(url);
-        assert.deepEqual(url.searchParams.getAll('artist'), ['1', '2']);
-        assert.equal(url.searchParams.get('artistMode'), 'excludes');
-        assert.equal(url.searchParams.get('includeFeaturedSongs'), 'true');
-        assert.equal(url.searchParams.get('totalChartSpanTo'), '10');
-        assert.equal(url.searchParams.get('totalChartSpanMode'), 'between');
-        assert.equal(url.searchParams.get('topSong'), '3');
-        assert.equal(url.searchParams.get('q'), 'music');
-        assert.equal(url.searchParams.get('page'), '2');
-        assert.equal(url.searchParams.get('sort'), 'song');
-    }
-});
-
 test('reset clears values, modes, search, thresholds and paging while preserving the overview settings', () => {
     const state = loadFilters('?overviewTab=artist&artist=1&artistMode=excludes&includeFeaturedSongs=true&topSong=3&q=music&page=2&sort=songs&dir=desc&includeFeatured=true');
     state.filters.reset();
@@ -40,14 +23,4 @@ test('reset clears values, modes, search, thresholds and paging while preserving
     assert.equal(result.searchParams.get('includeFeatured'), 'true');
     assert.equal(result.searchParams.get('sort'), 'songs');
     for (const name of ['artist', 'artistMode', 'includeFeaturedSongs', 'topSong', 'q', 'page']) assert.equal(result.searchParams.has(name), false);
-});
-
-test('reusing a URL cannot duplicate filters or retain cleared values', () => {
-    const { filters } = loadFilters('?artist=1');
-    const url = new URL('http://localhost/data?artist=2&totalChartSpan=5&q=old');
-    filters.appendTo(url);
-    filters.appendTo(url);
-    assert.deepEqual(url.searchParams.getAll('artist'), ['1']);
-    assert.equal(url.searchParams.has('totalChartSpan'), false);
-    assert.equal(url.searchParams.has('q'), false);
 });

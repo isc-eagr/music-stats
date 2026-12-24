@@ -30,7 +30,7 @@ public final class ArtistGeneralSummaries {
 
     /** Totals for the songs that are not on any album (featured-on songs excluded). */
     public record NoAlbumSummary(int songCount, int primaryPlays, int legacyPlays, int totalPlays,
-                                 long listeningSeconds, String listeningTime,
+                                 String listeningTime,
                                  String firstListened, String lastListened) {
     }
 
@@ -67,7 +67,7 @@ public final class ArtistGeneralSummaries {
         if (count == 0) {
             return null;
         }
-        return new NoAlbumSummary(count, primary, legacy, total, seconds,
+        return new NoAlbumSummary(count, primary, legacy, total,
                 seconds > 0 ? TimeFormatUtils.formatTime(seconds) : null, firstLabel, lastLabel);
     }
 

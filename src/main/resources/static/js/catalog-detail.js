@@ -1,6 +1,6 @@
-/* Catalog detail page: switches the Over the years chart and its year pills between artists, albums, songs, plays
-   and time listened, New per year between artists, albums and songs, and opens the full Months won list (the filter
-   strip is js/catalog-slice.js). */
+/* Library page: switches the Over the years chart and its year pills between artists, albums, songs, plays
+   and time listened, New per year between artists, albums and songs, and opens the full Months won list and, on a
+   phone, the older years of Number ones by year (the selector bar is js/catalog-slice.js). */
 (function () {
     'use strict';
 
@@ -42,7 +42,18 @@
         });
     }
 
+    function initOnes(card) {
+        const btn = card.querySelector('[data-cd-ones-btn]');
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+            const open = card.classList.toggle('is-open');
+            btn.setAttribute('aria-expanded', String(open));
+            btn.textContent = open ? 'Show less' : btn.dataset.more;
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('[data-cd-ones]').forEach(initOnes);
         document.querySelectorAll('[data-cd-years]').forEach(initYears);
         document.querySelectorAll('[data-cd-new]').forEach(initNew);
         document.querySelectorAll('[data-cd-more]').forEach(initMore);

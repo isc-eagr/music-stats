@@ -7,6 +7,7 @@ import library.dto.ArtistStatsRow;
 import library.dto.CatalogBreakdownCounts;
 import library.dto.SongStatsQuery;
 import library.dto.SongStatsRow;
+import library.repository.SongRepository.VersionView;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -294,7 +295,7 @@ class CatalogListCountConsistencyTest {
                 q.firstListenedDate(), q.firstListenedDateFrom(), q.firstListenedDateTo(), q.firstListenedDateMode(),
                 q.lastListenedDate(), q.lastListenedDateFrom(), q.lastListenedDateTo(), q.lastListenedDateMode(),
                 q.listenedDateFrom(), q.listenedDateTo(), q.organized(), q.imageCountMin(), q.imageCountMax(),
-                q.hasFeaturedArtists(), q.isBand(), q.itunesIdsJson(), q.inItunes(), q.ageMin(), q.ageMax(), q.ageMode(),
+                q.hasFeaturedArtists(), q.isBand(), q.itunesIdsJson(), q.inItunes(), q.ageMin(), q.ageMax(),
                 q.ageAtReleaseMin(), q.ageAtReleaseMax(), q.birthDate(), q.birthDateFrom(), q.birthDateTo(), q.birthDateMode(),
                 q.deathDate(), q.deathDateFrom(), q.deathDateTo(), q.deathDateMode(), q.playCountMin(), q.playCountMax(),
                 q.songCountMin(), q.songCountMax(), q.lengthMin(), q.lengthMax(), q.lengthMode(), q.weeklyChartPeak(),
@@ -316,7 +317,7 @@ class CatalogListCountConsistencyTest {
                 q.firstListenedDate(), q.firstListenedDateFrom(), q.firstListenedDateTo(), q.firstListenedDateMode(),
                 q.lastListenedDate(), q.lastListenedDateFrom(), q.lastListenedDateTo(), q.lastListenedDateMode(),
                 q.listenedDateFrom(), q.listenedDateTo(), q.organized(), q.imageCountMin(), q.imageCountMax(),
-                q.hasFeaturedArtists(), q.isBand(), q.ageMin(), q.ageMax(), q.ageMode(), q.ageAtReleaseMin(),
+                q.hasFeaturedArtists(), q.isBand(), q.ageMin(), q.ageMax(), q.ageAtReleaseMin(),
                 q.ageAtReleaseMax(), q.birthDate(), q.birthDateFrom(), q.birthDateTo(), q.birthDateMode(),
                 q.deathDate(), q.deathDateFrom(), q.deathDateTo(), q.deathDateMode(), q.itunesIdsJson(), q.inItunes(),
                 q.playCountMin(), q.playCountMax(), q.songCountMin(), q.songCountMax(), q.lengthMin(), q.lengthMax(),
@@ -332,50 +333,10 @@ class CatalogListCountConsistencyTest {
     }
 
     private static long countSongs(TestDatabaseSupport db, SongStatsQuery q) {
-        return db.songRepository.countSongsWithFilters(q.name(), q.artistName(), q.featuredArtistIds(), q.albumName(), q.genreIds(), q.genreMode(),
-                q.subgenreIds(), q.subgenreMode(), q.languageIds(), q.languageMode(), q.genderIds(), q.genderMode(),
-                q.ethnicityIds(), q.ethnicityMode(), q.countries(), q.countryMode(), q.tagIds(), q.tagMode(),
-                q.accounts(), q.accountMode(), q.releaseDate(), q.releaseDateFrom(), q.releaseDateTo(), q.releaseDateMode(),
-                q.firstListenedDate(), q.firstListenedDateFrom(), q.firstListenedDateTo(), q.firstListenedDateMode(),
-                q.lastListenedDate(), q.lastListenedDateFrom(), q.lastListenedDateTo(), q.lastListenedDateMode(),
-                q.listenedDateFrom(), q.listenedDateTo(), q.organized(), q.imageCountMin(), q.imageCountMax(),
-                q.hasFeaturedArtists(), q.isBand(), q.isSingle(), q.itunesIdsJson(), q.inItunes(), q.ageMin(),
-                q.ageMax(), q.ageMode(), q.ageAtReleaseMin(), q.ageAtReleaseMax(), q.birthDate(), q.birthDateFrom(),
-                q.birthDateTo(), q.birthDateMode(), q.deathDate(), q.deathDateFrom(), q.deathDateTo(), q.deathDateMode(),
-                q.playCountMin(), q.playCountMax(), q.trackNumber(), q.trackNumberMode(), q.lengthMin(), q.lengthMax(),
-                q.lengthMode(), q.weeklyChartPeak(), q.weeklyChartPeakMode(), q.weeklyChartWeeks(),
-                q.weeklyChartPeakWeeks(), q.weeklyChartPeakWeeksMode(), q.weeklyChartDateFrom(), q.weeklyChartDateTo(),
-                q.weeklyChartSeason(), q.trlPeak(), q.trlPeakMode(), q.trlDays(), q.trlDaysAtPeak(),
-                q.trlDaysAtPeakMode(), q.trlDateFrom(), q.trlDateTo(), q.vatosCuntdownPeak(),
-                q.vatosCuntdownPeakMode(), q.vatosCuntdownDays(), q.vatosCuntdownDaysAtPeak(),
-                q.vatosCuntdownDaysAtPeakMode(), q.vatosCuntdownDateFrom(), q.vatosCuntdownDateTo(),
-                q.billboardPeak(), q.billboardPeakMode(), q.billboardWeeks(), q.billboardWeeksAtPeak(),
-                q.billboardWeeksAtPeakMode(), q.billboardDateFrom(), q.billboardDateTo(), q.seasonalChartPeak(),
-                q.seasonalChartSeasons(), q.seasonalChartDateFrom(), q.seasonalChartDateTo(), q.seasonalChartSeason(),
-                q.yearlyChartPeak(), q.yearlyChartYears(), q.yearlyChartDateFrom(), q.yearlyChartDateTo());
+        return db.songRepository.countSongsWithFilters(q, VersionView.SEPARATE);
     }
 
     private static CatalogBreakdownCounts countSongBreakdowns(TestDatabaseSupport db, SongStatsQuery q) {
-        return db.songRepository.countSongBreakdownsWithFilters(q.name(), q.artistName(), q.featuredArtistIds(), q.albumName(), q.genreIds(),
-                q.genreMode(), q.subgenreIds(), q.subgenreMode(), q.languageIds(), q.languageMode(), q.genderIds(),
-                q.genderMode(), q.ethnicityIds(), q.ethnicityMode(), q.countries(), q.countryMode(), q.tagIds(),
-                q.tagMode(), q.accounts(), q.accountMode(), q.releaseDate(), q.releaseDateFrom(), q.releaseDateTo(),
-                q.releaseDateMode(), q.firstListenedDate(), q.firstListenedDateFrom(), q.firstListenedDateTo(),
-                q.firstListenedDateMode(), q.lastListenedDate(), q.lastListenedDateFrom(), q.lastListenedDateTo(),
-                q.lastListenedDateMode(), q.listenedDateFrom(), q.listenedDateTo(), q.organized(), q.imageCountMin(),
-                q.imageCountMax(), q.hasFeaturedArtists(), q.isBand(), q.isSingle(), q.ageMin(), q.ageMax(), q.ageMode(),
-                q.ageAtReleaseMin(), q.ageAtReleaseMax(), q.birthDate(), q.birthDateFrom(), q.birthDateTo(),
-                q.birthDateMode(), q.deathDate(), q.deathDateFrom(), q.deathDateTo(), q.deathDateMode(),
-                q.itunesIdsJson(), q.inItunes(), q.playCountMin(), q.playCountMax(), q.trackNumber(), q.trackNumberMode(),
-                q.lengthMin(), q.lengthMax(), q.lengthMode(), q.weeklyChartPeak(), q.weeklyChartPeakMode(),
-                q.weeklyChartWeeks(), q.weeklyChartPeakWeeks(), q.weeklyChartPeakWeeksMode(), q.weeklyChartDateFrom(),
-                q.weeklyChartDateTo(), q.weeklyChartSeason(), q.trlPeak(), q.trlPeakMode(), q.trlDays(),
-                q.trlDaysAtPeak(), q.trlDaysAtPeakMode(), q.trlDateFrom(), q.trlDateTo(), q.vatosCuntdownPeak(),
-                q.vatosCuntdownPeakMode(), q.vatosCuntdownDays(), q.vatosCuntdownDaysAtPeak(),
-                q.vatosCuntdownDaysAtPeakMode(), q.vatosCuntdownDateFrom(), q.vatosCuntdownDateTo(),
-                q.billboardPeak(), q.billboardPeakMode(), q.billboardWeeks(), q.billboardWeeksAtPeak(),
-                q.billboardWeeksAtPeakMode(), q.billboardDateFrom(), q.billboardDateTo(), q.seasonalChartPeak(),
-                q.seasonalChartSeasons(), q.seasonalChartDateFrom(), q.seasonalChartDateTo(), q.seasonalChartSeason(),
-                q.yearlyChartPeak(), q.yearlyChartYears(), q.yearlyChartDateFrom(), q.yearlyChartDateTo());
+        return db.songRepository.countSongBreakdownsWithFilters(q, VersionView.SEPARATE);
     }
 }

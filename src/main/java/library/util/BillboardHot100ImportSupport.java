@@ -658,7 +658,7 @@ public final class BillboardHot100ImportSupport {
         return new ImportReport(chartCount, entryCount, preservedLinks);
     }
 
-    private static ParsedChart parseChart(JsonParser parser) throws IOException {
+    private static ParsedChart parseChart(JsonParser parser) {
         if (parser.currentToken() != JsonToken.START_OBJECT) {
             parser.skipChildren();
             return null;
@@ -696,7 +696,7 @@ public final class BillboardHot100ImportSupport {
         return new ParsedChart(chartDate, entries);
     }
 
-    private static ParsedEntry parseEntry(JsonParser parser) throws IOException {
+    private static ParsedEntry parseEntry(JsonParser parser) {
         if (parser.currentToken() != JsonToken.START_OBJECT) {
             parser.skipChildren();
             return null;

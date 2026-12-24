@@ -1,6 +1,5 @@
 package library.service;
 
-import library.service.CatalogDetailService.Dimension;
 import library.service.TimeframeDetailService.Leader;
 import library.util.CoverUrls;
 import library.util.MeasureColors;
@@ -19,8 +18,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The cards of a catalog detail page that go period by period: the days, weeks, months, seasons and years the item won,
- * its number ones per year and the artists, albums and songs first played each year.
+ * The cards of the Library page that go period by period: the days, weeks, months, seasons and years a value won, the
+ * number ones per year and the artists, albums and songs first played each year.
  */
 public final class CatalogPeriods {
 
@@ -43,11 +42,15 @@ public final class CatalogPeriods {
     public record WonRow(String name, String href, String won, String share, int barPct, String color, boolean self, boolean more) {}
     public record Won(List<WonTile> tiles, List<WonYear> years, List<WonRow> rows, int moreCount, String neverNote) {}
 
-    /** A year's most played artist, album and song of the catalog, newest year first. */
-    public record YearOnes(String label, String href, Leader artist, Leader album, Leader song) {}
-    /** Consecutive years with the same #1 artist; {@code years} is the segment's width. */
-    public record Reign(String name, String href, String gender, String label, int years, String title) {}
-    public record NumberOnes(String note, List<YearOnes> years, List<Reign> reigns) {}
+    /** A year's most played artist, album or song, with its bar in % of the best year of that column. */
+    public record One(Leader top, int barPct) {}
+    /**
+     * A year's #1s, null where nothing was played. {@code streak} is how many calendar years in a row its artist was #1,
+     * set on the newest of them; 0 on the others and without a streak.
+     */
+    public record YearOnes(String label, String href, One artist, One album, One song, int streak) {}
+    /** Newest year first; the males are how many of each column's #1s are male ("14 of 21 male"). */
+    public record NumberOnes(String artistMales, String albumMales, String songMales, List<YearOnes> years) {}
 
     /** One year's bar: heights in % of the best year, bottom to top male, other, female. */
     public record NewBar(String label, String value, int malePct, int otherPct, int femalePct, String href, String title) {}
@@ -91,10 +94,10 @@ public final class CatalogPeriods {
     // ── Periods won ──
 
     /**
-     * {@code daily} holds every peer's plays per day, already narrowed to the page's filters. A tie goes to the lowest id
+     * {@code daily} holds every peer's plays per day. A tie goes to the lowest id
      * (or first name), and weeks are cut at the turn of the year, both as the Winning columns of the catalog lists count them.
      */
-    static Won won(Dimension dim, String key, Map<LocalDate, Map<String, Long>> daily, int peers, Function<String, String> name, LocalDate today) {
+    static Won won(CatalogMeasure of, String key, Map<LocalDate, Map<String, Long>> daily, int peers, Function<String, String> name, LocalDate today) {
         if (daily.isEmpty()) return null;
         TreeMap<LocalDate, Map<String, Long>> days = new TreeMap<>(daily);
         Map<String, TreeMap<LocalDate, String>> winners = new HashMap<>();   // type -> first day of each period -> winner
@@ -137,14 +140,24 @@ public final class CatalogPeriods {
         for (int i = 0; i < ranked.size(); i++) {
             var e = ranked.get(i);
             boolean self = e.getKey().equals(key);
-            rows.add(new WonRow(name.apply(e.getKey()), dim.detailHref(e.getKey()), fmt(e.getValue()),
+            rows.add(new WonRow(name.apply(e.getKey()), of.href(e.getKey()), fmt(e.getValue()),
                     CatalogDetailService.pct2(e.getValue(), months.size()) + "%", bar(e.getValue(), max),
-                    MeasureColors.shade(dim.param, i, ranked.size()), self, i >= WON_SHOWN && !self));
+                    color(of, name.apply(e.getKey()), i, ranked.size()), self, i >= WON_SHOWN && !self));
         }
         long never = peers - winnersCount;
-        String noun = (never == 1 ? dim.label : dim.plural).toLowerCase(Locale.ROOT);
+        String noun = (never == 1 ? of.label() : of.plural()).toLowerCase(Locale.ROOT);
         return new Won(tiles, years, rows, (int) rows.stream().filter(WonRow::more).count(),
                 never <= 0 ? null : fmt(never) + " " + noun + " never won a month");
+    }
+
+    /** Genders keep their blue / pink; the other measures shade their own colour (grey for release years). */
+    private static String color(CatalogMeasure of, String name, int rank, int count) {
+        if (of != CatalogMeasure.GENDER) return MeasureColors.shade(of.param(), rank, count);
+        return switch (CatalogDetailService.bucket(name)) {
+            case 0 -> "#60a5fa";
+            case 1 -> "#f472b6";
+            default -> MeasureColors.OTHER;
+        };
     }
 
     private static void count(Map<Integer, int[]> perYear, LocalDate d, int slot, boolean won) {
@@ -235,48 +248,51 @@ public final class CatalogPeriods {
 
     static NumberOnes numberOnes(Map<Integer, YearTally> years, Function<Integer, Info> artists, Function<Integer, Info> albums,
                                  Function<Integer, Info> songs) {
-        List<YearOnes> out = new ArrayList<>();
-        List<Reign> reigns = new ArrayList<>();
+        TreeMap<Integer, Top[]> tops = new TreeMap<>(Comparator.reverseOrder());
         int[] male = new int[3], of = new int[3];
-        Integer reigning = null;
-        int since = 0, count = 0;
-        for (var e : new TreeMap<>(years).entrySet()) {
-            int y = e.getKey();
-            YearTally t = e.getValue();
+        long[] best = new long[3];
+        years.forEach((y, t) -> {
             Integer artist = Tally.top(t.artists), album = Tally.top(t.albums), songKey = Tally.top(t.songs);
             Integer song = songKey == null ? null : Tally.top(t.versions.get(songKey));
-            Leader[] top = {leader(artist, artist == null ? 0 : t.artists.get(artist).plays, artists, "/artists/"),
-                    leader(album, album == null ? 0 : t.albums.get(album).plays, albums, "/albums/"),
-                    leader(song, song == null ? 0 : t.songs.get(songKey).plays, songs, "/songs/")};
+            Top[] top = {artist == null ? null : new Top(leader(artist, t.artists.get(artist).plays, artists, "/artists/"), t.artists.get(artist).plays),
+                    album == null ? null : new Top(leader(album, t.albums.get(album).plays, albums, "/albums/"), t.albums.get(album).plays),
+                    song == null ? null : new Top(leader(song, t.songs.get(songKey).plays, songs, "/songs/"), t.songs.get(songKey).plays)};
             for (int i = 0; i < 3; i++) {
                 if (top[i] == null) continue;
                 of[i]++;
-                if ("m".equals(top[i].gender())) male[i]++;
+                if ("m".equals(top[i].leader.gender())) male[i]++;
+                best[i] = Math.max(best[i], top[i].plays);
             }
-            out.add(0, new YearOnes(String.valueOf(y), "/years/" + y, top[0], top[1], top[2]));
-            if (artist == null) continue;
-            if (artist.equals(reigning)) {
-                count++;
-                reigns.set(reigns.size() - 1, reign(top[0], since, y, count));
-            } else {
-                reigning = artist;
-                since = y;
-                count = 1;
-                reigns.add(reign(top[0], y, y, 1));
-            }
+            tops.put(y, top);
+        });
+        if (tops.isEmpty()) return null;
+        List<YearOnes> out = new ArrayList<>();
+        for (var e : tops.entrySet()) {
+            int y = e.getKey(), first = y;
+            Top[] top = e.getValue();
+            if (!sameArtist(tops, y, y + 1)) while (sameArtist(tops, y, first - 1)) first--;
+            out.add(new YearOnes(String.valueOf(y), "/years/" + y, one(top[0], best[0]), one(top[1], best[1]), one(top[2], best[2]),
+                    first == y ? 0 : y - first + 1));
         }
-        if (out.isEmpty()) return null;
-        String note = "male #1s: " + male[0] + " of " + of[0] + " artists · " + male[1] + " of " + of[1] + " albums · " + male[2] + " of " + of[2] + " songs";
-        return new NumberOnes(note, out, reigns);
+        return new NumberOnes(males(male[0], of[0]), males(male[1], of[1]), males(male[2], of[2]), out);
     }
 
-    private static Reign reign(Leader artist, int from, int to, int years) {
-        return new Reign(artist.name(), artist.href(), artist.gender(), shortYear(from) + (from == to ? "" : "–" + shortYear(to)), years,
-                artist.name() + " · " + from + (from == to ? "" : " to " + to) + " · #1 " + years + (years == 1 ? " year" : " years"));
+    private record Top(Leader leader, long plays) {}
+
+    private static boolean sameArtist(Map<Integer, Top[]> tops, int year, int other) {
+        Top[] a = tops.get(year), b = tops.get(other);
+        return b != null && a[0] != null && b[0] != null && a[0].leader.id() == b[0].leader.id();
     }
 
-    private static Leader leader(Integer id, long plays, Function<Integer, Info> info, String base) {
-        if (id == null) return null;
+    private static One one(Top top, long best) {
+        return top == null ? null : new One(top.leader, bar(top.plays, best));
+    }
+
+    private static String males(int male, int of) {
+        return male + " of " + of + " male";
+    }
+
+    private static Leader leader(int id, long plays, Function<Integer, Info> info, String base) {
         Info i = info.apply(id);
         String img = switch (base) {
             case "/songs/" -> CoverUrls.songCover(id);
@@ -290,7 +306,8 @@ public final class CatalogPeriods {
 
     /**
      * Artists, albums or songs by the year of their first play, split {male, female, other}, over {@code years} (every
-     * year between the first and the last, so quiet ones show). {@code query} is the page's list query: a bar opens the list of the ones first played that year.
+     * year between the first and the last, so quiet ones show). {@code query} is the page's list query: a bar opens the list of the ones first played that year;
+     * null when the list can't show them.
      */
     static NewYears newYears(String measure, Map<Integer, long[]> byYear, List<Integer> years, String query) {
         List<NewBar> bars = new ArrayList<>();
@@ -305,8 +322,8 @@ public final class CatalogPeriods {
             long[] v = byYear.getOrDefault(y, new long[3]);
             long total = v[0] + v[1] + v[2];
             bars.add(new NewBar(shortYear(y), total == 0 ? "–" : fmt(total), bar(v[0], max), bar(v[2], max), bar(v[1], max),
-                    total == 0 ? null : "/" + measure + "?" + query + "&firstListenedDateMode=between&firstListenedDateFrom=01/01/" + y
-                            + "&firstListenedDateTo=31/12/" + y + "&view=table",
+                    total == 0 || query == null ? null : "/" + measure + "?" + CatalogDetailService.join(query,
+                            "firstListenedDateMode=between&firstListenedDateFrom=01/01/" + y + "&firstListenedDateTo=31/12/" + y + "&view=table"),
                     total == 0 ? y + ": no new " + measure : y + ": " + amount(measure, total) + " · " + fmt(v[0]) + " male · "
                             + CatalogDetailService.malePct2(v) + "%"));
         }

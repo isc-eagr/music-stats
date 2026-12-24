@@ -131,8 +131,6 @@ public class TopPlayedTimelineService {
             Map<Integer, String> secondaryNameCache = new HashMap<>();
             Map<Integer, Integer> genderIdCache = new HashMap<>();
             Map<Integer, String> genderNameCache = new HashMap<>();
-            Map<Integer, int[]> positionDays = new HashMap<>();
-            Map<Integer, int[]> positionEntryPlays = new HashMap<>();
             Map<Integer, Integer> snapshotStartPlayCounts = new HashMap<>();
 
             List<Integer> currentTop3 = Collections.emptyList();
@@ -160,8 +158,6 @@ public class TopPlayedTimelineService {
                     secondaryNameCache.put(itemId, songItem.secondaryName());
                     genderIdCache.put(itemId, songItem.genderId());
                     genderNameCache.put(itemId, songItem.genderName());
-                    positionDays.put(itemId, new int[]{0, 0, 0});
-                    positionEntryPlays.put(itemId, new int[]{0, 0, 0});
                 }
 
                 boolean inTop3 = currentTop3.contains(itemId);
@@ -183,14 +179,11 @@ public class TopPlayedTimelineService {
                         }
 
                         int days = daysBetween(snapshotStartDate, playDate);
-                        for (int i = 0; i < currentTop3.size(); i++) {
-                            positionDays.get(currentTop3.get(i))[i] += days;
-                        }
                         snapshots.add(buildSnapshotDTO(
                                 snapshots.size() + 1,
                                 formatDate(snapshotStartDate), formatDate(playDate), days,
                                 currentTop3, currentSnapshotMovement,
-                                playCountsBeforeChange, snapshotStartPlayCounts, positionDays, positionEntryPlays,
+                                playCountsBeforeChange, snapshotStartPlayCounts,
                                 nameCache, secondaryNameCache, genderIdCache, genderNameCache,
                                 false
                         ));
@@ -210,14 +203,6 @@ public class TopPlayedTimelineService {
                         }
                     }
 
-                    for (int i = 0; i < newTop3.size(); i++) {
-                        int id = newTop3.get(i);
-                        int oldPos = currentTop3.indexOf(id);
-                        if (oldPos != i) {
-                            positionEntryPlays.get(id)[i] = playCounts.get(id);
-                        }
-                    }
-
                     snapshotStartDate = playDate;
                     currentTop3 = newTop3;
                     currentSnapshotMovement = newMovement;
@@ -232,14 +217,11 @@ public class TopPlayedTimelineService {
             if (snapshotStartDate != null && !currentTop3.isEmpty()) {
                 String today = LocalDate.now().format(DB_DATE_FMT);
                 int days = daysBetween(snapshotStartDate, today);
-                for (int i = 0; i < currentTop3.size(); i++) {
-                    positionDays.get(currentTop3.get(i))[i] += days;
-                }
                 snapshots.add(buildSnapshotDTO(
                         snapshots.size() + 1,
                         formatDate(snapshotStartDate), "Present", days,
                         currentTop3, currentSnapshotMovement,
-                        playCounts, snapshotStartPlayCounts, positionDays, positionEntryPlays,
+                        playCounts, snapshotStartPlayCounts,
                         nameCache, secondaryNameCache, genderIdCache, genderNameCache,
                         true
                 ));
@@ -253,7 +235,6 @@ public class TopPlayedTimelineService {
             int rank, String startDate, String endDate, int configDays,
             List<Integer> top3Ids, Map<Integer, String> movementMap,
             Map<Integer, Integer> playCounts, Map<Integer, Integer> snapshotStartPlayCounts,
-            Map<Integer, int[]> positionDays, Map<Integer, int[]> positionEntryPlays,
             Map<Integer, String> nameCache, Map<Integer, String> secondaryNameCache,
             Map<Integer, Integer> genderIdCache, Map<Integer, String> genderNameCache,
             boolean current) {
@@ -261,8 +242,6 @@ public class TopPlayedTimelineService {
         List<TopPlayedSnapshotItemDTO> items = new ArrayList<>();
         for (int i = 0; i < top3Ids.size(); i++) {
             int id = top3Ids.get(i);
-            int[] pd = positionDays.get(id);
-            int[] pe = positionEntryPlays.get(id);
 
             TopPlayedSnapshotItemDTO item = new TopPlayedSnapshotItemDTO();
             item.setItemId(id);
@@ -272,11 +251,7 @@ public class TopPlayedTimelineService {
             item.setGenderName(genderNameCache.get(id));
             item.setPosition(i + 1);
             item.setPlaysCount(playCounts.get(id));
-            item.setPlaysWhenEntered(pe[i]);
             item.setPlaysAtSnapshotStart(snapshotStartPlayCounts.getOrDefault(id, 0));
-            item.setDaysAtPos1(pd[0]);
-            item.setDaysAtPos2(pd[1]);
-            item.setDaysAtPos3(pd[2]);
             item.setMovement(movementMap.getOrDefault(id, null));
             items.add(item);
         }

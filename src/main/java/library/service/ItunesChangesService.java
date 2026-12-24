@@ -85,7 +85,6 @@ public class ItunesChangesService {
                 Long songId = dbSongKeyToId.get(key);
                 
                 addedSongs.add(new ItunesAddedSongDTO(
-                    persistentId,
                     current.getArtist(),
                     current.getAlbum(),
                     current.getName(),
@@ -111,7 +110,6 @@ public class ItunesChangesService {
                     Long songId = dbSongKeyToId.get(key);
 
                     changedSongs.add(new ItunesChangedSongDTO(
-                        persistentId,
                         snapshot.getArtist(),
                         snapshot.getAlbumArtist(),
                         snapshot.getAlbum(),
@@ -143,7 +141,6 @@ public class ItunesChangesService {
                 Long songId = dbSongKeyToId.get(key);
                 
                 removedSongs.add(new ItunesRemovedSongDTO(
-                    persistentId,
                     snapshot.getArtist(),
                     snapshot.getAlbum(),
                     snapshot.getName(),
@@ -210,20 +207,6 @@ public class ItunesChangesService {
 
         snapshotRepository.saveAll(toSave);
         return toSave.size();
-    }
-
-    /**
-     * Check if a snapshot exists.
-     */
-    public boolean hasSnapshot() {
-        return snapshotRepository.hasAnySnapshot();
-    }
-
-    /**
-     * Get the last snapshot date.
-     */
-    public LocalDateTime getLastSnapshotDate() {
-        return snapshotRepository.getLastSnapshotDate();
     }
 
     /**

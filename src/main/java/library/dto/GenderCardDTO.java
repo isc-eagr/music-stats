@@ -126,10 +126,6 @@ public class GenderCardDTO extends CatalogWinningPeriodStatsDTO {
         return topArtistGenderId;
     }
 
-    public void setTopArtistGenderId(Integer topArtistGenderId) {
-        this.topArtistGenderId = topArtistGenderId;
-    }
-
     public Integer getTopAlbumId() {
         return topAlbumId;
     }

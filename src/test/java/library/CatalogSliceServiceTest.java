@@ -5,7 +5,6 @@ import library.dto.GenreCardDTO;
 import library.dto.LanguageCardDTO;
 import library.repository.GenreRepository;
 import library.repository.LanguageRepository;
-import library.repository.LookupRepository;
 import library.service.CatalogDetailService.Dimension;
 import library.service.CatalogFilters;
 import library.service.CatalogSliceService;
@@ -34,7 +33,7 @@ class CatalogSliceServiceTest {
     void genderSliceRecomputesEveryCardStatAndTheNumberOnes() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             var winning = new CatalogWinningPeriodService(db.jdbcTemplate);
-            var service = new LanguageService(mock(LanguageRepository.class), new LookupRepository(db.jdbcTemplate), db.jdbcTemplate, winning);
+            var service = new LanguageService(mock(LanguageRepository.class), db.jdbcTemplate, winning);
 
             // Female (id 2) songs: Selena's three plus Bad Bunny's "Ojitos Lindos" (song-level gender override)
             List<LanguageCardDTO> rows = service.getLanguages(null, "plays", "desc", null,
@@ -71,7 +70,7 @@ class CatalogSliceServiceTest {
     void winningPeriodsCountOnlyThePlaysInTheSlice() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             var winning = new CatalogWinningPeriodService(db.jdbcTemplate);
-            var service = new LanguageService(mock(LanguageRepository.class), new LookupRepository(db.jdbcTemplate), db.jdbcTemplate, winning);
+            var service = new LanguageService(mock(LanguageRepository.class), db.jdbcTemplate, winning);
 
             LanguageCardDTO allEnglish = service.getLanguages(null, "name", "asc", null).stream()
                     .filter(l -> l.getName().equals("English")).findFirst().orElseThrow();
@@ -91,7 +90,7 @@ class CatalogSliceServiceTest {
             db.jdbcTemplate.update("INSERT INTO Play (id, artist, album, song, play_date, song_id, account)"
                     + " VALUES (13, 'The Static Hearts', 'Silent Record', 'Quiet Track', '2023-06-01 10:00:00', 6, 'vatito')");
             var winning = new CatalogWinningPeriodService(db.jdbcTemplate);
-            var service = new GenreService(mock(GenreRepository.class), new LookupRepository(db.jdbcTemplate), db.jdbcTemplate, winning);
+            var service = new GenreService(mock(GenreRepository.class), db.jdbcTemplate, winning);
 
             List<GenreCardDTO> listened2023 = service.getGenres(null, "name", "asc", null,
                     filters(Dimension.GENRE, Map.of("listenYear", List.of("2023"))));
@@ -141,14 +140,13 @@ class CatalogSliceServiceTest {
             // The page's own catalog (language) is not a filter on its own list
             assertThat(view.filters().values()).doesNotContainKey(Dimension.LANGUAGE);
             assertThat(view.clearHref()).isEqualTo("/languages?q=Sp&sortby=plays");
-            assertThat(view.chips()).extracting(CatalogFilters.FilterChip::label).containsExactly("Pop", "Female");
-            assertThat(view.chips()).extracting(CatalogFilters.FilterChip::removeHref)
-                    .containsExactly("/languages?q=Sp&sortby=plays&gender=2", "/languages?q=Sp&sortby=plays&genre=1");
-            assertThat(view.groups()).extracting(CatalogFilters.FilterGroup::label).doesNotContain("Language");
-            assertThat(view.detail("/languages/1")).isEqualTo("/languages/1?genre=1&gender=2");
+            assertThat(view.selectors()).extracting(CatalogFilters.Selector::label).contains("Genre", "Gender").doesNotContain("Language");
+            assertThat(view.selectors().stream().flatMap(s -> s.picked().stream()).map(CatalogFilters.Option::label)).containsExactly("Female", "Pop");
+            assertThat(view.detail("/library?language=1")).isEqualTo("/library?language=1&genre=1&gender=2");
             assertThat(view.listSuffix()).isEqualTo("&genre=1&genreMode=includes&gender=2&genderMode=includes");
             assertThat(view.filters().pageParams()).extracting(CatalogFilters.Param::name).containsExactly("genre", "gender");
-            assertThat(view.summary()).isEqualTo("Pop · Female");
+            assertThat(view.linkable()).isTrue();
+            assertThat(view.artistsLinkable()).isTrue();
 
             assertThat(slices.view(Dimension.LANGUAGE, "/languages", new LinkedMultiValueMap<>()).filtered()).isFalse();
         }

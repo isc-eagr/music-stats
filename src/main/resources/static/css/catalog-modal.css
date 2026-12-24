@@ -270,16 +270,6 @@
     cursor: progress;
 }
 
-.modal .cm-btn svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
 /* ── Bulk tags popup (Songs list) ── */
 .modal .bulk-tag-modal-content { max-width: 520px; }
 

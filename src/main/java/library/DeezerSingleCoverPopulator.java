@@ -301,7 +301,7 @@ public class DeezerSingleCoverPopulator {
 	 * Priority: exact+single > fuzzy+single > exact+EP > fuzzy+EP
 	 * Returns the best match or null if none are valid
 	 */
-	private DeezerTrack findBestMatch(List<JsonNode> exactMatches, List<JsonNode> fuzzyMatches, String songName) throws IOException, InterruptedException {
+	private DeezerTrack findBestMatch(List<JsonNode> exactMatches, List<JsonNode> fuzzyMatches, String songName) throws InterruptedException {
 		int totalMatches = exactMatches.size() + fuzzyMatches.size();
 		
 		if (totalMatches > 1) {
@@ -351,7 +351,7 @@ public class DeezerSingleCoverPopulator {
 	/**
 	 * Evaluate a track and return a MatchCandidate if valid, null otherwise
 	 */
-	private MatchCandidate evaluateTrack(JsonNode trackNode, String songName, boolean isExact) throws IOException, InterruptedException {
+	private MatchCandidate evaluateTrack(JsonNode trackNode, String songName, boolean isExact) throws InterruptedException {
 		DeezerTrack track = parseTrack(trackNode);
 		
 		// Skip live/acoustic/karaoke/remix albums
@@ -412,8 +412,6 @@ public class DeezerSingleCoverPopulator {
 	 */
 	private DeezerTrack parseTrack(JsonNode trackNode) {
 		DeezerTrack track = new DeezerTrack();
-		track.id = trackNode.get("id").asInt();
-		track.title = trackNode.get("title").asString();
 
 		JsonNode album = trackNode.get("album");
 		if (album != null) {
@@ -464,7 +462,7 @@ public class DeezerSingleCoverPopulator {
 	 * Fetch album details from Deezer API and return the record_type field
 	 * Returns "single", "ep", "album", or null if error
 	 */
-	private String fetchAlbumRecordType(int albumId) throws IOException, InterruptedException {
+	private String fetchAlbumRecordType(int albumId) throws InterruptedException {
 		respectRateLimit();
 		
 		String url = DEEZER_API + "/album/" + albumId;
@@ -710,8 +708,6 @@ public class DeezerSingleCoverPopulator {
 	 * Data class for Deezer track info
 	 */
 	private static class DeezerTrack {
-		int id;
-		String title;
 		int albumId;        // Album ID for fetching album details
 		String albumTitle;   // Album name for validation
 		String coverSmall;   // 56x56

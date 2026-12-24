@@ -1,7 +1,6 @@
 package library.service;
 
 import library.dto.GenderCardDTO;
-import library.repository.LookupRepository;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -9,18 +8,15 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class GenderService {
     
-    private final LookupRepository lookupRepository;
     private final JdbcTemplate jdbcTemplate;
     private final CatalogWinningPeriodService winningPeriodService;
     
-    public GenderService(LookupRepository lookupRepository, JdbcTemplate jdbcTemplate,
+    public GenderService(JdbcTemplate jdbcTemplate,
             CatalogWinningPeriodService winningPeriodService) {
-        this.lookupRepository = lookupRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.winningPeriodService = winningPeriodService;
     }
@@ -297,10 +293,6 @@ public class GenderService {
         
         Long count = jdbcTemplate.queryForObject(sql, Long.class, name, name);
         return count != null ? count : 0;
-    }
-    
-    public Map<Integer, String> getAllGenders() {
-        return lookupRepository.getAllGenders();
     }
     
     /**

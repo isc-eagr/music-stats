@@ -150,7 +150,7 @@ public class PersonalCuntdownCrawler {
             try {
                 String html = fetchPage(url);
                 Document doc = Jsoup.parse(html);
-                boolean shouldStop = processPage(doc, page);
+                boolean shouldStop = processPage(doc);
                 System.out.printf(" done  (total entries so far: %d)%n", totalEntries);
                 if (shouldStop) {
                     System.out.println("  >> Stop condition reached (date past " + STOP_DATE + ")");
@@ -214,7 +214,7 @@ public class PersonalCuntdownCrawler {
      *     </td>
      *   </table>
      */
-    private boolean processPage(Document doc, int pageNum) {
+    private boolean processPage(Document doc) {
         Elements postTables = doc.select("table.tborder");
 
         for (Element postTable : postTables) {

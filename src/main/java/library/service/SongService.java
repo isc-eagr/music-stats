@@ -11,33 +11,29 @@ import library.entity.SongImage;
 import library.repository.LookupRepository;
 import library.repository.SongImageRepository;
 import library.repository.SongRepository;
+import library.repository.SongRepository.VersionPlays;
+import library.repository.SongRepository.VersionView;
 import library.util.DateFormatUtils;
+import library.util.SongVersions;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.Set;
+import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
 @Service
 public class SongService {
 
-    private static final String COMBINED_SONG_COUNT_REQUEST_CACHE = SongService.class.getName() + ".combinedSongCountRequestCache";
-    private static final DateTimeFormatter DISPLAY_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter LEGACY_DISPLAY_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH);
     
     private final SongRepository songRepository;
     private final SongImageRepository songImageRepository;
@@ -65,181 +61,6 @@ public class SongService {
 
     private record SongPresenceRequest(Integer id, String artistName, String albumName, String songName)
             implements ItunesService.SongPresenceLookup {
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Long> getCombinedSongCountRequestCache() {
-        RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
-        if (requestAttributes == null) {
-            return null;
-        }
-
-        Object existing = requestAttributes.getAttribute(COMBINED_SONG_COUNT_REQUEST_CACHE, RequestAttributes.SCOPE_REQUEST);
-        if (existing instanceof Map<?, ?> cache) {
-            return (Map<String, Long>) cache;
-        }
-
-        Map<String, Long> cache = new HashMap<>();
-        requestAttributes.setAttribute(COMBINED_SONG_COUNT_REQUEST_CACHE, cache, RequestAttributes.SCOPE_REQUEST);
-        return cache;
-    }
-
-    private Long getCachedCombinedSongCount(String cacheKey) {
-        Map<String, Long> cache = getCombinedSongCountRequestCache();
-        return cache != null ? cache.get(cacheKey) : null;
-    }
-
-    private void cacheCombinedSongCount(String cacheKey, long count) {
-        Map<String, Long> cache = getCombinedSongCountRequestCache();
-        if (cache != null) {
-            cache.put(cacheKey, count);
-        }
-    }
-
-    private <T> List<T> snapshotList(List<T> values) {
-        return values == null ? null : List.copyOf(values);
-    }
-
-    private String buildCombinedSongsFilterCacheKey(String name, List<Integer> artistName, List<Integer> featuredArtistIds, String albumName,
-                                                    List<Integer> genreIds, String genreMode,
-                                                    List<Integer> subgenreIds, String subgenreMode,
-                                                    List<Integer> languageIds, String languageMode,
-                                                    List<Integer> genderIds, String genderMode,
-                                                    List<Integer> ethnicityIds, String ethnicityMode,
-                                                    List<String> countries, String countryMode,
-                                                    List<Integer> tagIds, String tagMode,
-                                                    List<String> accounts, String accountMode,
-                                                    String releaseDate, String releaseDateFrom, String releaseDateTo, String releaseDateMode,
-                                                    String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode,
-                                                    String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
-                                                    String listenedDateFrom, String listenedDateTo,
-                                                    String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand, String isSingle,
-                                                    Integer ageMin, Integer ageMax, String ageMode,
-                                                    Integer ageAtReleaseMin, Integer ageAtReleaseMax,
-                                                    String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
-                                                    String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
-                                                    String itunesIdsJson, String inItunes,
-                                                    Integer playCountMin, Integer playCountMax,
-                                                    Integer trackNumber, String trackNumberMode,
-                                                    Integer lengthMin, Integer lengthMax, String lengthMode,
-                                                    Integer weeklyChartPeak, String weeklyChartPeakMode, Integer weeklyChartWeeks,
-                                                    Integer weeklyChartPeakWeeks, String weeklyChartPeakWeeksMode,
-                                                    String weeklyChartDateFrom, String weeklyChartDateTo, String weeklyChartSeason,
-                                                    Integer trlPeak, String trlPeakMode, Integer trlDays,
-                                                    Integer trlDaysAtPeak, String trlDaysAtPeakMode,
-                                                    String trlDateFrom, String trlDateTo,
-                                                    Integer vatosCuntdownPeak, String vatosCuntdownPeakMode, Integer vatosCuntdownDays,
-                                                    Integer vatosCuntdownDaysAtPeak, String vatosCuntdownDaysAtPeakMode,
-                                                    String vatosCuntdownDateFrom, String vatosCuntdownDateTo,
-                                                    Integer billboardPeak, String billboardPeakMode, Integer billboardWeeks,
-                                                    Integer billboardWeeksAtPeak, String billboardWeeksAtPeakMode,
-                                                    String billboardDateFrom, String billboardDateTo,
-                                                    Integer seasonalChartPeak, Integer seasonalChartSeasons,
-                                                    String seasonalChartDateFrom, String seasonalChartDateTo, String seasonalChartSeason,
-                                                    Integer yearlyChartPeak, Integer yearlyChartYears,
-                                                    String yearlyChartDateFrom, String yearlyChartDateTo) {
-        List<Object> parts = new ArrayList<>();
-        parts.add(name);
-        parts.add(snapshotList(artistName));
-        parts.add(snapshotList(featuredArtistIds));
-        parts.add(albumName);
-        parts.add(snapshotList(genreIds));
-        parts.add(genreMode);
-        parts.add(snapshotList(subgenreIds));
-        parts.add(subgenreMode);
-        parts.add(snapshotList(languageIds));
-        parts.add(languageMode);
-        parts.add(snapshotList(genderIds));
-        parts.add(genderMode);
-        parts.add(snapshotList(ethnicityIds));
-        parts.add(ethnicityMode);
-        parts.add(snapshotList(countries));
-        parts.add(countryMode);
-        parts.add(snapshotList(tagIds));
-        parts.add(tagMode);
-        parts.add(snapshotList(accounts));
-        parts.add(accountMode);
-        parts.add(releaseDate);
-        parts.add(releaseDateFrom);
-        parts.add(releaseDateTo);
-        parts.add(releaseDateMode);
-        parts.add(firstListenedDate);
-        parts.add(firstListenedDateFrom);
-        parts.add(firstListenedDateTo);
-        parts.add(firstListenedDateMode);
-        parts.add(lastListenedDate);
-        parts.add(lastListenedDateFrom);
-        parts.add(lastListenedDateTo);
-        parts.add(lastListenedDateMode);
-        parts.add(listenedDateFrom);
-        parts.add(listenedDateTo);
-        parts.add(organized);
-        parts.add(imageCountMin);
-        parts.add(imageCountMax);
-        parts.add(hasFeaturedArtists);
-        parts.add(isBand);
-        parts.add(isSingle);
-        parts.add(ageMin);
-        parts.add(ageMax);
-        parts.add(ageMode);
-        parts.add(ageAtReleaseMin);
-        parts.add(ageAtReleaseMax);
-        parts.add(birthDate);
-        parts.add(birthDateFrom);
-        parts.add(birthDateTo);
-        parts.add(birthDateMode);
-        parts.add(deathDate);
-        parts.add(deathDateFrom);
-        parts.add(deathDateTo);
-        parts.add(deathDateMode);
-        parts.add(itunesIdsJson);
-        parts.add(inItunes);
-        parts.add(playCountMin);
-        parts.add(playCountMax);
-        parts.add(trackNumber);
-        parts.add(trackNumberMode);
-        parts.add(lengthMin);
-        parts.add(lengthMax);
-        parts.add(lengthMode);
-        parts.add(weeklyChartPeak);
-        parts.add(weeklyChartPeakMode);
-        parts.add(weeklyChartWeeks);
-        parts.add(weeklyChartPeakWeeks);
-        parts.add(weeklyChartPeakWeeksMode);
-        parts.add(weeklyChartDateFrom);
-        parts.add(weeklyChartDateTo);
-        parts.add(weeklyChartSeason);
-        parts.add(trlPeak);
-        parts.add(trlPeakMode);
-        parts.add(trlDays);
-        parts.add(trlDaysAtPeak);
-        parts.add(trlDaysAtPeakMode);
-        parts.add(trlDateFrom);
-        parts.add(trlDateTo);
-        parts.add(vatosCuntdownPeak);
-        parts.add(vatosCuntdownPeakMode);
-        parts.add(vatosCuntdownDays);
-        parts.add(vatosCuntdownDaysAtPeak);
-        parts.add(vatosCuntdownDaysAtPeakMode);
-        parts.add(vatosCuntdownDateFrom);
-        parts.add(vatosCuntdownDateTo);
-        parts.add(billboardPeak);
-        parts.add(billboardPeakMode);
-        parts.add(billboardWeeks);
-        parts.add(billboardWeeksAtPeak);
-        parts.add(billboardWeeksAtPeakMode);
-        parts.add(billboardDateFrom);
-        parts.add(billboardDateTo);
-        parts.add(seasonalChartPeak);
-        parts.add(seasonalChartSeasons);
-        parts.add(seasonalChartDateFrom);
-        parts.add(seasonalChartDateTo);
-        parts.add(seasonalChartSeason);
-        parts.add(yearlyChartPeak);
-        parts.add(yearlyChartYears);
-        parts.add(yearlyChartDateFrom);
-        parts.add(yearlyChartDateTo);
-        return parts.toString();
     }
 
     private void populateSongItunesPresence(List<SongCardDTO> songs) {
@@ -271,7 +92,7 @@ public class SongService {
                                        String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                                        String listenedDateFrom, String listenedDateTo,
                                        String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand, String isSingle,
-                                       Integer ageMin, Integer ageMax, String ageMode,
+                                       Integer ageMin, Integer ageMax,
                                        Integer ageAtReleaseMin, Integer ageAtReleaseMax,
                                        String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
                                        String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
@@ -305,53 +126,9 @@ public class SongService {
         if (accounts != null && accounts.isEmpty()) accounts = null;
         if (tagIds != null && tagIds.isEmpty()) tagIds = null;
         
-        boolean combineLinkedSongs = appConfigService.isCombineLinkedSongsEnabled();
-        List<Integer> linkedSongIds = combineLinkedSongs ? songLinkService.getAllLinkedSongIds() : List.of();
-        int queryLimit = combineLinkedSongs
-                ? (int) Math.min(100000L, ((long) page + 1L) * perPage + linkedSongIds.size())
-                : perPage;
-        int queryOffset = combineLinkedSongs ? 0 : page * perPage;
-        String combinedSongsCacheKey = combineLinkedSongs
-            ? buildCombinedSongsFilterCacheKey(
-                name, artistName, featuredArtistIds, albumName,
-                genreIds, genreMode,
-                subgenreIds, subgenreMode,
-                languageIds, languageMode,
-                genderIds, genderMode,
-                ethnicityIds, ethnicityMode,
-                countries, countryMode,
-                tagIds, tagMode,
-                accounts, accountMode,
-                releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                listenedDateFrom, listenedDateTo,
-                organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode,
-                ageAtReleaseMin, ageAtReleaseMax,
-                birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                itunesIdsJson, inItunes,
-                playCountMin, playCountMax,
-                trackNumber, trackNumberMode,
-                lengthMin, lengthMax, lengthMode,
-                weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                trlDateFrom, trlDateTo,
-                vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                billboardDateFrom, billboardDateTo,
-                seasonalChartPeak, seasonalChartSeasons,
-                seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                yearlyChartPeak, yearlyChartYears,
-                yearlyChartDateFrom, yearlyChartDateTo
-            )
-            : null;
         boolean includeExpensiveStats = includeExtendedStats || requiresExpensiveStatsForSort(sortBy, sortBy2, sortBy3);
 
-        List<SongStatsRow> results = songRepository.findSongsWithStats(new SongStatsQuery(
+        SongStatsQuery query = new SongStatsQuery(
                 name, artistName, featuredArtistIds, albumName, genreIds, genreMode,
                 subgenreIds, subgenreMode, languageIds, languageMode, genderIds, genderMode,
                 ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
@@ -361,7 +138,7 @@ public class SongService {
                 listenedDateFrom, listenedDateTo,
                 organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
                 itunesIdsJson, inItunes,
-                ageMin, ageMax, ageMode,
+                ageMin, ageMax,
                 ageAtReleaseMin, ageAtReleaseMax,
                 birthDate, birthDateFrom, birthDateTo, birthDateMode,
                 deathDate, deathDateFrom, deathDateTo, deathDateMode,
@@ -380,64 +157,29 @@ public class SongService {
                 seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
                 yearlyChartPeak, yearlyChartYears,
                 yearlyChartDateFrom, yearlyChartDateTo,
-                sortBy, sortDirection, sortBy2, sortDirection2, sortBy3, sortDirection3, randomSeed, queryLimit, queryOffset,
+                sortBy, sortDirection, sortBy2, sortDirection2, sortBy3, sortDirection3, randomSeed, perPage, page * perPage,
                 includeExpensiveStats, null
-        ));
+        );
+        return listSongs(query);
+    }
 
-        if (combineLinkedSongs && !linkedSongIds.isEmpty()) {
-            Map<Integer, SongStatsRow> rowsById = results.stream()
-                    .collect(Collectors.toMap(SongStatsRow::id, Function.identity(), (existing, replacement) -> existing, java.util.LinkedHashMap::new));
-            List<SongStatsRow> linkedRows = songRepository.findSongsWithStats(new SongStatsQuery(
-                    name, artistName, featuredArtistIds, albumName, genreIds, genreMode,
-                    subgenreIds, subgenreMode, languageIds, languageMode, genderIds, genderMode,
-                    ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
-                    releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                    firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                    lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                    listenedDateFrom, listenedDateTo,
-                    organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                    itunesIdsJson, inItunes,
-                    ageMin, ageMax, ageMode,
-                    ageAtReleaseMin, ageAtReleaseMax,
-                    birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                    deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                    playCountMin, playCountMax,
-                    trackNumber, trackNumberMode,
-                    lengthMin, lengthMax, lengthMode,
-                    weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                    weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                    trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                    trlDateFrom, trlDateTo,
-                    vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                    vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                    billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                    billboardDateFrom, billboardDateTo,
-                    seasonalChartPeak, seasonalChartSeasons,
-                    seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                    yearlyChartPeak, yearlyChartYears,
-                    yearlyChartDateFrom, yearlyChartDateTo,
-                    sortBy, sortDirection, sortBy2, sortDirection2, sortBy3, sortDirection3,
-                    randomSeed, linkedSongIds.size(), 0, includeExpensiveStats, linkedSongIds
-            ));
-            for (SongStatsRow linkedRow : linkedRows) {
-                rowsById.putIfAbsent(linkedRow.id(), linkedRow);
-            }
-            results = new ArrayList<>(rowsById.values());
+    /** One page of the songs matching the query, linked versions as one card when they count together. */
+    public List<SongCardDTO> listSongs(SongStatsQuery query) {
+        VersionView versions = versionView(query);
+        List<SongCardDTO> songs = mapSongRows(songRepository.findSongsWithStats(query, versions));
+        if (versions.combined()) {
+            markLinkedSongs(songs, query);
         }
-        
-        List<SongCardDTO> songs = mapSongRows(results);
-        
-        if (combineLinkedSongs) {
-            songs = combineLinkedSongCards(songs, sortBy, sortDirection, sortBy2, sortDirection2, sortBy3, sortDirection3);
-            int fromIndex = Math.min(page * perPage, songs.size());
-            int toIndex = Math.min(fromIndex + perPage, songs.size());
-            List<SongCardDTO> pagedSongs = new ArrayList<>(songs.subList(fromIndex, toIndex));
-            populateSongItunesPresence(pagedSongs);
-            return pagedSongs;
-        }
-
         populateSongItunesPresence(songs);
         return songs;
+    }
+
+    /** With "Combine linked songs" on, only the main version among the matching ones is listed. */
+    private VersionView versionView(SongStatsQuery query) {
+        if (!appConfigService.isCombineLinkedSongsEnabled()) {
+            return VersionView.SEPARATE;
+        }
+        return new VersionView(true, songLinkService.hiddenVersions(songRepository.findMatchingLinkedSongIds(query)));
     }
 
     private List<SongCardDTO> mapSongRows(List<SongStatsRow> results) {
@@ -458,7 +200,6 @@ public class SongService {
             dto.setLanguageName(row.languageName());
             dto.setEthnicityId(row.ethnicityId());
             dto.setEthnicityName(row.ethnicityName());
-            dto.setReleaseYear(row.releaseYear());
             dto.setReleaseDate(row.releaseDate() != null ? DateFormatUtils.formatPlayDate(row.releaseDate()) : null);
             dto.setLengthSeconds(row.lengthSeconds());
             dto.setHasImage(row.hasImage());
@@ -544,545 +285,42 @@ public class SongService {
         return false;
     }
 
-    private List<SongCardDTO> combineLinkedSongCards(List<SongCardDTO> songs,
-                                                     String sortBy, String sortDirection,
-                                                     String sortBy2, String sortDirection2,
-                                                     String sortBy3, String sortDirection3) {
-        if (songs == null || songs.isEmpty()) {
-            return songs;
-        }
-        List<Integer> songIds = songs.stream().map(SongCardDTO::getId).toList();
-        Map<Integer, Integer> groupIds = songLinkService.getGroupIdsForSongs(songIds);
-        Map<String, List<SongCardDTO>> grouped = new java.util.LinkedHashMap<>();
+    /** Flags the cards standing for several versions and lists how their plays split. */
+    private void markLinkedSongs(List<SongCardDTO> songs, SongStatsQuery query) {
+        Map<Integer, List<VersionPlays>> versionsBySong = songRepository.findVersionPlays(
+                songs.stream().map(SongCardDTO::getId).toList(), query);
         for (SongCardDTO song : songs) {
-            Integer groupId = groupIds.get(song.getId());
-            String key = groupId != null ? "g:" + groupId : "s:" + song.getId();
-            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(song);
-        }
-
-        List<SongCardDTO> combined = new ArrayList<>();
-        for (List<SongCardDTO> group : grouped.values()) {
-            if (group.size() == 1) {
-                SongCardDTO single = group.get(0);
-                single.setLinkedSongGroup(false);
-                single.setLinkedSongCount(1);
-                combined.add(single);
-                continue;
-            }
-
-                SongCardDTO representative = songLinkService.chooseRepresentativeSong(group, SongCardDTO::getId, SongCardDTO::getName);
-                if (representative == null) {
-                representative = group.get(0);
-                }
-            SongCardDTO dto = copySongCard(representative);
-            dto.setPlayCount(group.stream().mapToInt(song -> song.getPlayCount() != null ? song.getPlayCount() : 0).sum());
-            dto.setVatitoPlayCount(group.stream().mapToInt(song -> song.getVatitoPlayCount() != null ? song.getVatitoPlayCount() : 0).sum());
-            dto.setRobertloverPlayCount(group.stream().mapToInt(song -> song.getRobertloverPlayCount() != null ? song.getRobertloverPlayCount() : 0).sum());
-            long timeListened = group.stream().mapToLong(song -> song.getTimeListened() != null ? song.getTimeListened() : 0L).sum();
-            dto.setTimeListened(timeListened);
-            dto.setTimeListenedFormatted(TimeFormatUtils.formatTime(timeListened));
-            dto.setDaysListened(group.stream().map(SongCardDTO::getDaysListened).filter(java.util.Objects::nonNull).max(Integer::compareTo).orElse(0));
-            dto.setWeeksListened(group.stream().map(SongCardDTO::getWeeksListened).filter(java.util.Objects::nonNull).max(Integer::compareTo).orElse(0));
-            dto.setMonthsListened(group.stream().map(SongCardDTO::getMonthsListened).filter(java.util.Objects::nonNull).max(Integer::compareTo).orElse(0));
-            dto.setYearsListened(group.stream().map(SongCardDTO::getYearsListened).filter(java.util.Objects::nonNull).max(Integer::compareTo).orElse(0));
-            dto.setLinkedSongGroup(true);
-            dto.setLinkedSongCount(group.size());
-            dto.setTotalPlayBreakdownItems(buildSongPlayBreakdownItems(group, SongCardDTO::getPlayCount, false));
-            dto.setPrimaryPlayBreakdownItems(buildSongPlayBreakdownItems(group, SongCardDTO::getVatitoPlayCount, true));
-            dto.setLegacyPlayBreakdownItems(buildSongPlayBreakdownItems(group, SongCardDTO::getRobertloverPlayCount, true));
-            combined.add(dto);
-        }
-
-        java.util.Comparator<SongCardDTO> combinedComparator = songCardComparator(sortBy, sortDirection);
-        if (sortBy2 != null && !sortBy2.isBlank()) {
-            combinedComparator = combinedComparator.thenComparing(songCardComparator(sortBy2, sortDirection2));
-        }
-        if (sortBy3 != null && !sortBy3.isBlank()) {
-            combinedComparator = combinedComparator.thenComparing(songCardComparator(sortBy3, sortDirection3));
-        }
-        combinedComparator = combinedComparator
-            .thenComparing(java.util.Comparator.comparing(
-                SongCardDTO::getPlayCount,
-                java.util.Comparator.nullsFirst(Integer::compareTo)
-            ).reversed())
-            .thenComparing(SongCardDTO::getName, String.CASE_INSENSITIVE_ORDER);
-        combined.sort(combinedComparator);
-        return combined;
-    }
-
-    private java.util.Comparator<SongCardDTO> songCardComparator(String sortBy, String sortDirection) {
-        String normalizedSortBy = (sortBy == null || sortBy.isBlank()) ? "name" : sortBy;
-        boolean desc = "desc".equalsIgnoreCase(sortDirection);
-        return switch (normalizedSortBy) {
-            case "artist" -> comparingStrings(SongCardDTO::getArtistName, desc, false);
-            case "album" -> comparingStrings(SongCardDTO::getAlbumName, desc, false);
-            case "plays" -> comparingComparable(SongCardDTO::getPlayCount, desc, false);
-            case "primary_plays" -> comparingComparable(SongCardDTO::getVatitoPlayCount, desc, false);
-            case "legacy_plays" -> comparingComparable(SongCardDTO::getRobertloverPlayCount, desc, false);
-            case "time" -> comparingComparable(SongCardDTO::getTimeListened, desc, false);
-            case "length" -> comparingComparable(SongCardDTO::getLengthSeconds, desc, false);
-            case "release_date" -> comparingDisplayDates(SongCardDTO::getReleaseDate, desc, false);
-            case "first_listened" -> comparingDisplayDates(SongCardDTO::getFirstListenedDate, desc, false);
-            case "last_listened" -> comparingDisplayDates(SongCardDTO::getLastListenedDate, desc, false);
-            case "days_listened" -> comparingComparable(SongCardDTO::getDaysListened, desc, false);
-            case "weeks_listened" -> comparingComparable(SongCardDTO::getWeeksListened, desc, false);
-            case "months_listened" -> comparingComparable(SongCardDTO::getMonthsListened, desc, false);
-            case "years_listened" -> comparingComparable(SongCardDTO::getYearsListened, desc, false);
-            case "consistency" -> comparingComparable(SongCardDTO::getYearsListened, desc, false)
-                .thenComparing(comparingComparable(SongService::firstListenedYear, desc, false))
-                .thenComparing(comparingComparable(SongCardDTO::getPlayCount, desc, false));
-            case "track_number" -> comparingComparable(SongCardDTO::getTrackNumber, desc, false);
-            case "age_at_release" -> comparingComparable(SongCardDTO::getAgeAtRelease, desc, false);
-            case "featured_artist_count" -> comparingComparable(SongCardDTO::getFeaturedArtistCount, desc, false);
-            case "seasonal_chart_peak" -> comparingComparable(SongCardDTO::getSeasonalChartPeak, desc, true)
-                .thenComparing(comparingStrings(SongCardDTO::getSeasonalChartPeakPeriod, true, true));
-            case "weekly_chart_peak" -> comparingComparable(SongCardDTO::getWeeklyChartPeak, desc, true)
-                .thenComparing(comparingDisplayDates(SongCardDTO::getWeeklyChartPeakStartDate, true, true));
-            case "weekly_chart_weeks" -> comparingComparable(SongCardDTO::getWeeklyChartWeeks, desc, false);
-            case "weekly_chart_peak_weeks" -> comparingComparable(SongCardDTO::getWeeklyChartPeakWeeks, desc, false);
-            case "trl_peak" -> comparingComparable(SongCardDTO::getTrlPeak, desc, true)
-                .thenComparing(comparingComparable(SongCardDTO::getTrlDays, true, true));
-            case "trl_days" -> comparingComparable(SongCardDTO::getTrlDays, desc, false);
-            case "trl_days_at_peak" -> comparingComparable(SongCardDTO::getTrlDaysAtPeak, desc, false);
-            case "vatos_cuntdown_peak" -> comparingComparable(SongCardDTO::getVatosCuntdownPeak, desc, true)
-                .thenComparing(comparingComparable(SongCardDTO::getVatosCuntdownDays, true, true));
-            case "vatos_cuntdown_days" -> comparingComparable(SongCardDTO::getVatosCuntdownDays, desc, false);
-            case "vatos_cuntdown_days_at_peak" -> comparingComparable(SongCardDTO::getVatosCuntdownDaysAtPeak, desc, false);
-            case "billboard_peak" -> comparingComparable(SongCardDTO::getBillboardPeak, desc, true)
-                .thenComparing(comparingComparable(SongCardDTO::getBillboardWeeks, true, true));
-            case "billboard_weeks" -> comparingComparable(SongCardDTO::getBillboardWeeks, desc, false);
-            case "billboard_weeks_at_peak" -> comparingComparable(SongCardDTO::getBillboardWeeksAtPeak, desc, false);
-            case "yearly_chart_peak" -> comparingComparable(SongCardDTO::getYearlyChartPeak, desc, true)
-                .thenComparing(comparingStrings(SongCardDTO::getYearlyChartPeakPeriod, true, true));
-            case "genre" -> comparingStrings(SongCardDTO::getGenreName, desc, false);
-            case "subgenre" -> comparingStrings(SongCardDTO::getSubgenreName, desc, false);
-            case "ethnicity" -> comparingStrings(SongCardDTO::getEthnicityName, desc, false);
-            case "country" -> comparingStrings(SongCardDTO::getCountry, desc, false);
-            case "language" -> comparingStrings(SongCardDTO::getLanguageName, desc, false);
-            case "birth_date" -> comparingDisplayDates(SongCardDTO::getBirthDate, desc, false);
-            case "death_date" -> comparingDisplayDates(SongCardDTO::getDeathDate, desc, false);
-            case "image_count" -> comparingComparable(SongCardDTO::getImageCount, desc, false);
-            default -> comparingStrings(SongCardDTO::getName, desc, false);
-        };
-    }
-
-    private <T> java.util.Comparator<SongCardDTO> comparingValues(Function<SongCardDTO, T> extractor,
-                                                                  java.util.Comparator<T> valueComparator,
-                                                                  boolean desc,
-                                                                  boolean forceNullsLast) {
-        java.util.Comparator<T> directionalComparator = desc ? valueComparator.reversed() : valueComparator;
-        java.util.Comparator<T> nullAwareComparator = forceNullsLast
-                ? java.util.Comparator.nullsLast(directionalComparator)
-                : (desc
-                    ? java.util.Comparator.nullsLast(directionalComparator)
-                    : java.util.Comparator.nullsFirst(directionalComparator));
-        return java.util.Comparator.comparing(extractor, nullAwareComparator);
-    }
-
-    private <T extends Comparable<? super T>> java.util.Comparator<SongCardDTO> comparingComparable(Function<SongCardDTO, T> extractor,
-                                                                                                     boolean desc,
-                                                                                                     boolean forceNullsLast) {
-        return comparingValues(extractor, java.util.Comparator.naturalOrder(), desc, forceNullsLast);
-    }
-
-    /** Year of the first play, the Consistency sort's share tie-break (same as the SQL substr on first_listened). */
-    private static Integer firstListenedYear(SongCardDTO song) {
-        java.time.LocalDate first = DateFormatUtils.parseDisplayDate(song.getFirstListenedDate());
-        return first != null ? first.getYear() : null;
-    }
-
-    private java.util.Comparator<SongCardDTO> comparingStrings(Function<SongCardDTO, String> extractor,
-                                                               boolean desc,
-                                                               boolean forceNullsLast) {
-        return comparingValues(extractor, String.CASE_INSENSITIVE_ORDER, desc, forceNullsLast);
-    }
-
-    private java.util.Comparator<SongCardDTO> comparingDisplayDates(Function<SongCardDTO, String> extractor,
-                                                                    boolean desc,
-                                                                    boolean forceNullsLast) {
-        return comparingComparable(song -> parseDisplayDate(extractor.apply(song)), desc, forceNullsLast);
-    }
-
-    private LocalDate parseDisplayDate(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        String normalizedValue = value.trim();
-        if ("-".equals(normalizedValue)) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(normalizedValue, DISPLAY_DATE_FORMATTER);
-        } catch (DateTimeParseException ignored) {
-        }
-        try {
-            return LocalDate.parse(normalizedValue, LEGACY_DISPLAY_DATE_FORMATTER);
-        } catch (DateTimeParseException ignored) {
-        }
-        try {
-            return LocalDate.parse(normalizedValue);
-        } catch (DateTimeParseException ignored) {
-            return null;
+            List<VersionPlays> versions = versionsBySong.getOrDefault(song.getId(), List.of());
+            song.setLinkedSongGroup(versions.size() > 1);
+            song.setLinkedSongCount(Math.max(1, versions.size()));
+            song.setTotalPlayBreakdownItems(buildSongPlayBreakdownItems(versions, VersionPlays::plays, false));
+            song.setPrimaryPlayBreakdownItems(buildSongPlayBreakdownItems(versions, VersionPlays::vatitoPlays, true));
+            song.setLegacyPlayBreakdownItems(buildSongPlayBreakdownItems(versions, VersionPlays::robertloverPlays, true));
         }
     }
 
-    private SongCardDTO copySongCard(SongCardDTO source) {
-        SongCardDTO target = new SongCardDTO();
-        target.setId(source.getId());
-        target.setName(source.getName());
-        target.setArtistName(source.getArtistName());
-        target.setArtistId(source.getArtistId());
-        target.setAlbumName(source.getAlbumName());
-        target.setAlbumId(source.getAlbumId());
-        target.setGenreId(source.getGenreId());
-        target.setGenreName(source.getGenreName());
-        target.setSubgenreId(source.getSubgenreId());
-        target.setSubgenreName(source.getSubgenreName());
-        target.setLanguageId(source.getLanguageId());
-        target.setLanguageName(source.getLanguageName());
-        target.setEthnicityId(source.getEthnicityId());
-        target.setEthnicityName(source.getEthnicityName());
-        target.setGenderId(source.getGenderId());
-        target.setGenderName(source.getGenderName());
-        target.setReleaseYear(source.getReleaseYear());
-        target.setReleaseDate(source.getReleaseDate());
-        target.setFirstListenedDate(source.getFirstListenedDate());
-        target.setLastListenedDate(source.getLastListenedDate());
-        target.setTrackNumber(source.getTrackNumber());
-        target.setLengthSeconds(source.getLengthSeconds());
-        target.setLengthFormatted(source.getLengthFormatted());
-        target.setHasImage(source.getHasImage());
-        target.setAlbumHasImage(source.getAlbumHasImage());
-        target.setCountry(source.getCountry());
-        target.setOrganized(source.getOrganized());
-        target.setIsSingle(source.getIsSingle());
-        target.setInItunes(source.getInItunes());
-        target.setBirthDate(source.getBirthDate());
-        target.setDeathDate(source.getDeathDate());
-        target.setImageCount(source.getImageCount());
-        target.setBillboardPeak(source.getBillboardPeak());
-        target.setBillboardWeeks(source.getBillboardWeeks());
-        target.setBillboardWeeksAtPeak(source.getBillboardWeeksAtPeak());
-        target.setSeasonalChartPeak(source.getSeasonalChartPeak());
-        target.setTrlDays(source.getTrlDays());
-        target.setTrlDaysAtPeak(source.getTrlDaysAtPeak());
-        target.setTrlPeak(source.getTrlPeak());
-        target.setVatosCuntdownDays(source.getVatosCuntdownDays());
-        target.setVatosCuntdownDaysAtPeak(source.getVatosCuntdownDaysAtPeak());
-        target.setVatosCuntdownPeak(source.getVatosCuntdownPeak());
-        target.setWeeklyChartPeak(source.getWeeklyChartPeak());
-        target.setWeeklyChartWeeks(source.getWeeklyChartWeeks());
-        target.setYearlyChartPeak(source.getYearlyChartPeak());
-        target.setWeeklyChartPeakStartDate(source.getWeeklyChartPeakStartDate());
-        target.setSeasonalChartPeakPeriod(source.getSeasonalChartPeakPeriod());
-        target.setYearlyChartPeakPeriod(source.getYearlyChartPeakPeriod());
-        target.setWeeklyChartPeakWeeks(source.getWeeklyChartPeakWeeks());
-        target.setSeasonalChartPeakSeasons(source.getSeasonalChartPeakSeasons());
-        target.setYearlyChartPeakYears(source.getYearlyChartPeakYears());
-        target.setAgeAtRelease(source.getAgeAtRelease());
-        target.setFeaturedArtistCount(source.getFeaturedArtistCount());
-        target.setTotalPlayBreakdownItems(source.getTotalPlayBreakdownItems());
-        target.setPrimaryPlayBreakdownItems(source.getPrimaryPlayBreakdownItems());
-        target.setLegacyPlayBreakdownItems(source.getLegacyPlayBreakdownItems());
-        return target;
-    }
-
-    private List<String> buildSongPlayBreakdownItems(List<SongCardDTO> group,
-                                                     java.util.function.Function<SongCardDTO, Integer> countExtractor,
+    private List<String> buildSongPlayBreakdownItems(List<VersionPlays> versions,
+                                                     ToIntFunction<VersionPlays> countExtractor,
                                                      boolean suppressZeroCounts) {
-        if (group == null || group.size() <= 1) {
-            return List.of();
-        }
-
-        long distinctArtists = group.stream()
-                .map(SongCardDTO::getArtistName)
-                .filter(Objects::nonNull)
-                .distinct()
-                .count();
-        boolean includeArtist = distinctArtists > 1;
-
-        List<String> items = group.stream()
-                .map(song -> formatSongPlayBreakdownItem(song, countExtractor.apply(song), includeArtist, suppressZeroCounts))
-                .filter(item -> item != null && !item.isBlank())
+        boolean includeArtist = versions.stream().map(VersionPlays::artistName).distinct().count() > 1;
+        List<String> items = versions.stream()
+                .filter(version -> !suppressZeroCounts || countExtractor.applyAsInt(version) > 0)
+                .map(version -> (includeArtist ? version.artistName() + " - " : "") + version.name()
+                        + (version.albumName() == null || version.albumName().isBlank() ? "" : " (" + version.albumName() + ")")
+                        + ": " + String.format(Locale.US, "%,d", countExtractor.applyAsInt(version)))
                 .toList();
         return items.size() > 1 ? items : List.of();
     }
 
-    private String formatSongPlayBreakdownItem(SongCardDTO song,
-                                               Integer count,
-                                               boolean includeArtist,
-                                               boolean suppressZeroCounts) {
-        int safeCount = count != null ? count : 0;
-        if (suppressZeroCounts && safeCount <= 0) {
-            return null;
-        }
-
-        StringBuilder label = new StringBuilder();
-        if (includeArtist && song.getArtistName() != null && !song.getArtistName().isBlank()) {
-            label.append(song.getArtistName()).append(" - ");
-        }
-        label.append(song.getName() != null ? song.getName() : "Unknown song");
-        if (song.getAlbumName() != null && !song.getAlbumName().isBlank()) {
-            label.append(" (").append(song.getAlbumName()).append(")");
-        }
-        label.append(": ").append(String.format(Locale.US, "%,d", safeCount));
-        return label.toString();
+    public long countSongs(SongStatsQuery query) {
+        return songRepository.countSongsWithFilters(query, versionView(query));
     }
-    
-    public long countSongs(String name, List<Integer> artistName, List<Integer> featuredArtistIds, String albumName,
-                          List<Integer> genreIds, String genreMode,
-                          List<Integer> subgenreIds, String subgenreMode,
-                          List<Integer> languageIds, String languageMode,
-                          List<Integer> genderIds, String genderMode,
-                          List<Integer> ethnicityIds, String ethnicityMode,
-                          List<String> countries, String countryMode,
-                          List<Integer> tagIds, String tagMode,
-                          List<String> accounts, String accountMode,
-                          String releaseDate, String releaseDateFrom, String releaseDateTo, String releaseDateMode,
-                          String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode,
-                          String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
-                          String listenedDateFrom, String listenedDateTo,
-                          String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand, String isSingle,
-                          Integer ageMin, Integer ageMax, String ageMode,
-                          Integer ageAtReleaseMin, Integer ageAtReleaseMax,
-                          String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
-                          String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
-                          String itunesIdsJson, String inItunes,
-                          Integer playCountMin, Integer playCountMax,
-                          Integer trackNumber, String trackNumberMode,
-                          Integer lengthMin, Integer lengthMax, String lengthMode,
-                          Integer weeklyChartPeak, String weeklyChartPeakMode, Integer weeklyChartWeeks,
-                          Integer weeklyChartPeakWeeks, String weeklyChartPeakWeeksMode,
-                          String weeklyChartDateFrom, String weeklyChartDateTo, String weeklyChartSeason,
-                          Integer trlPeak, String trlPeakMode, Integer trlDays,
-                          Integer trlDaysAtPeak, String trlDaysAtPeakMode,
-                          String trlDateFrom, String trlDateTo,
-                          Integer vatosCuntdownPeak, String vatosCuntdownPeakMode, Integer vatosCuntdownDays,
-                          Integer vatosCuntdownDaysAtPeak, String vatosCuntdownDaysAtPeakMode,
-                          String vatosCuntdownDateFrom, String vatosCuntdownDateTo,
-                          Integer billboardPeak, String billboardPeakMode, Integer billboardWeeks,
-                          Integer billboardWeeksAtPeak, String billboardWeeksAtPeakMode,
-                          String billboardDateFrom, String billboardDateTo,
-                          Integer seasonalChartPeak, Integer seasonalChartSeasons,
-                          String seasonalChartDateFrom, String seasonalChartDateTo, String seasonalChartSeason,
-                          Integer yearlyChartPeak, Integer yearlyChartYears,
-                          String yearlyChartDateFrom, String yearlyChartDateTo) {
-        // Normalize empty lists to null to avoid native SQL IN () syntax errors in SQLite
-        if (accounts != null && accounts.isEmpty()) accounts = null;
-        if (tagIds != null && tagIds.isEmpty()) tagIds = null;
-        
-        if (appConfigService.isCombineLinkedSongsEnabled()) {
-            String combinedSongsCacheKey = buildCombinedSongsFilterCacheKey(
-                    name, artistName, featuredArtistIds, albumName,
-                    genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
-                    genderIds, genderMode, ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
-                    releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                    firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                    lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                    listenedDateFrom, listenedDateTo,
-                    organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                    ageMin, ageMax, ageMode,
-                    ageAtReleaseMin, ageAtReleaseMax,
-                    birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                    deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                    itunesIdsJson, inItunes,
-                    playCountMin, playCountMax,
-                    trackNumber, trackNumberMode,
-                    lengthMin, lengthMax, lengthMode,
-                    weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                        weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                    trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                        trlDateFrom, trlDateTo,
-                    vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                        vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                    billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                        billboardDateFrom, billboardDateTo,
-                        seasonalChartPeak, seasonalChartSeasons,
-                        seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                        yearlyChartPeak, yearlyChartYears,
-                        yearlyChartDateFrom, yearlyChartDateTo
-            );
-            Long cachedCount = getCachedCombinedSongCount(combinedSongsCacheKey);
-            if (cachedCount != null) {
-                return cachedCount;
-            }
 
-            long rawCount = songRepository.countSongsWithFilters(name, artistName, featuredArtistIds, albumName,
-                    genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
-                    genderIds, genderMode, ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
-                    releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                    firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                    lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                    listenedDateFrom, listenedDateTo,
-                    organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                    itunesIdsJson, inItunes,
-                    ageMin, ageMax, ageMode,
-                    ageAtReleaseMin, ageAtReleaseMax,
-                    birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                    deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                    playCountMin, playCountMax,
-                    trackNumber, trackNumberMode,
-                    lengthMin, lengthMax, lengthMode,
-                    weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                    weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                    trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                    trlDateFrom, trlDateTo,
-                    vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                    vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                    billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                    billboardDateFrom, billboardDateTo,
-                    seasonalChartPeak, seasonalChartSeasons,
-                    seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                    yearlyChartPeak, yearlyChartYears,
-                    yearlyChartDateFrom, yearlyChartDateTo);
-
-            List<Integer> linkedSongIds = songLinkService.getAllLinkedSongIds();
-            if (linkedSongIds.isEmpty()) {
-                cacheCombinedSongCount(combinedSongsCacheKey, rawCount);
-                return rawCount;
-            }
-
-            List<SongStatsRow> linkedRows = songRepository.findSongsWithStats(new SongStatsQuery(
-                    name, artistName, featuredArtistIds, albumName,
-                    genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
-                    genderIds, genderMode, ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
-                    releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                    firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                    lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                    listenedDateFrom, listenedDateTo,
-                    organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                    itunesIdsJson, inItunes,
-                    ageMin, ageMax, ageMode,
-                    ageAtReleaseMin, ageAtReleaseMax,
-                    birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                    deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                    playCountMin, playCountMax,
-                    trackNumber, trackNumberMode,
-                    lengthMin, lengthMax, lengthMode,
-                    weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                        weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                    trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                        trlDateFrom, trlDateTo,
-                    vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                        vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                    billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                        billboardDateFrom, billboardDateTo,
-                        seasonalChartPeak, seasonalChartSeasons,
-                        seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                        yearlyChartPeak, yearlyChartYears,
-                        yearlyChartDateFrom, yearlyChartDateTo,
-                    "plays", "desc", null, null, null, null, null, linkedSongIds.size(), 0, false, linkedSongIds
-            ));
-            long combinedCount = rawCount - countLinkedDuplicateRows(linkedRows);
-            cacheCombinedSongCount(combinedSongsCacheKey, combinedCount);
-            return combinedCount;
-        }
-
-        return songRepository.countSongsWithFilters(name, artistName, featuredArtistIds, albumName,
-                genreIds, genreMode, subgenreIds, subgenreMode, languageIds, languageMode,
-                genderIds, genderMode, ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
-                releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                listenedDateFrom, listenedDateTo,
-                organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                itunesIdsJson, inItunes,
-                ageMin, ageMax, ageMode,
-                ageAtReleaseMin, ageAtReleaseMax,
-                birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                playCountMin, playCountMax,
-                trackNumber, trackNumberMode,
-                lengthMin, lengthMax, lengthMode,
-                weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                trlDateFrom, trlDateTo,
-                vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                billboardDateFrom, billboardDateTo,
-                seasonalChartPeak, seasonalChartSeasons,
-                seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                yearlyChartPeak, yearlyChartYears,
-                yearlyChartDateFrom, yearlyChartDateTo);
-    }
-    
     /** Item counts of the filtered songs per gender, genre, ethnicity, language and country, for the breakdown tiles. */
-    public CatalogBreakdownCounts countSongBreakdowns(String name, List<Integer> artistName, List<Integer> featuredArtistIds, String albumName,
-                          List<Integer> genreIds, String genreMode,
-                          List<Integer> subgenreIds, String subgenreMode,
-                          List<Integer> languageIds, String languageMode,
-                          List<Integer> genderIds, String genderMode,
-                          List<Integer> ethnicityIds, String ethnicityMode,
-                          List<String> countries, String countryMode,
-                          List<Integer> tagIds, String tagMode,
-                          List<String> accounts, String accountMode,
-                          String releaseDate, String releaseDateFrom, String releaseDateTo, String releaseDateMode,
-                          String firstListenedDate, String firstListenedDateFrom, String firstListenedDateTo, String firstListenedDateMode,
-                          String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
-                          String listenedDateFrom, String listenedDateTo,
-                          String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand, String isSingle,
-                          Integer ageMin, Integer ageMax, String ageMode,
-                          Integer ageAtReleaseMin, Integer ageAtReleaseMax,
-                          String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
-                          String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
-                          String itunesIdsJson, String inItunes,
-                          Integer playCountMin, Integer playCountMax,
-                          Integer trackNumber, String trackNumberMode,
-                          Integer lengthMin, Integer lengthMax, String lengthMode,
-                          Integer weeklyChartPeak, String weeklyChartPeakMode, Integer weeklyChartWeeks,
-                          Integer weeklyChartPeakWeeks, String weeklyChartPeakWeeksMode,
-                          String weeklyChartDateFrom, String weeklyChartDateTo, String weeklyChartSeason,
-                          Integer trlPeak, String trlPeakMode, Integer trlDays,
-                          Integer trlDaysAtPeak, String trlDaysAtPeakMode,
-                          String trlDateFrom, String trlDateTo,
-                          Integer vatosCuntdownPeak, String vatosCuntdownPeakMode, Integer vatosCuntdownDays,
-                          Integer vatosCuntdownDaysAtPeak, String vatosCuntdownDaysAtPeakMode,
-                          String vatosCuntdownDateFrom, String vatosCuntdownDateTo,
-                          Integer billboardPeak, String billboardPeakMode, Integer billboardWeeks,
-                          Integer billboardWeeksAtPeak, String billboardWeeksAtPeakMode,
-                          String billboardDateFrom, String billboardDateTo,
-                          Integer seasonalChartPeak, Integer seasonalChartSeasons,
-                          String seasonalChartDateFrom, String seasonalChartDateTo, String seasonalChartSeason,
-                          Integer yearlyChartPeak, Integer yearlyChartYears,
-                          String yearlyChartDateFrom, String yearlyChartDateTo) {
-        // Normalize empty lists to null
-        if (accounts != null && accounts.isEmpty()) accounts = null;
-        if (tagIds != null && tagIds.isEmpty()) tagIds = null;
-
-        // Use efficient SQL-based counting with GROUP BY
-        return songRepository.countSongBreakdownsWithFilters(
-                name, artistName, featuredArtistIds, albumName, genreIds, genreMode,
-                subgenreIds, subgenreMode, languageIds, languageMode, genderIds, genderMode,
-                ethnicityIds, ethnicityMode, countries, countryMode, tagIds, tagMode, accounts, accountMode,
-                releaseDate, releaseDateFrom, releaseDateTo, releaseDateMode,
-                firstListenedDate, firstListenedDateFrom, firstListenedDateTo, firstListenedDateMode,
-                lastListenedDate, lastListenedDateFrom, lastListenedDateTo, lastListenedDateMode,
-                listenedDateFrom, listenedDateTo,
-                organized, imageCountMin, imageCountMax, hasFeaturedArtists, isBand, isSingle,
-                ageMin, ageMax, ageMode,
-                ageAtReleaseMin, ageAtReleaseMax,
-                birthDate, birthDateFrom, birthDateTo, birthDateMode,
-                deathDate, deathDateFrom, deathDateTo, deathDateMode,
-                itunesIdsJson, inItunes,
-                playCountMin, playCountMax,
-                trackNumber, trackNumberMode,
-                lengthMin, lengthMax, lengthMode,
-                weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartPeakWeeks, weeklyChartPeakWeeksMode,
-                weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
-                trlPeak, trlPeakMode, trlDays, trlDaysAtPeak, trlDaysAtPeakMode,
-                trlDateFrom, trlDateTo,
-                vatosCuntdownPeak, vatosCuntdownPeakMode, vatosCuntdownDays, vatosCuntdownDaysAtPeak, vatosCuntdownDaysAtPeakMode,
-                vatosCuntdownDateFrom, vatosCuntdownDateTo,
-                billboardPeak, billboardPeakMode, billboardWeeks, billboardWeeksAtPeak, billboardWeeksAtPeakMode,
-                billboardDateFrom, billboardDateTo,
-                seasonalChartPeak, seasonalChartSeasons,
-                seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason,
-                yearlyChartPeak, yearlyChartYears,
-                yearlyChartDateFrom, yearlyChartDateTo);
+    public CatalogBreakdownCounts countSongBreakdowns(SongStatsQuery query) {
+        return songRepository.countSongBreakdownsWithFilters(query, versionView(query));
     }
-    
+
     public Optional<Song> getSongById(Integer id) {
         String sql = """
             SELECT s.id, s.artist_id, s.album_id, s.name, s.length_seconds, s.is_single,
@@ -1498,15 +736,6 @@ public class SongService {
         }
     }
     
-    public String getArtistGender(Integer artistId) {
-        String sql = "SELECT g.name FROM Artist a LEFT JOIN Gender g ON a.gender_id = g.id WHERE a.id = ?";
-        try {
-            return jdbcTemplate.queryForObject(sql, String.class, artistId);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-    
     public String getArtistCountry(Integer artistId) {
         String sql = "SELECT country FROM Artist WHERE id = ?";
         try {
@@ -1698,37 +927,20 @@ public class SongService {
         return params;
     }
 
-    private long countLinkedDuplicateRows(List<SongStatsRow> rows) {
-        if (rows == null || rows.isEmpty()) {
-            return 0;
-        }
-        List<Integer> songIds = rows.stream()
-                .map(SongStatsRow::id)
-                .toList();
-        Map<Integer, Integer> groupIds = songLinkService.getGroupIdsForSongs(songIds);
-        return rows.stream()
-                .map(SongStatsRow::id)
-                .map(groupIds::get)
-                .filter(Objects::nonNull)
-                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
-                .values()
-                .stream()
-                .mapToLong(count -> Math.max(0L, count - 1L))
-                .sum();
-    }
-
-    // Delete song (only if play count is 0)
+    // Delete song (only if it has no plays of its own; a linked version's plays stay with that version)
     public void deleteSong(Integer songId) {
-        // First check if song has any plays
-        int playCount = getPlayCountForSong(songId);
-        if (playCount > 0) {
+        if (getOwnPlayCount(songId) > 0) {
             throw new IllegalStateException("Cannot delete song with existing plays");
         }
-        
-        // Delete the song
         jdbcTemplate.update("DELETE FROM Song WHERE id = ?", songId);
     }
-    
+
+    /** Plays of this version only, whatever it is linked to. */
+    public int getOwnPlayCount(int songId) {
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Play WHERE song_id = ?", Integer.class, songId);
+        return count != null ? count : 0;
+    }
+
     public boolean songExists(Integer artistId, String name) {
         return songRepository.existsByArtistAndName(artistId, name);
     }
@@ -1996,177 +1208,93 @@ public class SongService {
     
     // ============= RANKING METHODS =============
 
+    /** How linked songs count towards the ranks: all together, or each on its own with the setting off. */
+    public SongVersions songVersions() {
+        return appConfigService.isCombineLinkedSongsEnabled() ? songLinkService.mainVersions() : SongVersions.SEPARATE;
+    }
+
+    /** Ranks that go to the earlier first play on equal plays; the others go straight to the lower id. */
+    private static final Set<String> FIRST_PLAY_TIEBREAK =
+            Set.of("gender", "genre", "subgenre", "ethnicity", "language", "country");
+
     /**
-     * Get all rankings for a song in a single query (optimized)
-     * Returns a Map with keys: "gender", "genre", "subgenre", "ethnicity", "language", "country"
+     * Get all rankings for a song in a single query (optimized), without the ones it does not have.
+     * Keys: "overall", "gender", "genre", "subgenre", "ethnicity", "language", "country", "artist", "album",
+     * "releaseYear", "spanishRap". Linked versions rank as one song with their plays added up, which belongs to a
+     * genre, album, etc. when any of its versions does.
      */
-    public java.util.Map<String, Integer> getAllSongRankings(int songId) {
+    public Map<String, Integer> getAllSongRankings(int songId) {
+        return getAllSongRankings(songId, 0);
+    }
+
+    /** The rankings the song would have with this many more plays. */
+    public Map<String, Integer> getAllSongRankings(int songId, int extraPlays) {
+        Map<String, String> keys = new LinkedHashMap<>(RankNeighborsService.SONG_KEYS);
+        keys.put(RankNeighborsService.OVERALL, "1");
+        String columns = keys.entrySet().stream().map(key -> key.getValue() + " AS k_" + key.getKey())
+                .collect(Collectors.joining(", "));
+        String ranks = keys.keySet().stream().map(key -> "CASE WHEN MAX(t.k_%1$s) IS NOT NULL THEN 1 + COUNT(DISTINCT CASE WHEN b.k_%1$s = t.k_%1$s AND %2$s THEN b.entry_id END) END AS %1$s"
+                .formatted(key, FIRST_PLAY_TIEBREAK.contains(key) ? "b.ahead_first_play" : "b.ahead_id"))
+                .collect(Collectors.joining(",\n"));
         String sql = """
-            WITH play_totals AS MATERIALIZED (
-                SELECT song_id, COUNT(*) AS play_count, MIN(play_date) AS first_play
-                FROM Play GROUP BY song_id
-            ), song_play_counts AS (
-                SELECT s.id, 
-                       COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
-                       COALESCE(s.override_genre_id, COALESCE(alb.override_genre_id, ar.genre_id)) as effective_genre_id,
-                       COALESCE(s.override_subgenre_id, COALESCE(alb.override_subgenre_id, ar.subgenre_id)) as effective_subgenre_id,
-                       COALESCE(s.override_ethnicity_id, ar.ethnicity_id) as ethnicity_id,
-                       COALESCE(s.override_language_id, COALESCE(alb.override_language_id, ar.language_id)) as effective_language_id,
-                       ar.country,
-                       COALESCE(p.play_count, 0) as play_count,
-                       p.first_play
+            WITH %s, base AS MATERIALIZED (
+                SELECT s.id, COALESCE(se.entry_id, s.id) AS entry_id, COALESCE(pt.play_count, 0) AS plays,
+                       COALESCE(pt.first_play, '') AS first_play, %s
                 FROM Song s
                 INNER JOIN Artist ar ON s.artist_id = ar.id
                 LEFT JOIN Album alb ON s.album_id = alb.id
-                LEFT JOIN play_totals p ON p.song_id = s.id
-                GROUP BY s.id, gender_id, effective_genre_id, effective_subgenre_id, 
-                         ethnicity_id, effective_language_id, ar.country
-            ),
-            ranked_songs AS (
-                SELECT id,
-                       gender_id,
-                       effective_genre_id,
-                       effective_subgenre_id,
-                       ethnicity_id,
-                       effective_language_id,
-                       country,
-                       play_count,
-                       first_play,
-                       CASE WHEN gender_id IS NOT NULL 
-                            THEN ROW_NUMBER() OVER (PARTITION BY gender_id ORDER BY play_count DESC, first_play ASC, id ASC) 
-                            END as gender_rank,
-                       CASE WHEN effective_genre_id IS NOT NULL 
-                            THEN ROW_NUMBER() OVER (PARTITION BY effective_genre_id ORDER BY play_count DESC, first_play ASC, id ASC) 
-                            END as genre_rank,
-                       CASE WHEN effective_subgenre_id IS NOT NULL 
-                            THEN ROW_NUMBER() OVER (PARTITION BY effective_subgenre_id ORDER BY play_count DESC, first_play ASC, id ASC) 
-                            END as subgenre_rank,
-                       CASE WHEN ethnicity_id IS NOT NULL 
-                            THEN ROW_NUMBER() OVER (PARTITION BY ethnicity_id ORDER BY play_count DESC, first_play ASC, id ASC) 
-                            END as ethnicity_rank,
-                       CASE WHEN effective_language_id IS NOT NULL 
-                            THEN ROW_NUMBER() OVER (PARTITION BY effective_language_id ORDER BY play_count DESC, first_play ASC, id ASC) 
-                            END as language_rank,
-                       CASE WHEN country IS NOT NULL 
-                            THEN ROW_NUMBER() OVER (PARTITION BY country ORDER BY play_count DESC, first_play ASC, id ASC) 
-                            END as country_rank
-                FROM song_play_counts
+                LEFT JOIN song_entry se ON se.song_id = s.id
+                LEFT JOIN play_totals pt ON pt.entry_id = COALESCE(se.entry_id, s.id)
+            ), target AS MATERIALIZED (
+                SELECT base.*, plays + ? AS own_plays FROM base WHERE id = ?
+            ), ahead AS (
+                SELECT b.*, b.plays > t.own_plays OR b.entry_id < t.entry_id AS ahead_id,
+                       b.plays > t.own_plays OR b.first_play < t.first_play
+                           OR (b.first_play = t.first_play AND b.entry_id < t.entry_id) AS ahead_first_play
+                FROM base b CROSS JOIN target t
+                WHERE b.entry_id <> t.entry_id AND b.plays >= t.own_plays
             )
-            SELECT gender_rank, genre_rank, subgenre_rank, ethnicity_rank, language_rank, country_rank
-            FROM ranked_songs
-            WHERE id = ?
-            """;
-        
-        java.util.Map<String, Integer> rankings = new java.util.HashMap<>();
+            SELECT %s
+            FROM target t LEFT JOIN ahead b ON 1 = 1
+            """.formatted(songVersions().playTotalsCte(), columns, ranks);
+
+        Map<String, Integer> rankings = new HashMap<>();
         jdbcTemplate.query(sql, rs -> {
-            Integer genderRank = (Integer) rs.getObject("gender_rank");
-            Integer genreRank = (Integer) rs.getObject("genre_rank");
-            Integer subgenreRank = (Integer) rs.getObject("subgenre_rank");
-            Integer ethnicityRank = (Integer) rs.getObject("ethnicity_rank");
-            Integer languageRank = (Integer) rs.getObject("language_rank");
-            Integer countryRank = (Integer) rs.getObject("country_rank");
-            
-            if (genderRank != null) rankings.put("gender", genderRank);
-            if (genreRank != null) rankings.put("genre", genreRank);
-            if (subgenreRank != null) rankings.put("subgenre", subgenreRank);
-            if (ethnicityRank != null) rankings.put("ethnicity", ethnicityRank);
-            if (languageRank != null) rankings.put("language", languageRank);
-            if (countryRank != null) rankings.put("country", countryRank);
-        }, songId);
-        
+            for (String key : keys.keySet()) {
+                Integer rank = (Integer) rs.getObject(key);
+                if (rank != null) rankings.put(key, rank);
+            }
+        }, extraPlays, songId);
         return rankings;
     }
-    
-    /**
-     * Get song ranks by year (position within songs that had plays in each year)
-     * Returns a map of year -> rank
-     */
-    public Map<Integer, Integer> getSongRanksByYear(int songId) {
-        String sql = """
-            WITH year_song_plays AS MATERIALIZED (
-                SELECT strftime('%Y', play_date) AS year, song_id, COUNT(*) AS plays
-                FROM Play GROUP BY year, song_id
+
+    /** The song's rank among the plays of one year with this many more plays, or null without plays that year. */
+    public Integer getSongRankInYear(int songId, int year, int extraPlays) {
+        SongVersions versions = songVersions();
+        int entry = versions.entryOf(songId);
+        return jdbcTemplate.queryForObject("""
+            WITH %s, totals AS MATERIALIZED (
+                SELECT COALESCE(se.entry_id, p.song_id) AS entry_id, COUNT(*) AS plays
+                FROM Play p LEFT JOIN song_entry se ON se.song_id = p.song_id
+                WHERE p.song_id IS NOT NULL AND p.play_date >= ? AND p.play_date < ?
+                GROUP BY 1
+            ), own AS (
+                SELECT COALESCE((SELECT plays FROM totals WHERE entry_id = ?), 0) + ? AS plays
             )
-            SELECT year, rank FROM (
-                SELECT s.id, 
-                       p.year,
-                       ROW_NUMBER() OVER (PARTITION BY p.year ORDER BY p.plays DESC, s.id) as rank
-                FROM Song s
-                INNER JOIN year_song_plays p ON p.song_id = s.id
-            ) ranked
-            WHERE id = ?
-            ORDER BY year
-            """;
-        
-        java.util.Map<Integer, Integer> result = new java.util.LinkedHashMap<>();
-        jdbcTemplate.query(sql, rs -> {
-            String yearStr = rs.getString("year");
-            if (yearStr != null) {
-                result.put(Integer.parseInt(yearStr), rs.getInt("rank"));
-            }
-        }, songId);
-        return result;
+            SELECT CASE WHEN own.plays > 0 THEN 1 + (
+                SELECT COUNT(*) FROM totals t
+                WHERE t.entry_id <> ? AND (t.plays > own.plays OR (t.plays = own.plays AND t.entry_id < ?))) END
+            FROM own
+            """.formatted(versions.cte()), Integer.class,
+                year + "-01-01", (year + 1) + "-01-01", entry, extraPlays, entry, entry);
     }
 
-    /**
-     * Get song's overall position among all songs by play count.
-     */
+    /** How many songs there are, linked versions counting once. */
     public int getSongCount() {
         Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Song", Integer.class);
-        return count != null ? count : 0;
-    }
-
-    public Integer getSongOverallPosition(int songId) {
-        String sql = """
-            SELECT rank FROM (
-                SELECT s.id, 
-                       ROW_NUMBER() OVER (ORDER BY COALESCE(COUNT(p.id), 0) DESC, s.id ASC) as rank
-                FROM Song s
-                LEFT JOIN Play p ON p.song_id = s.id
-                GROUP BY s.id
-            ) ranked
-            WHERE id = ?
-            """;
-
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, songId);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * Get song's position among songs released in the same year.
-     * Uses the song's release date, or falls back to album's release date.
-     */
-    public Integer getSongRankByReleaseYear(int songId) {
-        String sql = """
-            SELECT rank FROM (
-                SELECT s.id,
-                       strftime('%Y', COALESCE(s.release_date, alb.release_date)) as release_year,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY strftime('%Y', COALESCE(s.release_date, alb.release_date)) 
-                           ORDER BY COALESCE(COUNT(p.id), 0) DESC, s.id ASC
-                       ) as rank
-                FROM Song s
-                LEFT JOIN Album alb ON s.album_id = alb.id
-                LEFT JOIN Play p ON p.song_id = s.id
-                WHERE COALESCE(s.release_date, alb.release_date) IS NOT NULL
-                  AND strftime('%Y', COALESCE(s.release_date, alb.release_date)) IS (
-                      SELECT strftime('%Y', COALESCE(target.release_date, target_album.release_date))
-                      FROM Song target LEFT JOIN Album target_album ON target_album.id = target.album_id
-                      WHERE target.id = ?
-                  )
-                GROUP BY s.id, release_year
-            ) ranked
-            WHERE id = ?
-            """;
-
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, songId, songId);
-        } catch (Exception e) {
-            return null;
-        }
+        SongVersions versions = songVersions();
+        long hidden = versions.entryBySong().entrySet().stream().filter(e -> !e.getKey().equals(e.getValue())).count();
+        return count != null ? (int) (count - hidden) : 0;
     }
 
     /**
@@ -2183,82 +1311,6 @@ public class SongService {
         try {
             String yearStr = jdbcTemplate.queryForObject(sql, String.class, songId);
             return yearStr != null ? Integer.parseInt(yearStr) : null;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * Get song's position among all songs by the same artist.
-     */
-    public Integer getSongRankByArtist(int songId) {
-        String sql = """
-            SELECT rank FROM (
-                SELECT s.id,
-                       s.artist_id,
-                       ROW_NUMBER() OVER (PARTITION BY s.artist_id ORDER BY COALESCE(COUNT(p.id), 0) DESC, s.id ASC) as rank
-                FROM Song s
-                LEFT JOIN Play p ON p.song_id = s.id
-                WHERE s.artist_id IS (SELECT artist_id FROM Song WHERE id = ?)
-                GROUP BY s.id, s.artist_id
-            ) ranked
-            WHERE id = ?
-            """;
-
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, songId, songId);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * Get song's position among all songs in the same album.
-     * Returns null if the song doesn't have an album.
-     */
-    public Integer getSongRankByAlbum(int songId) {
-        String sql = """
-            SELECT rank FROM (
-                SELECT s.id,
-                       s.album_id,
-                       ROW_NUMBER() OVER (PARTITION BY s.album_id ORDER BY COALESCE(COUNT(p.id), 0) DESC, s.id ASC) as rank
-                FROM Song s
-                LEFT JOIN Play p ON p.song_id = s.id
-                WHERE s.album_id = (SELECT album_id FROM Song WHERE id = ?)
-                GROUP BY s.id, s.album_id
-            ) ranked
-            WHERE id = ?
-            """;
-
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, songId, songId);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /**
-     * Get song rank for Spanish Rap (songs with effective genre=Rap and effective language=Spanish).
-     */
-    public Integer getSongSpanishRapRank(int songId) {
-        String sql = """
-            SELECT rank FROM (
-                SELECT s.id, 
-                       ROW_NUMBER() OVER (ORDER BY COALESCE(COUNT(p.id), 0) DESC, s.id ASC) as rank
-                FROM Song s
-                INNER JOIN Artist ar ON s.artist_id = ar.id
-                LEFT JOIN Album alb ON s.album_id = alb.id
-                INNER JOIN Genre g ON COALESCE(s.override_genre_id, alb.override_genre_id, ar.genre_id) = g.id
-                INNER JOIN Language l ON COALESCE(s.override_language_id, alb.override_language_id, ar.language_id) = l.id
-                LEFT JOIN Play p ON p.song_id = s.id
-                WHERE g.name = 'Rap' AND l.name = 'Spanish'
-                GROUP BY s.id
-            ) ranked
-            WHERE id = ?
-            """;
-
-        try {
-            return jdbcTemplate.queryForObject(sql, Integer.class, songId);
         } catch (Exception e) {
             return null;
         }

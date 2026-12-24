@@ -148,8 +148,7 @@
     // Highest share of everything each item ever reached.
     function findPeaks() {
         const peaks = new Map();
-        data.series.forEach(series => data.periods.forEach((period, i) => {
-            const total = data.totals[i];
+        data.series.forEach(series => data.totals.forEach((total, i) => {
             const value = series.values[i];
             const previous = peaks.get(series.key);
             if (total > 0 && value > 0 && (!previous || value / total > previous.share)) peaks.set(series.key, { index: i, share: value / total });

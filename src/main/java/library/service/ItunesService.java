@@ -239,22 +239,6 @@ public class ItunesService {
     }
 
     /**
-     * Parse iTunes Library.xml file from file path and find all songs
-     * that exist in iTunes but NOT in the database.
-     * 
-     * @param filePath Path to the Library.xml file
-     * @return List of iTunes songs not found in the database
-     */
-    public List<ItunesSong> findUnmatchedItunesSongs(String filePath) throws Exception {
-        java.io.File file = new java.io.File(filePath);
-        if (!file.exists()) {
-            throw new IllegalArgumentException("File not found: " + filePath);
-        }
-        List<ItunesSong> allItunesSongs = parseItunesLibrary(new java.io.FileInputStream(file));
-        return filterUnmatchedSongs(allItunesSongs);
-    }
-
-    /**
      * Parse iTunes Library.xml and extract all song entries
      */
     private List<ItunesSong> parseItunesLibrary(InputStream inputStream) throws Exception {
@@ -461,63 +445,6 @@ public class ItunesService {
         }
 
         return new ItunesSong(persistentId, trackId, artist, albumArtist, album, name, trackNumber, year, totalTime, genre);
-    }
-
-    /**
-     * Filter iTunes songs to only those not found in the database
-     */
-    private List<ItunesSong> filterUnmatchedSongs(List<ItunesSong> itunesSongs) {
-        // Build lookup set from database: normalized key (artist||song) -> exists
-        Set<String> dbSongKeys = buildDatabaseLookup();
-
-        List<ItunesSong> unmatched = new ArrayList<>();
-
-        for (ItunesSong song : itunesSongs) {
-            String key = createSongLookupKey(song.getArtist(), song.getAlbum(), song.getName());
-            if (!dbSongKeys.contains(key)) {
-                unmatched.add(song);
-            }
-        }
-
-        // Sort by artist, then album, then track number/name
-        unmatched.sort((a, b) -> {
-            int cmp = nullSafeCompareIgnoreCase(a.getArtist(), b.getArtist());
-            if (cmp != 0) return cmp;
-            cmp = nullSafeCompareIgnoreCase(a.getAlbum(), b.getAlbum());
-            if (cmp != 0) return cmp;
-            // Within same album, try track number
-            if (a.getTrackNumber() != null && b.getTrackNumber() != null) {
-                cmp = a.getTrackNumber().compareTo(b.getTrackNumber());
-                if (cmp != 0) return cmp;
-            }
-            return nullSafeCompareIgnoreCase(a.getName(), b.getName());
-        });
-
-        return unmatched;
-    }
-
-    /**
-     * Build a lookup set of all songs in the database using normalized artist||album||song keys
-     */
-    private Set<String> buildDatabaseLookup() {
-        Set<String> keys = new HashSet<>();
-
-        String sql = """
-            SELECT ar.name as artist_name, al.name as album_name, s.name as song_name
-            FROM Song s
-            INNER JOIN Artist ar ON s.artist_id = ar.id
-            LEFT JOIN Album al ON s.album_id = al.id
-            """;
-
-        jdbcTemplate.query(sql, rs -> {
-            String artistName = rs.getString("artist_name");
-            String albumName = rs.getString("album_name");
-            String songName = rs.getString("song_name");
-            String key = createSongLookupKey(artistName, albumName, songName);
-            keys.add(key);
-        });
-
-        return keys;
     }
 
     /**
@@ -789,17 +716,6 @@ public class ItunesService {
         String a = normalizeForStrictMatch(artist);
         String al = normalizeForStrictMatch(album);
         return a + "||" + al;
-    }
-
-    /**
-     * Create normalized lookup key for artist + album + song.
-     * Uses case-insensitive matching with accent normalization.
-     */
-    private String createSongLookupKey(String artist, String album, String song) {
-        String a = StringNormalizer.normalizeForSearch(artist != null ? artist : "");
-        String al = StringNormalizer.normalizeForSearch(album != null ? album : "");
-        String s = StringNormalizer.normalizeForSearch(song != null ? song : "");
-        return a + "||" + al + "||" + s;
     }
 
     /**

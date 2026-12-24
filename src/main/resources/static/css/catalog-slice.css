@@ -1,46 +1,145 @@
-/* Filter strip of the secondary catalog pages (fragments/catalog-slice.html): active filters as removable chips,
-   then the filter and value pickers (js/catalog-slice.js). */
-.cd-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-/* Catalog list pages: the strip sits right under the toolbar */
-.catalog-toolbar + .cd-filters { margin: 14px 0 6px; }
-
-.cd-filters a.cd-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 0 8px 0 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.06);
-    color: #f2f2f4;
-    font-size: 13px;
-    font-weight: 600;
-    text-decoration: none;
+/* Selector bar of the Library page and the catalog lists (fragments/catalog-slice.html, js/catalog-slice.js): one
+   field per measure with its picks as chips (.multi-select-chip of css/catalog-filters.css), tinted with the measure's
+   colour (gender blue / pink), and its menu. */
+.cs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #17171b;
+    font-family: Inter, system-ui, sans-serif;
 }
+.cs-bar.is-loading { opacity: 0.55; pointer-events: none; }
+/* Catalog list pages: the bar sits right under the toolbar */
+.catalog-toolbar + .cs-bar { margin: 14px 0; }
 
-.cd-chip small { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9ca3af; }
-.cd-chip svg { width: 14px; height: 14px; fill: none; stroke: #9ca3af; stroke-width: 2.4; stroke-linecap: round; }
-.cd-filters a.cd-chip:hover { border-color: rgba(255, 255, 255, 0.3); }
-.cd-filters a.cd-chip:hover svg { stroke: #fff; }
-.cd-filters a.cd-chip.is-m { border-color: rgba(96, 165, 250, 0.55); background: rgba(96, 165, 250, 0.14); }
-.cd-filters a.cd-chip.is-f { border-color: rgba(244, 114, 182, 0.55); background: rgba(244, 114, 182, 0.14); }
+.cs-sel { --cs: #a1a1aa; position: relative; flex: 1 1 110px; min-width: 0; }
+.cs-sel[data-cs-param=genre], .cs-sel[data-cs-param=subgenre] { --cs: var(--mc-genre); }
+.cs-sel[data-cs-param=ethnicity] { --cs: var(--mc-ethnicity); }
+.cs-sel[data-cs-param=language] { --cs: var(--mc-language); }
+.cs-sel[data-cs-param=country] { --cs: var(--mc-country); }
+.cs-sel.is-m, .cs-sel .is-m { --cs: #60a5fa; }
+.cs-sel.is-f, .cs-sel .is-f { --cs: #f472b6; }
 
-.cd-fsel {
-    min-height: 30px;
-    max-width: 260px;
-    padding: 0 10px;
-    border-radius: 999px;
-    border: 1px dashed rgba(255, 255, 255, 0.22);
+.cs-field {
+    position: relative;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+}
+.cs-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    padding: 0 4px;
+    border: 0;
     background: transparent;
-    color: #d4d4d8;
     font: inherit;
-    font-size: 13px;
+    text-align: left;
     cursor: pointer;
 }
+/* The whole field opens the menu; only the x of its chips sit above it */
+.cs-btn::after { content: ''; position: absolute; inset: -1px; border-radius: 10px; }
+.cs-btn:focus-visible { outline: none; }
+.cs-btn:focus-visible::after { outline: 2px solid var(--cs); outline-offset: 2px; }
+.cs-btn svg { flex: none; width: 14px; height: 14px; fill: none; stroke: #9ca3af; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cs-l { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9ca3af; white-space: nowrap; }
+.cs-any { display: flex; align-items: center; height: 28px; margin-top: 5px; padding: 0 4px; font-size: 14px; font-weight: 600; color: #8b8b93; }
+.cs-sel.is-on .cs-any { display: none; }
+.cs-sel.is-on .cs-field { border-color: color-mix(in srgb, var(--cs) 60%, transparent); background: color-mix(in srgb, var(--cs) 14%, transparent); }
+.cs-sel.is-on .cs-l { color: var(--cs); }
+.cs-sel .cs-field:hover, .cs-sel .cs-field:has(.cs-btn[aria-expanded=true]) { border-color: rgba(255, 255, 255, 0.34); }
 
-.cd-fsel:hover, .cd-fsel:focus { border-color: rgba(255, 255, 255, 0.45); outline: none; }
-.cd-fsel[hidden] { display: none; }
-.cd-fsel option { background: #18181b; color: #f2f2f4; }
-.cd-filters a.cd-fclear { font-size: 12px; color: #9ca3af; text-decoration: underline; text-underline-offset: 3px; }
-.cd-filters a.cd-fclear:hover { color: #fff; }
+.cs-sel .multi-select-chips { margin-top: 5px; }
+.cs-sel .multi-select-chip {
+    box-sizing: border-box;
+    max-width: 100%;
+    height: auto;
+    min-height: 28px;
+    border-radius: 14px;
+    line-height: 1.2;
+    white-space: normal;
+    border-color: color-mix(in srgb, var(--cs) 45%, transparent);
+    background: color-mix(in srgb, var(--cs) 20%, #17171b);
+    color: #fff;
+}
+.cs-sel .multi-select-chip > span { min-width: 0; padding: 3px 0; overflow-wrap: anywhere; }
+.cs-sel .multi-select-chip-remove { position: relative; z-index: 1; color: color-mix(in srgb, var(--cs) 70%, #fff); }
+.cs-sel .multi-select-chip-remove:hover { background: color-mix(in srgb, var(--cs) 40%, transparent); color: #fff; }
+.cs-sel .multi-select-chip-remove:focus-visible { outline: 2px solid var(--cs); }
+
+.cs-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 60;
+    width: 260px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #1c1c21;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.cs-menu[hidden] { display: none; }
+.cs-menu.is-right { left: auto; right: 0; }
+
+.cs-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #111114;
+    color: #f2f2f4;
+    font: inherit;
+    font-size: 14px;
+}
+.cs-opts { max-height: 300px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.cs-opts.is-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.cs-opt { display: flex; position: relative; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: 14px; color: #e4e4e7; cursor: pointer; }
+/* A picked option is a chip, so it leaves the menu */
+.cs-opt[hidden], .cs-opt:has(input:checked) { display: none; }
+.cs-opts:not(:has(.cs-opt:not([hidden]) input:not(:checked)))::before { content: 'Nothing to pick'; grid-column: 1 / -1; padding: 6px 8px; font-size: 14px; color: #8b8b93; }
+.cs-opt:hover, .cs-opt:has(input:focus-visible) { background: rgba(255, 255, 255, 0.06); }
+.cs-opts.is-years .cs-opt { justify-content: center; padding: 6px 4px; font-variant-numeric: tabular-nums; }
+.cs-opt.is-m, .cs-opt.is-f { color: var(--cs); }
+.cs-opt input { position: absolute; width: 0; height: 0; margin: 0; opacity: 0; pointer-events: none; }
+
+.cs-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.cs-foot button { padding: 7px 14px; border-radius: 8px; border: 0; background: transparent; color: #a1a1aa; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cs-foot button:hover { color: #fff; }
+.cs-foot .cs-apply { background: #f2f2f4; color: #111114; }
+.cs-foot .cs-apply:hover { background: #fff; color: #111114; }
+
+.cs-bar a.cs-clear { align-self: center; padding: 6px 8px; font-size: 13px; color: #9ca3af; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.cs-bar a.cs-clear:hover { color: #fff; }
+
+@media (max-width: 1100px) {
+    .cs-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .cs-bar a.cs-clear { justify-self: center; }
+}
+@media (max-width: 760px) {
+    .cs-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px; }
+    /* The menu spans the whole bar, under it */
+    .cs-sel { position: static; }
+    .cs-bar { position: relative; }
+    .cs-menu, .cs-menu.is-right { top: auto; left: 10px; right: 10px; width: auto; margin-top: 6px; box-sizing: border-box; }
+    .cs-opts.is-years { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .cs-opt { min-height: 28px; }
+    /* Touch size comes from the whole field and from the room around the x, not from the buttons' own height */
+    .cs-bar .cs-btn, .cs-bar .multi-select-chip-remove { min-width: 0; min-height: 0; }
+    .cs-bar .multi-select-chip { min-height: 32px; border-radius: 16px; }
+    .cs-bar .multi-select-chip-remove { width: 24px; height: 24px; }
+    .cs-bar .multi-select-chip-remove::after { content: ''; position: absolute; inset: -5px; }
+    .cs-search { font-size: 16px; }
+    .cs-bar a.cs-clear { grid-column: 1 / -1; }
+}

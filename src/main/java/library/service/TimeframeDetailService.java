@@ -10,6 +10,7 @@ import library.service.CatalogDetailService.Rhythm;
 import library.service.CatalogDetailService.Stream;
 import library.service.TopLists.TopColumn;
 import library.util.CoverUrls;
+import library.util.LegacyPlays;
 import library.util.MeasureColors;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -225,10 +226,13 @@ public class TimeframeDetailService {
         String[] lists = {"artists", "albums", "songs"};
         long[][] counts = {sizes(artistsBy), sizes(albumsBy), sizes(songsBy)};
         GenderSplit[] splits = new GenderSplit[5];
+        List<TopLists.ListLinks> links = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            String base = "/" + lists[i] + "?" + range + "&view=table&genderMode=includes&gender=";
+            String list = "/" + lists[i] + "?" + range + "&view=table";
+            String base = list + "&genderMode=includes&gender=";
             splits[i] = CatalogDetailService.split(counts[i], TimeframeDetailService::fmt,
                     genderIds.containsKey(0) ? base + genderIds.get(0) : null, genderIds.containsKey(1) ? base + genderIds.get(1) : null);
+            links.add(new TopLists.ListLinks(list, splits[i].maleHref(), splits[i].femaleHref()));
         }
         splits[3] = CatalogDetailService.split(playsBy, TimeframeDetailService::fmt, null, null);
         splits[4] = CatalogDetailService.split(timeBy, TimeFormatUtils::formatTime, null, null);
@@ -237,7 +241,7 @@ public class TimeframeDetailService {
         LocalDate compEnd = inProgress ? comparison.from().plusDays(elapsed - 1) : comparison.to();
         String compName = comparison.name() + (inProgress ? " to date" : "");
         List<MixUnit> units = rows.stream().map(p -> new MixUnit(p.keys, p.released, p.artist, p.album, songKey.applyAsInt(p.song), 1, p.len,
-                p.gender, p.artistGender)).toList();
+                p.gender)).toList();
         List<MixUnit> before = comparisonUnits(comparison.from(), compEnd, songKey);
         // Artists and albums as the period's lists show them: whoever was played, by their own values
         CatalogDetailService.MixLevels levels = CatalogDetailService.MixLevels.load(jdbcTemplate);
@@ -283,7 +287,7 @@ public class TimeframeDetailService {
         Map<Integer, LocalDateTime> firstInside = new HashMap<>();
         for (P p : rows) firstInside.putIfAbsent(p.artist, p.at);
 
-        List<TopColumn> tops = tops(rows, artistNames);
+        List<TopColumn> tops = tops(rows, artistNames, links);
         String topNote = TopLists.maleNote(tops.get(0));
         List<NumberOne> numberOnes = numberOnes(period, rows, last);
 
@@ -318,7 +322,7 @@ public class TimeframeDetailService {
         long[] compTotals = sum(daily, comparison.from(), compEnd);
         long[] compDistinct = distinctCounts(comparison.from(), compEnd);
         List<HeroBar> bars = bars(period, plays, time, artists.size(), albums.size(), songs.size(), splits,
-                discoveries.newBy(), compTotals, compDistinct, compName, range);
+                discoveries.newBy(), compTotals, compDistinct, compName, links);
         List<Standing> standing = standing(period, ranks, peerTotals.size(), playsBy, inProgress);
 
         String sub;
@@ -382,7 +386,7 @@ public class TimeframeDetailService {
                 + " JOIN Artist ar ON ar.id = s.artist_id LEFT JOIN Gender gn ON gn.id = COALESCE(s.override_gender_id, ar.gender_id)"
                 + " WHERE p.play_date IS NOT NULL GROUP BY 1, 2", (RowCallbackHandler) rs -> {
                     String d = rs.getString("d");
-                    if (d == null || d.length() < 10 || d.equals(MaleFunFactsService.EXCLUDED_DAY)) return;
+                    if (d == null || d.length() < 10 || d.equals(LegacyPlays.INITIAL_LOAD_DAY)) return;
                     LocalDate day;
                     try {
                         day = LocalDate.parse(d);
@@ -462,20 +466,18 @@ public class TimeframeDetailService {
      */
     private List<MixUnit> comparisonUnits(LocalDate from, LocalDate to, java.util.function.IntUnaryOperator songKey) {
         String keys = MIX_DIMS.stream().map(d -> d.songExpr + " AS k_" + d.param).collect(Collectors.joining(", "));
-        return jdbcTemplate.query("SELECT s.id AS sid, s.artist_id AS aid, s.album_id AS alid, gn.name AS gname, ag.name AS agname, "
+        return jdbcTemplate.query("SELECT s.id AS sid, s.artist_id AS aid, s.album_id AS alid, gn.name AS gname, "
                 + CatalogFilters.RELEASE_EXPR + " AS released, " + keys + ", COUNT(*) AS n, SUM(COALESCE(s.length_seconds, 0)) AS secs"
                 + " FROM Play p JOIN Song s ON s.id = p.song_id JOIN Artist ar ON ar.id = s.artist_id"
                 + " LEFT JOIN Album al ON al.id = s.album_id"
                 + " LEFT JOIN Gender gn ON gn.id = COALESCE(s.override_gender_id, ar.gender_id)"
-                + " LEFT JOIN Gender ag ON ag.id = ar.gender_id"
                 + " WHERE p.play_date >= ? AND p.play_date < ? GROUP BY s.id", (rs, i) -> {
                     Map<Dimension, String> k = new HashMap<>();
                     for (Dimension d : MIX_DIMS) k.put(d, rs.getString("k_" + d.param));
                     int album = rs.getInt("alid");
                     Integer albumId = rs.wasNull() ? null : album;
                     return new MixUnit(k, rs.getString("released"), rs.getInt("aid"), albumId, songKey.applyAsInt(rs.getInt("sid")), rs.getLong("n"),
-                            rs.getLong("secs"), CatalogDetailService.bucket(rs.getString("gname")),
-                            CatalogDetailService.bucket(rs.getString("agname")));
+                            rs.getLong("secs"), CatalogDetailService.bucket(rs.getString("gname")));
                 }, sqlTime(from.atStartOfDay()), sqlTime(to.plusDays(1).atStartOfDay()));
     }
 
@@ -883,7 +885,7 @@ public class TimeframeDetailService {
         List<Session> out = new ArrayList<>();
         List<P> current = new ArrayList<>();
         for (P p : all) {
-            if (p.at.toLocalDate().toString().equals(MaleFunFactsService.EXCLUDED_DAY)) continue;
+            if (p.at.toLocalDate().toString().equals(LegacyPlays.INITIAL_LOAD_DAY)) continue;
             if (!current.isEmpty() && ChronoUnit.MINUTES.between(current.get(current.size() - 1).at, p.at) > SESSION_GAP_MINUTES) {
                 close(current, period, out);
                 current = new ArrayList<>();
@@ -971,7 +973,7 @@ public class TimeframeDetailService {
 
     // ── Top lists ──
 
-    private List<TopColumn> tops(List<P> rows, Map<Integer, Object[]> artistNames) {
+    private List<TopColumn> tops(List<P> rows, Map<Integer, Object[]> artistNames, List<TopLists.ListLinks> links) {
         Map<Integer, String[]> albumNames = new HashMap<>(), songNames = new HashMap<>();
         Set<Integer> albumIds = rows.stream().map(P::album).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         Set<Integer> songIds = rows.stream().map(P::song).collect(Collectors.toSet());
@@ -999,9 +1001,9 @@ public class TimeframeDetailService {
             TopLists.add(bySong, versionByKey.get(songKey.applyAsInt(p.song)), 1, p.gender);
         }
         return List.of(
-                TopLists.column("Artists", byArtist, id -> new String[]{String.valueOf(artistNames.getOrDefault(id, new Object[]{"Unknown"})[0]), null}, "/artists/"),
-                TopLists.column("Albums", byAlbum, id -> albumNames.getOrDefault(id, new String[]{"Unknown", null}), "/albums/"),
-                TopLists.column("Songs", bySong, id -> songNames.getOrDefault(id, new String[]{"Unknown", null}), "/songs/"));
+                TopLists.column("Artists", byArtist, id -> new String[]{String.valueOf(artistNames.getOrDefault(id, new Object[]{"Unknown"})[0]), null}, "/artists/", links.get(0)),
+                TopLists.column("Albums", byAlbum, id -> albumNames.getOrDefault(id, new String[]{"Unknown", null}), "/albums/", links.get(1)),
+                TopLists.column("Songs", bySong, id -> songNames.getOrDefault(id, new String[]{"Unknown", null}), "/songs/", links.get(2)));
     }
 
     // ── Number ones ──
@@ -1340,11 +1342,11 @@ public class TimeframeDetailService {
 
     /** Hero bars: the card's five gender-split totals (with the change against the comparison period), then new artists and releases. */
     private List<HeroBar> bars(TimeframePeriod period, long plays, long time, int artists, int albums, int songs, GenderSplit[] splits,
-                               long[] newBy, long[] comp, long[] compDistinct, String compName, String range) {
+                               long[] newBy, long[] comp, long[] compDistinct, String compName, List<TopLists.ListLinks> links) {
         List<HeroBar> out = new ArrayList<>();
-        out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", "/artists?" + range + "&view=table", TimeframeDetailService::fmt, splits[0]));
-        out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", "/albums?" + range + "&view=table", TimeframeDetailService::fmt, splits[1]));
-        out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", "/songs?" + range + "&view=table", TimeframeDetailService::fmt, splits[2]));
+        out.add(delta("Artists", fmt(artists), artists, compDistinct[0], "", links.get(0).all(), TimeframeDetailService::fmt, splits[0]));
+        out.add(delta("Albums", fmt(albums), albums, compDistinct[1], "", links.get(1).all(), TimeframeDetailService::fmt, splits[1]));
+        out.add(delta("Songs", fmt(songs), songs, compDistinct[2], "", links.get(2).all(), TimeframeDetailService::fmt, splits[2]));
         out.add(delta("Plays", fmt(plays), plays, comp[0], comp[0] > 0 ? " vs " + compName : "", null, TimeframeDetailService::fmt, splits[3]));
         out.add(delta("Time listened", hours(time), time, comp[3], "", null, TimeframeDetailService::hours, splits[4]));
         long discovered = newBy[0] + newBy[1] + newBy[2];
@@ -1472,7 +1474,7 @@ public class TimeframeDetailService {
         long[] hours = new long[24], week = new long[7], months = new long[12];
         long excluded = 0;
         for (P p : rows) {
-            if (p.day().toString().equals(MaleFunFactsService.EXCLUDED_DAY)) {
+            if (p.day().toString().equals(LegacyPlays.INITIAL_LOAD_DAY)) {
                 excluded++;
                 continue;
             }

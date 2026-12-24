@@ -170,11 +170,13 @@ public class NowPlayingLookupController {
         Long artistPlays = null;
 
         if (songId != null) {
-            songPlays = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Play WHERE song_id = ?", Long.class, songId);
+            String versionIds = songService.getEffectiveSongIdsForStats(songId).toString();
+            String fromPlays = " FROM Play p WHERE p.song_id IN (SELECT value FROM json_each(?))";
+            songPlays = jdbcTemplate.queryForObject("SELECT COUNT(*)" + fromPlays, Long.class, versionIds);
             // song first/last listened and release date
             try {
-                String sFirst = jdbcTemplate.queryForObject("SELECT MIN(p.play_date) FROM Play p WHERE p.song_id = ?", String.class, songId);
-                String sLast = jdbcTemplate.queryForObject("SELECT MAX(p.play_date) FROM Play p WHERE p.song_id = ?", String.class, songId);
+                String sFirst = jdbcTemplate.queryForObject("SELECT MIN(p.play_date)" + fromPlays, String.class, versionIds);
+                String sLast = jdbcTemplate.queryForObject("SELECT MAX(p.play_date)" + fromPlays, String.class, versionIds);
                 String sRelease = jdbcTemplate.queryForObject("SELECT COALESCE(s.release_date, al.release_date) FROM Song s LEFT JOIN Album al ON s.album_id = al.id WHERE s.id = ?", String.class, songId);
                 resp.put("songFirstListened", sFirst);
                 resp.put("songLastListened", sLast);
@@ -237,154 +239,12 @@ public class NowPlayingLookupController {
                     if (trlStats != null) resp.put("trlStats", trlStats);
                 } catch (Exception e) {}
 
-                Integer overall = songService.getSongOverallPosition(songId);
-                Integer rankArtist = songService.getSongRankByArtist(songId);
-                Integer rankAlbum = songService.getSongRankByAlbum(songId);
-                resp.put("overallPosition", overall);
-                resp.put("rankByArtist", rankArtist);
-                resp.put("rankByAlbum", rankAlbum);
-
-                Integer rankByReleaseYear = songService.getSongRankByReleaseYear(songId);
-                Integer releaseYear = songService.getSongReleaseYear(songId);
-                resp.put("rankByReleaseYear", rankByReleaseYear);
-                resp.put("releaseYear", releaseYear);
-
-                java.util.Map<Integer, Integer> ranksByYear = songService.getSongRanksByYear(songId);
-                Integer currentYear = java.time.Year.now().getValue();
-                if (ranksByYear != null && ranksByYear.containsKey(currentYear)) {
-                    resp.put("rankByCurrentYear", ranksByYear.get(currentYear));
-                }
+                int currentYear = java.time.Year.now().getValue();
+                resp.put("releaseYear", songService.getSongReleaseYear(songId));
                 resp.put("currentYear", currentYear);
-
-                java.util.Map<String, Integer> rankMap = songService.getAllSongRankings(songId);
-                if (rankMap != null) {
-                    if (rankMap.containsKey("gender")) resp.put("rankByGender", rankMap.get("gender"));
-                    if (rankMap.containsKey("genre")) resp.put("rankByGenre", rankMap.get("genre"));
-                    if (rankMap.containsKey("subgenre")) resp.put("rankBySubgenre", rankMap.get("subgenre"));
-                    if (rankMap.containsKey("ethnicity")) resp.put("rankByEthnicity", rankMap.get("ethnicity"));
-                    if (rankMap.containsKey("language")) resp.put("rankByLanguage", rankMap.get("language"));
-                    if (rankMap.containsKey("country")) resp.put("rankByCountry", rankMap.get("country"));
-                }
-                if (songService.isSongSpanishRap(songId)) {
-                    Integer rankSpRap = songService.getSongSpanishRapRank(songId);
-                    resp.put("rankBySpanishRap", rankSpRap);
-                }
-                // Also compute projected rankings if this song had +1 play
-                try {
-                    // Overall projected position
-                    try {
-                        String projOverallSql = "SELECT rank FROM (" +
-                                "SELECT s.id, ROW_NUMBER() OVER (ORDER BY COALESCE(COUNT(p.id), 0) + CASE WHEN s.id = ? THEN 1 ELSE 0 END DESC) as rank " +
-                                "FROM Song s LEFT JOIN Play p ON p.song_id = s.id GROUP BY s.id) ranked WHERE id = ?";
-                        Integer overallIfPlusOne = jdbcTemplate.queryForObject(projOverallSql, Integer.class, songId, songId);
-                        resp.put("overallPositionIfPlusOne", overallIfPlusOne);
-                    } catch (Exception ignored) {
-                    }
-
-                    // Artist projected
-                    try {
-                        String projArtistSql = "SELECT rank FROM (" +
-                                "SELECT s.id, s.artist_id, ROW_NUMBER() OVER (PARTITION BY s.artist_id ORDER BY COALESCE(COUNT(p.id), 0) + CASE WHEN s.id = ? THEN 1 ELSE 0 END DESC) as rank " +
-                                "FROM Song s LEFT JOIN Play p ON p.song_id = s.id GROUP BY s.id, s.artist_id) ranked WHERE id = ?";
-                        Integer rankArtistIfPlusOne = jdbcTemplate.queryForObject(projArtistSql, Integer.class, songId, songId);
-                        resp.put("rankByArtistIfPlusOne", rankArtistIfPlusOne);
-                    } catch (Exception ignored) {
-                    }
-
-                    // Album projected
-                    try {
-                        String projAlbumSql = "SELECT rank FROM (" +
-                                "SELECT s.id, s.album_id, ROW_NUMBER() OVER (PARTITION BY s.album_id ORDER BY COALESCE(COUNT(p.id), 0) + CASE WHEN s.id = ? THEN 1 ELSE 0 END DESC) as rank " +
-                                "FROM Song s LEFT JOIN Play p ON p.song_id = s.id WHERE s.album_id IS NOT NULL GROUP BY s.id, s.album_id) ranked WHERE id = ?";
-                        Integer rankAlbumIfPlusOne = jdbcTemplate.queryForObject(projAlbumSql, Integer.class, songId, songId);
-                        resp.put("rankByAlbumIfPlusOne", rankAlbumIfPlusOne);
-                    } catch (Exception ignored) {
-                    }
-
-                    // Demographic/genre projected ranks using adjusted play_count in CTE
-                    try {
-                        String projAllSql = "WITH song_play_counts AS (" +
-                                " SELECT s.id, COALESCE(s.override_gender_id, ar.gender_id) as gender_id, COALESCE(s.override_genre_id, COALESCE(alb.override_genre_id, ar.genre_id)) as effective_genre_id, " +
-                                " COALESCE(s.override_subgenre_id, COALESCE(alb.override_subgenre_id, ar.subgenre_id)) as effective_subgenre_id, " +
-                                " ar.ethnicity_id, COALESCE(s.override_language_id, COALESCE(alb.override_language_id, ar.language_id)) as effective_language_id, " +
-                                " ar.country, COALESCE(COUNT(p.id), 0) + CASE WHEN s.id = ? THEN 1 ELSE 0 END as play_count, MIN(p.play_date) as first_play " +
-                                " FROM Song s INNER JOIN Artist ar ON s.artist_id = ar.id LEFT JOIN Album alb ON s.album_id = alb.id LEFT JOIN Play p ON p.song_id = s.id " +
-                                " GROUP BY s.id, gender_id, effective_genre_id, effective_subgenre_id, ar.ethnicity_id, effective_language_id, ar.country" +
-                                "), ranked_songs AS (" +
-                                " SELECT id, gender_id, effective_genre_id, effective_subgenre_id, ethnicity_id, effective_language_id, country, play_count, first_play, " +
-                                " CASE WHEN gender_id IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY gender_id ORDER BY play_count DESC, first_play ASC) END as gender_rank, " +
-                                " CASE WHEN effective_genre_id IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY effective_genre_id ORDER BY play_count DESC, first_play ASC) END as genre_rank, " +
-                                " CASE WHEN effective_subgenre_id IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY effective_subgenre_id ORDER BY play_count DESC, first_play ASC) END as subgenre_rank, " +
-                                " CASE WHEN ethnicity_id IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY ethnicity_id ORDER BY play_count DESC, first_play ASC) END as ethnicity_rank, " +
-                                " CASE WHEN effective_language_id IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY effective_language_id ORDER BY play_count DESC, first_play ASC) END as language_rank, " +
-                                " CASE WHEN country IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY country ORDER BY play_count DESC, first_play ASC) END as country_rank " +
-                                " FROM song_play_counts) SELECT gender_rank, genre_rank, subgenre_rank, ethnicity_rank, language_rank, country_rank FROM ranked_songs WHERE id = ?";
-
-                        jdbcTemplate.query(projAllSql, rs -> {
-                            Integer genderRank = (Integer) rs.getObject("gender_rank");
-                            Integer genreRank = (Integer) rs.getObject("genre_rank");
-                            Integer subgenreRank = (Integer) rs.getObject("subgenre_rank");
-                            Integer ethnicityRank = (Integer) rs.getObject("ethnicity_rank");
-                            Integer languageRank = (Integer) rs.getObject("language_rank");
-                            Integer countryRank = (Integer) rs.getObject("country_rank");
-                            if (genderRank != null) resp.put("rankByGenderIfPlusOne", genderRank);
-                            if (genreRank != null) resp.put("rankByGenreIfPlusOne", genreRank);
-                            if (subgenreRank != null) resp.put("rankBySubgenreIfPlusOne", subgenreRank);
-                            if (ethnicityRank != null) resp.put("rankByEthnicityIfPlusOne", ethnicityRank);
-                            if (languageRank != null) resp.put("rankByLanguageIfPlusOne", languageRank);
-                            if (countryRank != null) resp.put("rankByCountryIfPlusOne", countryRank);
-                        }, songId, songId);
-                    } catch (Exception ignored) {
-                    }
-                    
-                    // Release Year projected
-                    if (releaseYear != null) {
-                        try {
-                            String projRelYearSql = "SELECT rank FROM (" +
-                                "SELECT s.id, strftime('%Y', COALESCE(s.release_date, alb.release_date)) as rel_year, " +
-                                "ROW_NUMBER() OVER (PARTITION BY strftime('%Y', COALESCE(s.release_date, alb.release_date)) " +
-                                "ORDER BY COALESCE(COUNT(p.id), 0) + CASE WHEN s.id = ? THEN 1 ELSE 0 END DESC) as rank " +
-                                "FROM Song s LEFT JOIN Album alb ON s.album_id = alb.id LEFT JOIN Play p ON p.song_id = s.id " +
-                                "WHERE COALESCE(s.release_date, alb.release_date) IS NOT NULL " +
-                                "GROUP BY s.id, rel_year) ranked WHERE id = ?";
-                            Integer rankRelYearIfPlusOne = jdbcTemplate.queryForObject(projRelYearSql, Integer.class, songId, songId);
-                            resp.put("rankByReleaseYearIfPlusOne", rankRelYearIfPlusOne);
-                        } catch (Exception ignored) {}
-                    }
-
-                    // Current Year projected
-                    try {
-                        String cyStr = currentYear.toString();
-                        String projCurrYearSql = "SELECT rank FROM (" +
-                            "SELECT s.id, " +
-                            "ROW_NUMBER() OVER (ORDER BY " +
-                            "SUM(CASE WHEN strftime('%Y', p.play_date) = ? THEN 1 ELSE 0 END) + " +
-                            "CASE WHEN s.id = ? THEN 1 ELSE 0 END DESC) as rank " +
-                            "FROM Song s LEFT JOIN Play p ON p.song_id = s.id " +
-                            "GROUP BY s.id) ranked WHERE id = ?";
-                        Integer rankCurrYearIfPlusOne = jdbcTemplate.queryForObject(projCurrYearSql, Integer.class, cyStr, songId, songId);
-                        resp.put("rankByCurrentYearIfPlusOne", rankCurrYearIfPlusOne);
-                    } catch (Exception ignored) {}
-
-                    // Spanish rap projected
-                    if (songService.isSongSpanishRap(songId)) {
-                        try {
-                            String projSpRapSql = "SELECT rank FROM (" +
-                                "SELECT s.id, ROW_NUMBER() OVER (ORDER BY COALESCE(COUNT(p.id), 0) + CASE WHEN s.id = ? THEN 1 ELSE 0 END DESC) as rank " +
-                                "FROM Song s " +
-                                "INNER JOIN Artist ar ON s.artist_id = ar.id " +
-                                "LEFT JOIN Album alb ON s.album_id = alb.id " +
-                                "INNER JOIN Genre g ON COALESCE(s.override_genre_id, alb.override_genre_id, ar.genre_id) = g.id " +
-                                "INNER JOIN Language l ON COALESCE(s.override_language_id, alb.override_language_id, ar.language_id) = l.id " +
-                                "LEFT JOIN Play p ON p.song_id = s.id " +
-                                "WHERE g.name = 'Rap' AND l.name = 'Spanish' " +
-                                "GROUP BY s.id) ranked WHERE id = ?";
-                            Integer rankSpRapIfPlusOne = jdbcTemplate.queryForObject(projSpRapSql, Integer.class, songId, songId);
-                            resp.put("rankBySpanishRapIfPlusOne", rankSpRapIfPlusOne);
-                        } catch (Exception ignored) {}
-                    }
-                } catch (Exception ignored) {
-                }
+                putRanks(resp, songService.getAllSongRankings(songId), songService.getSongRankInYear(songId, currentYear, 0), "");
+                // Where one more play would put it
+                putRanks(resp, songService.getAllSongRankings(songId, 1), songService.getSongRankInYear(songId, currentYear, 1), "IfPlusOne");
             } catch (Exception ignored) {
             }
         }
@@ -718,6 +578,21 @@ public class NowPlayingLookupController {
      * and featuring tokens (e.g. "Top Top (feat. C-Kan, Gera MX...)" stored without the paren text).
      * Without a song title there is nothing to resolve, so this returns null instead of guessing.
      */
+    /** Response field per ranking of {@link SongService#getAllSongRankings}. */
+    private static final Map<String, String> RANK_FIELDS = Map.ofEntries(
+            Map.entry("overall", "overallPosition"), Map.entry("artist", "rankByArtist"), Map.entry("album", "rankByAlbum"),
+            Map.entry("releaseYear", "rankByReleaseYear"), Map.entry("gender", "rankByGender"), Map.entry("genre", "rankByGenre"),
+            Map.entry("subgenre", "rankBySubgenre"), Map.entry("ethnicity", "rankByEthnicity"),
+            Map.entry("language", "rankByLanguage"), Map.entry("country", "rankByCountry"),
+            Map.entry("spanishRap", "rankBySpanishRap"));
+
+    private static void putRanks(Map<String, Object> resp, Map<String, Integer> ranks, Integer currentYearRank, String suffix) {
+        ranks.forEach((ranking, rank) -> resp.put(RANK_FIELDS.get(ranking) + suffix, rank));
+        if (currentYearRank != null) {
+            resp.put("rankByCurrentYear" + suffix, currentYearRank);
+        }
+    }
+
     private Integer findSongId(String artist, String album, String song, Map<String, Object> resp) {
         if (song == null || song.isBlank()) {
             resp.put("matches", List.of());

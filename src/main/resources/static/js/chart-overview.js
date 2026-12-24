@@ -1074,7 +1074,7 @@
             .finally(() => { if (button) button.disabled = false; });
     }
 
-    window.chartOverview = { state, refresh, renderView, rowFor: el => state.rows[+el.closest('[data-index]').dataset.index], fmtDate, esc };
+    window.chartOverview = { state, refresh, rowFor: el => state.rows[+el.closest('[data-index]').dataset.index], esc };
 
     renderSortPills();
     bindSortPopover();

@@ -5,6 +5,7 @@ import library.dto.FeaturedArtistDTO;
 import library.dto.LinkedSongDTO;
 import library.dto.WeeklyChartStatsDTO;
 import library.entity.Song;
+import library.service.AppConfigService;
 import library.service.SongService;
 import library.util.ArtistGeneralSummaries.PlaysShareSlice;
 import library.util.SongGeneralSummaries;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** Song detail General tab: profile sources, #1 weeks, linked version split, and the rendered sidebar / stats card. */
 class SongGeneralTabTest {
@@ -87,7 +89,7 @@ class SongGeneralTabTest {
     @Test
     void songCountCountsTheWholeCatalog() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
-            SongService service = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, null, null);
+            SongService service = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, mock(AppConfigService.class), null);
             Integer expected = db.jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Song", Integer.class);
             assertThat(service.getSongCount()).isEqualTo(expected).isPositive();
         }
@@ -101,7 +103,7 @@ class SongGeneralTabTest {
             db.jdbcTemplate.update("INSERT INTO Play (artist, album, song, play_date, song_id, account) VALUES "
                     + "('Bad Bunny', 'Un Verano Sin Ti', 'Ojitos Lindos', '2030-01-01 10:00:00', 4, 'vatito'), "
                     + "('Bad Bunny', 'Un Verano Sin Ti', 'Ojitos Lindos', '2030-01-02 10:00:00', 4, 'vatito')");
-            SongService service = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, null, null);
+            SongService service = new SongService(db.songRepository, null, null, db.jdbcTemplate, null, mock(AppConfigService.class), null);
             assertThat(service.getAllSongRankings(4)).containsEntry("gender", 3);
             // Without an override the artist's gender still applies
             assertThat(service.getAllSongRankings(3)).containsEntry("gender", 1);
@@ -152,7 +154,7 @@ class SongGeneralTabTest {
 
         Element delete = profile.selectFirst("#deleteBtn");
         assertThat(delete.hasAttr("disabled")).isTrue();
-        assertThat(delete.text()).contains("Locked while the song has 150 plays");
+        assertThat(delete.text()).contains("Locked while the song has 140 plays");
         assertThat(profile.select("#deletePlaysBtn")).hasSize(1);
     }
 
@@ -217,7 +219,7 @@ class SongGeneralTabTest {
         Element stats = doc.selectFirst("#generalSectionContent section.dt-card.dt-stats");
         assertThat(stats).isNotNull();
 
-        // Header: overall standing on the left, Release date and First / Last play with how long ago and a recency dot on the right
+        // Header: overall standing on the left, Release date and First / Last play with how long ago on the right, the recency dot only on Last play
         Element hero = stats.child(0);
         assertThat(hero.hasClass("dt-hero")).isTrue();
         Element standing = hero.selectFirst(".dt-hero-plays a.dt-standing");
@@ -234,7 +236,7 @@ class SongGeneralTabTest {
                 .containsExactly("15-Mar-20197 years ago", "01-Jun-20224 years ago", "02-Jul-20251 year ago");
         assertThat(hero.select(".dt-hero-span .dt-ago").eachText()).containsExactly("7 years ago", "4 years ago", "1 year ago");
         assertThat(hero.select(".dt-hero-span .dt-ago .dt-rec-dot").eachAttr("class"))
-                .containsExactly("dt-rec-dot old", "dt-rec-dot stale", "dt-rec-dot aging");
+                .containsExactly("dt-rec-dot aging");
         assertThat(stats.select(".dt-tl")).isEmpty();
 
         // Only the Consistency ledger: plays, length, release and library facts already show in the sidebar
@@ -374,6 +376,8 @@ class SongGeneralTabTest {
         model.put("artistName", "Bad Bunny");
         model.put("albumName", "Un Verano Sin Ti");
         model.put("songPlayCount", 150);
+        // The other 10 plays belong to a linked version, which the delete actions leave alone
+        model.put("ownPlayCount", 140);
         model.put("songVatitoPlayCount", 120);
         model.put("songRobertloverPlayCount", 30);
         model.put("showLegacy", true);

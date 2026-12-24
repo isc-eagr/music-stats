@@ -3,7 +3,6 @@ package library.controller;
 import library.dto.ReignPageDTO;
 import library.service.ReignPageBuilder;
 import library.service.TopPlayedTimelineService;
-import library.service.MaleFunFactsService;
 import library.service.PlaygroundService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -23,27 +22,16 @@ import java.util.Map;
 @Controller
 public class PlaygroundController {
     private final PlaygroundService playgroundService;
-    private final MaleFunFactsService maleFunFactsService;
     private final TopPlayedTimelineService reignService;
 
     @Autowired
-    public PlaygroundController(PlaygroundService playgroundService, MaleFunFactsService maleFunFactsService,
-                                TopPlayedTimelineService reignService) {
+    public PlaygroundController(PlaygroundService playgroundService, TopPlayedTimelineService reignService) {
         this.playgroundService = playgroundService;
-        this.maleFunFactsService = maleFunFactsService;
         this.reignService = reignService;
     }
 
-    public PlaygroundController(PlaygroundService playgroundService, MaleFunFactsService maleFunFactsService) {
-        this(playgroundService, maleFunFactsService, null);
-    }
-
-    public PlaygroundController(PlaygroundService playgroundService, TopPlayedTimelineService reignService) {
-        this(playgroundService, null, reignService);
-    }
-
     public PlaygroundController(PlaygroundService playgroundService) {
-        this(playgroundService, null, null);
+        this(playgroundService, null);
     }
 
     @GetMapping("/playground")
@@ -54,7 +42,7 @@ public class PlaygroundController {
         if (year != null && (year < 1 || year > 9998)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Year must be between 1 and 9998");
         }
-        if (!List.of("activity", "male", "reigns").contains(view)) {
+        if (!List.of("activity", "reigns").contains(view)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown Playground tab");
         }
         model.addAttribute("view", view);
@@ -64,13 +52,6 @@ public class PlaygroundController {
             return "playground";
         }
         var years = new ArrayList<>(playgroundService.getYears());
-        if (view.equals("male")) {
-            // No year means all time for this tab.
-            model.addAttribute("years", years);
-            model.addAttribute("selectedYear", year);
-            model.addAttribute("maleFacts", maleFunFactsService.getFacts(year));
-            return "playground";
-        }
         int selectedYear = year == null ? years.getFirst() : year;
         if (!years.contains(selectedYear)) {
             years.add(selectedYear);

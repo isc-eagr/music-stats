@@ -1,5 +1,6 @@
 package library.service;
 
+import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -20,7 +21,7 @@ public class ConsistencyRankService {
     public enum Catalog {
         ARTISTS("s.artist_id", "JOIN Artist ar ON ar.id = st.id", "ar.gender_id"),
         ALBUMS("s.album_id", "JOIN Album item ON item.id = st.id JOIN Artist ar ON ar.id = item.artist_id", "ar.gender_id"),
-        SONGS("s.id", "JOIN Song item ON item.id = st.id JOIN Artist ar ON ar.id = item.artist_id",
+        SONGS("COALESCE(se.entry_id, s.id)", "JOIN Song item ON item.id = CASE WHEN st.id = :entry THEN :id ELSE st.id END JOIN Artist ar ON ar.id = item.artist_id",
                 "COALESCE(item.override_gender_id, ar.gender_id)");
 
         private final String key;
@@ -60,19 +61,22 @@ public class ConsistencyRankService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public Optional<ConsistencyRanks> findRanks(Catalog catalog, int id) {
-        List<ConsistencyRanks> rows = jdbcTemplate.query(buildSql(catalog), (rs, rowNum) -> {
+    /** Linked versions rank as one song, which goes by this song's own gender on its page. */
+    public Optional<ConsistencyRanks> findRanks(Catalog catalog, int id, SongVersions versions) {
+        int entry = catalog == Catalog.SONGS ? versions.entryOf(id) : id;
+        String sql = buildSql(catalog, versions).replace(":entry", String.valueOf(entry)).replace(":id", String.valueOf(id));
+        List<ConsistencyRanks> rows = jdbcTemplate.query(sql, (rs, rowNum) -> {
             Map<String, PeriodRank> periods = new LinkedHashMap<>();
             for (String[] period : PERIODS) {
                 int genderRank = rs.getInt(period[1] + "_grank");
                 periods.put(period[0], new PeriodRank(rs.getInt(period[1] + "_rank"), rs.wasNull() ? null : genderRank));
             }
             return new ConsistencyRanks(rs.getString("gender_name"), periods);
-        }, id);
+        }, entry);
         return rows.stream().findFirst();
     }
 
-    static String buildSql(Catalog catalog) {
+    private static String buildSql(Catalog catalog, SongVersions versions) {
         StringBuilder ranks = new StringBuilder();
         for (String[] period : PERIODS) {
             String order = "st." + period[1] + " DESC, " + period[2] + " DESC, st.plays DESC, st.id";
@@ -81,7 +85,7 @@ public class ConsistencyRankService {
                  .append(catalog.genderId).append(" ORDER BY ").append(order).append(") END AS ").append(period[1]).append("_grank");
         }
         return """
-            WITH stats AS MATERIALIZED (
+            WITH %5$s, stats AS MATERIALIZED (
                 SELECT %1$s AS id,
                        COUNT(DISTINCT DATE(p.play_date)) AS d,
                        COUNT(DISTINCT strftime('%%Y-%%W', p.play_date)) AS w,
@@ -91,6 +95,7 @@ public class ConsistencyRankService {
                        COUNT(*) AS plays
                 FROM Play p
                 JOIN Song s ON s.id = p.song_id
+                LEFT JOIN song_entry se ON se.song_id = s.id
                 WHERE %1$s IS NOT NULL AND p.play_date IS NOT NULL
                 GROUP BY %1$s
             ), ranked AS (
@@ -102,6 +107,6 @@ public class ConsistencyRankService {
             FROM ranked
             LEFT JOIN Gender g ON g.id = ranked.gender_id
             WHERE ranked.id = ?
-            """.formatted(catalog.key, catalog.artistJoin, catalog.genderId, ranks);
+            """.formatted(catalog.key, catalog.artistJoin, catalog.genderId, ranks, versions.cte());
     }
 }

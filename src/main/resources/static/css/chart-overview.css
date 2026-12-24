@@ -117,14 +117,6 @@
     background: var(--co-tone);
 }
 
-.co-menu-divider {
-    flex: none;
-    width: 1px;
-    height: 20px;
-    margin: 0 6px;
-    background: #2e2e33;
-}
-
 .co-menu-side {
     display: flex;
     align-items: center;

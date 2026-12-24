@@ -16,7 +16,7 @@ public final class MeasureColors {
     /** Card background the shades are laid over. */
     private static final String CARD = "#111114";
     private static final double MIN_STRENGTH = 0.22;
-    public static final String OTHER = "#71717a", UNKNOWN = "#52525b", EMPTY = "#26272d";
+    public static final String OTHER = "#71717a", EMPTY = "#26272d";
 
     private MeasureColors() {}
 

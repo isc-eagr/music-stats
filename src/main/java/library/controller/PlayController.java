@@ -209,13 +209,12 @@ public class PlayController {
      * Matches plays by account, artist, album, and song name.
      * 
      * POST /plays/api/assign
-     * Body: { "account": "...", "artist": "...", "album": "...", "song": "...", "songId": 123 }
+     * Body: { "artist": "...", "album": "...", "song": "...", "songId": 123 }
      */
     @PostMapping("/api/assign")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> assignPlaysToSong(@RequestBody Map<String, Object> request) {
         try {
-            String account = (String) request.get("account");
             String artist = (String) request.get("artist");
             String album = (String) request.get("album");
             String song = (String) request.get("song");
@@ -228,7 +227,7 @@ public class PlayController {
                 ));
             }
             
-            int updatedCount = playService.assignPlaysToSong(account, artist, album, song, songId);
+            int updatedCount = playService.assignPlaysToSong(artist, album, song, songId);
             
             return ResponseEntity.ok(Map.of(
                 "success", true,
@@ -249,7 +248,7 @@ public class PlayController {
      * 
      * POST /plays/api/create-and-assign
      * Body: { 
-     *   playArtist, playAlbum, playSong, playAccount,
+     *   playArtist, playAlbum, playSong,
      *   artistId (or null), newArtistName, newArtistGenderId, newArtistLanguageId, 
      *   newArtistGenreId, newArtistSubgenreId, newArtistEthnicityId, newArtistCountry,
      *   albumId (or null), newAlbumName, newAlbumReleaseDate,
@@ -263,7 +262,6 @@ public class PlayController {
             String playArtist = (String) request.get("playArtist");
             String playAlbum = (String) request.get("playAlbum");
             String playSong = (String) request.get("playSong");
-            String playAccount = (String) request.get("playAccount");
             
             Integer artistId = request.get("artistId") != null ? ((Number) request.get("artistId")).intValue() : null;
             String newArtistName = (String) request.get("newArtistName");
@@ -414,7 +412,7 @@ public class PlayController {
             
             // 4. Assign plays with canonical names
             int updatedCount = playService.assignPlaysToSongWithCanonicalNames(
-                playAccount, playArtist, playAlbum, playSong,
+                playArtist, playAlbum, playSong,
                 songId, canonicalArtist, canonicalAlbum, songName
             );
             

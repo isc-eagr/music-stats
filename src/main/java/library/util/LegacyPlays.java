@@ -11,6 +11,12 @@ public final class LegacyPlays {
     /** Last year the legacy account scrobbled. */
     public static final int LAST_YEAR = 2009;
 
+    /**
+     * The account's initial Last.fm load: about 9,600 plays stacked into a few minutes, without real listen dates.
+     * Date-based stats leave it out until that day's play dates are repaired (see AGENTS.md, Known data issues).
+     */
+    public static final String INITIAL_LOAD_DAY = "2005-02-13";
+
     private LegacyPlays() {
     }
 

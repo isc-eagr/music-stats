@@ -5,7 +5,6 @@ package library.dto;
  */
 public class ItunesAddedSongDTO {
 
-    private String persistentId;
     private String artist;
     private String album;
     private String name;
@@ -20,10 +19,9 @@ public class ItunesAddedSongDTO {
     public ItunesAddedSongDTO() {
     }
 
-    public ItunesAddedSongDTO(String persistentId, String artist, String album, String name,
+    public ItunesAddedSongDTO(String artist, String album, String name,
                                Integer trackNumber, Integer year, String genre,
                                boolean foundInDatabase, Long databaseSongId) {
-        this.persistentId = persistentId;
         this.artist = artist;
         this.album = album;
         this.name = name;
@@ -35,7 +33,6 @@ public class ItunesAddedSongDTO {
     }
 
     // Getters
-    public String getPersistentId() { return persistentId; }
     public String getArtist() { return artist; }
     public String getAlbum() { return album; }
     public String getName() { return name; }
@@ -44,12 +41,4 @@ public class ItunesAddedSongDTO {
     public String getGenre() { return genre; }
     public boolean isFoundInDatabase() { return foundInDatabase; }
     public Long getDatabaseSongId() { return databaseSongId; }
-
-    // Setters
-    public void setArtist(String artist) { this.artist = artist; }
-    public void setAlbum(String album) { this.album = album; }
-    public void setName(String name) { this.name = name; }
-    public void setTrackNumber(Integer trackNumber) { this.trackNumber = trackNumber; }
-    public void setYear(Integer year) { this.year = year; }
-    public void setGenre(String genre) { this.genre = genre; }
 }

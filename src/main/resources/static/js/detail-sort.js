@@ -131,5 +131,4 @@
     window.initDetailSort = function (rootId, options) {
         return init(document.getElementById(rootId), options || {});
     };
-    window.parseDetailSortDate = parseDate;
 })();

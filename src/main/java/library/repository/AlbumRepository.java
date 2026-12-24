@@ -188,7 +188,6 @@ public class AlbumRepository {
                 COALESCE(l_override.name, l_artist.name) as language_name,
                 ar.ethnicity_id as ethnicity_id,
                 e.name as ethnicity_name,
-                CAST(strftime('%Y', a.release_date) AS TEXT) as release_year,
                 a.release_date as release_date,
                 COALESCE(song_stats.song_count, 0) as song_count,
                 COALESCE(song_stats.album_length, 0) as album_length,
@@ -795,14 +794,14 @@ public class AlbumRepository {
             }
         }
         
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "weekly", "weeks",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "weekly", "weeks",
                 weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
                 weeklyChartPeakWeeks, weeklyChartPeakWeeksMode);
 
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "seasonal", "seasons",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "seasonal", "seasons",
                 seasonalChartPeak, seasonalChartSeasons, seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason);
 
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "yearly", "years",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "yearly", "years",
                 yearlyChartPeak, yearlyChartYears, yearlyChartDateFrom, yearlyChartDateTo, null);
         
         // iTunes presence ratio filter
@@ -932,7 +931,7 @@ public class AlbumRepository {
                                        String listenedDateFrom, String listenedDateTo,
                                        String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand,
                                        String itunesIdsJson, String inItunes,
-                                       Integer ageMin, Integer ageMax, String ageMode,
+                                       Integer ageMin, Integer ageMax,
                                        Integer ageAtReleaseMin, Integer ageAtReleaseMax,
                                        String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
                                        String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
@@ -1561,14 +1560,14 @@ public class AlbumRepository {
             }
         }
         
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "weekly", "weeks",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "weekly", "weeks",
                 weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
                 weeklyChartPeakWeeks, weeklyChartPeakWeeksMode);
 
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "seasonal", "seasons",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "seasonal", "seasons",
                 seasonalChartPeak, seasonalChartSeasons, seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason);
 
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "yearly", "years",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "yearly", "years",
                 yearlyChartPeak, yearlyChartYears, yearlyChartDateFrom, yearlyChartDateTo, null);
         
         // iTunes presence ratio filter (using pre-joined itunes_count_stats)
@@ -1603,7 +1602,7 @@ public class AlbumRepository {
                                        String lastListenedDate, String lastListenedDateFrom, String lastListenedDateTo, String lastListenedDateMode,
                                        String listenedDateFrom, String listenedDateTo,
                                        String organized, Integer imageCountMin, Integer imageCountMax, String hasFeaturedArtists, String isBand,
-                                       Integer ageMin, Integer ageMax, String ageMode,
+                                       Integer ageMin, Integer ageMax,
                                        Integer ageAtReleaseMin, Integer ageAtReleaseMax,
                                        String birthDate, String birthDateFrom, String birthDateTo, String birthDateMode,
                                        String deathDate, String deathDateFrom, String deathDateTo, String deathDateMode,
@@ -1934,14 +1933,14 @@ public class AlbumRepository {
             }
         }
         
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "weekly", "weeks",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "weekly", "weeks",
                 weeklyChartPeak, weeklyChartPeakMode, weeklyChartWeeks, weeklyChartDateFrom, weeklyChartDateTo, weeklyChartSeason,
                 weeklyChartPeakWeeks, weeklyChartPeakWeeksMode);
 
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "seasonal", "seasons",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "seasonal", "seasons",
                 seasonalChartPeak, seasonalChartSeasons, seasonalChartDateFrom, seasonalChartDateTo, seasonalChartSeason);
 
-        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "a.id", "album", "yearly", "years",
+        SqlFilterHelper.appendChartStatsFilter(sql, params, "ce.album_id", "= a.id", "album", "yearly", "years",
                 yearlyChartPeak, yearlyChartYears, yearlyChartDateFrom, yearlyChartDateTo, null);
         
         // iTunes presence ratio filter (using pre-joined itunes_count_stats)

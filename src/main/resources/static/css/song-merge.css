@@ -171,8 +171,7 @@
     font-weight: 600;
 }
 
-.sm-name small,
-.sm-meta {
+.sm-name small {
     font-size: 12px;
     font-weight: 500;
     color: var(--ad-mut);
