@@ -153,8 +153,13 @@
     });
 
     // ── Editor: positions, open spots, counters, progress, finalize state ──
-    function slotRow(position, text) {
-        const columns = lists.song ? lists.song.closest('table').tHead.rows[0].cells.length : 9;
+    // Only the columns on screen: spanning the ones phones hide squeezes the song names
+    function shownColumns(list) {
+        return Array.from(lists[list].closest('table').tHead.rows[0].cells)
+            .filter(cell => getComputedStyle(cell).display !== 'none').length;
+    }
+
+    function slotRow(position, text, columns) {
         return '<tr class="pd-slot"><td class="pd-c-grip"></td><td class="wk-c-pos"><span class="wk-pos">' + position + '</span></td>'
             + '<td colspan="' + (columns - 2) + '">' + esc(text) + '</td></tr>';
     }
@@ -168,10 +173,11 @@
         if (open <= 0) return;
         const first = start + count;
         const noun = kindOf(list) === 'album' ? 'album' : 'song';
-        let html = slotRow(first, 'Open spot. Add ' + (noun === 'album' ? 'an album' : 'a song') + ' from the search above.');
-        if (open > 1) html += slotRow(first + 1, 'Open spot');
+        const columns = shownColumns(list);
+        let html = slotRow(first, 'Open spot. Add ' + (noun === 'album' ? 'an album' : 'a song') + ' from the search above.', columns);
+        if (open > 1) html += slotRow(first + 1, 'Open spot', columns);
         if (open > 2) {
-            html += '<tr class="pd-slot pd-slot-more"><td class="pd-c-grip"></td><td colspan="20">+ ' + (open - 2) + ' more open spots ('
+            html += '<tr class="pd-slot pd-slot-more"><td class="pd-c-grip"></td><td colspan="' + (columns - 1) + '">+ ' + (open - 2) + ' more open spots ('
                 + (first + 2) + ' - ' + (start + maxOf[list] - 1) + ')</td></tr>';
         }
         body.insertAdjacentHTML('beforeend', html);
@@ -218,6 +224,10 @@
         updateFinalize();
     }
 
+    // Turning the phone or resizing past the phone breakpoint changes how many columns show
+    window.matchMedia('(max-width: 768px)').addEventListener('change', () =>
+        Object.keys(lists).filter(list => lists[list] && editing[list]).forEach(renderSlots));
+
     function updateFinalize() {
         const btn = document.getElementById('finalizeBtn');
         if (!btn) return;
@@ -249,6 +259,7 @@
     }
 
     function fillStats(row, stats) {
+        if (stats.releaseDate) row.querySelectorAll('td.pd-c-date, .pd-date-mini').forEach(el => { el.textContent = stats.releaseDate; });
         row.querySelector('.wk-plays').textContent = (stats.plays || 0).toLocaleString('en-US');
         const peak = row.querySelector('td.wk-c-peak');
         peak.innerHTML = stats.weeklyPeak ? '<span class="co-pk ' + esc(stats.weeklyBand) + '">#' + stats.weeklyPeak + '</span>' : '<span class="ct-dim">-</span>';
@@ -283,10 +294,11 @@
             + '<td class="pd-c-grip"><span class="pd-grip" draggable="true" title="Drag to reorder" aria-hidden="true"><i></i><i></i><i></i></span></td>'
             + '<td class="wk-c-pos rank-col"><span class="wk-pos pd-pos"></span></td>'
             + '<td class="wk-c-cover"><a class="co-cover wk-cover ' + (album ? 'cover-ph-album' : 'cover-ph-song') + '" href="' + link + '" tabindex="-1" aria-hidden="true">' + cover + '</a></td>'
-            + '<td class="wk-c-name"><a class="wk-name" href="' + link + '">' + esc(item.name) + '</a>' + artist + '</td>'
+            + '<td class="wk-c-name"><a class="wk-name" href="' + link + '">' + esc(item.name) + '</a>' + artist + '<span class="wk-mob pd-date-mini"></span></td>'
+            + '<td class="pd-c-date wk-desk"><span class="ct-dim">-</span></td>'
             + '<td class="wk-c-num"><span class="wk-plays">-</span></td>'
             + '<td class="wk-c-peak"><span class="ct-dim">-</span></td>'
-            + '<td class="wk-c-num" data-pd-weeks>-</td>'
+            + '<td class="wk-c-num pd-c-weeks" data-pd-weeks>-</td>'
             + chipCells
             + '<td class="pd-c-edit"><span class="pd-edit">'
             + '<button type="button" class="pd-ib" data-pd-move="up" aria-label="Move up" title="Move up">&#8593;</button>'

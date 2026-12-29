@@ -9,19 +9,19 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
     <link rel="stylesheet" th:href="@{/css/detail-tabs.css}">
-    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=13)}">
+    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=16)}">
     <link rel="stylesheet" th:href="@{/css/consistency.css}">
     <script th:src="@{/js/consistency.js}" defer></script>
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
     <link rel="stylesheet" th:href="@{/css/detail-associations.css(v=8)}">
     <script defer th:src="@{/js/detail-associations.js(v=1)}"></script>
-    <link rel="stylesheet" th:href="@{/css/detail-general.css(v=15)}">
+    <link rel="stylesheet" th:href="@{/css/detail-general.css(v=16)}">
     <script defer th:src="@{/js/detail-sidebar.js(v=3)}"></script>
-    <script defer th:src="@{/js/detail-plays-tab.js(v=4)}"></script>
+    <script defer th:src="@{/js/detail-plays-tab.js(v=5)}"></script>
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script th:src="@{/js/list-utils.js(v=4)}"></script>
+    <script th:src="@{/js/list-utils.js(v=5)}"></script>
     <script th:src="@{/js/play-breakdown-tooltip.js}"></script>
     <script th:src="@{/js/detail-sort.js(v=2)}" defer></script>
     <script th:src="@{/js/searchable-select.js}" defer></script>
@@ -279,26 +279,16 @@
                         <div class="dt-profile-head">
                             <h2>Profile</h2>
                             <div class="dt-profile-actions">
+                                <button type="button" class="dt-btn" onclick="editAndFetchExternal()" title="Opens the editor and fills it from MusicBrainz">
+                                    <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Fetch
+                                </button>
                                 <button type="button" class="dt-btn" id="editBtn" onclick="toggleEdit()">
                                     <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Edit
                                 </button>
-                                <button type="button" class="dt-btn dt-btn--icon" id="profileMenuBtn" aria-label="More actions" aria-haspopup="true" aria-expanded="false" onclick="toggleProfileMenu(event)">
-                                    <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
-                                </button>
-                            </div>
-                            <div class="dt-menu" id="profileMenu" role="menu" hidden>
-                                <button type="button" class="dt-menu-item" role="menuitem" onclick="openExternalFetchFromMenu()">
-                                    <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
-                                    <span>Fetch external data<small>Opens the editor and fills it from MusicBrainz</small></span>
-                                </button>
-                                <div class="dt-menu-sep"></div>
-                                <button type="button" class="dt-menu-item is-danger" id="deleteBtn" role="menuitem"
-                                        th:disabled="${artistOwnPlayCount > 0}" onclick="confirmDelete()">
+                                <!-- Only an artist without plays can be deleted -->
+                                <button type="button" class="dt-btn dt-btn--icon dt-btn--danger" id="deleteBtn" th:if="${artistOwnPlayCount == 0}"
+                                        aria-label="Delete artist" title="Delete artist, with its albums and songs" onclick="confirmDelete()">
                                     <svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
-                                    <span>Delete artist
-                                        <small th:if="${artistOwnPlayCount > 0}" th:text="'Locked while the artist has ' + ${#numbers.formatInteger(artistOwnPlayCount, 1, 'COMMA')} + ' plays'">Locked</small>
-                                        <small th:unless="${artistOwnPlayCount > 0}">Also deletes its albums and songs</small>
-                                    </span>
                                 </button>
                             </div>
                         </div>
@@ -309,7 +299,7 @@
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Genre', ${artist.genreId != null ? genres.get(artist.genreId) : null}, ${rankByGenre}, @{/artists(genre=${artist.genreId},genreMode='includes',view='table',highlight=${artist.id})}, null, false, 'artists', null)}"></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Subgenre', ${artist.subgenreId != null ? subgenres.get(artist.subgenreId) : null}, ${rankBySubgenre}, @{/artists(subgenre=${artist.subgenreId},subgenreMode='includes',view='table',highlight=${artist.id})}, null, false, 'artists', null)}"></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Ethnicity', ${artist.ethnicityId != null ? ethnicities.get(artist.ethnicityId) : null}, ${rankByEthnicity}, @{/artists(ethnicity=${artist.ethnicityId},ethnicityMode='includes',view='table',highlight=${artist.id})}, null, false, 'artists', null)}"></th:block>
-                            <th:block th:replace="~{fragments/detail-general :: rank-row('Country', ${artist.country}, ${rankByCountry}, @{/artists(country=${artist.country},countryMode='includes',view='table',highlight=${artist.id})}, ${artist.country != null ? @countryCodeMapper.getCode(artist.country) : null}, false, 'artists', null)}"></th:block>
+                            <th:block th:with="countryCode=${artist.country != null ? @countryCodeMapper.getCode(artist.country) : null}"><th:block th:replace="~{fragments/detail-general :: rank-row('Country', ${artist.country}, ${rankByCountry}, @{/artists(country=${artist.country},countryMode='includes',view='table',highlight=${artist.id})}, ${countryCode}, false, 'artists', null)}"></th:block></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Language', ${artist.languageId != null ? languages.get(artist.languageId) : null}, ${rankByLanguage}, @{/artists(language=${artist.languageId},languageMode='includes',view='table',highlight=${artist.id})}, null, false, 'artists', null)}"></th:block>
                             <th:block th:if="${rankBySpanishRap != null}"><th:block
                                       th:replace="~{fragments/detail-general :: rank-row('Spanish Rap', 'Rap in Spanish', ${rankBySpanishRap}, @{/artists(genre=${rapGenreId},genreMode='includes',language=${spanishLanguageId},languageMode='includes',view='table',highlight=${artist.id})}, null, false, 'artists', null)}"></th:block></th:block>
@@ -998,7 +988,6 @@
         }
 
         function enterEditMode() {
-            closeProfileMenu();
             setProfileEditing(true);
             renderGroupChips();
             initialProfileValues = snapshotProfileValues();
@@ -1085,24 +1074,12 @@
 
 
 
-        function openExternalFetchFromMenu() {
-            if (!isEditing) {
-                enterEditMode();
-            }
-            const fetchBtn = document.getElementById('btnFetchExternal');
-            if (fetchBtn) {
-                fetchBtn.click();
-            }
+        function editAndFetchExternal() {
+            enterEditMode();
+            document.getElementById('btnFetchExternal').click();
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            document.addEventListener('click', function(e) {
-                const menu = document.getElementById('profileMenu');
-                if (menu && !menu.hidden && !menu.contains(e.target)) {
-                    closeProfileMenu();
-                }
-            });
-
             const form = document.getElementById('artistForm');
             if (form) {
                 form.addEventListener('input', updateProfileDirtyState);
@@ -1113,10 +1090,9 @@
                 }
             }
 
-            // Esc discards, Ctrl+S saves while editing; Esc also closes the overflow menu
+            // Esc discards, Ctrl+S saves while editing
             document.addEventListener('keydown', function(e) {
                 if (e.key === 'Escape') {
-                    closeProfileMenu();
                     const modalOpen = document.querySelector('.modal.show, .modal[style*="display: flex"], .modal[style*="display: block"], .flatpickr-calendar.open, .searchable-select-wrapper.open');
                     if (isEditing && !modalOpen) {
                         cancelEdit();
@@ -1260,15 +1236,7 @@
         
         
         function confirmDelete() {
-            closeProfileMenu();
             const artistName = /*[[${artist.name}]]*/ '';
-            const playCount = /*[[${artistOwnPlayCount}]]*/ 0;
-            
-            if (playCount > 0) {
-                showWarningToast('Cannot delete artist with existing plays (' + playCount + ' plays)');
-                return;
-            }
-            
             if (confirm('Are you sure you want to delete "' + artistName + '"?\n\nThis will also delete all associated albums and songs. This action cannot be undone!')) {
                 const artistId = window.location.pathname.split('/').pop();
                 

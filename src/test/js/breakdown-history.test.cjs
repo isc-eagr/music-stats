@@ -238,7 +238,7 @@ test('cumulative peak and period leader markers use distinct point treatments', 
     assert.equal(config.options.scales.y.ticks.stepSize, 5);
     assert.equal(config.options.scales.y.ticks.maxTicksLimit, 21);
     assert.equal(config.options.scales.y.ticks.autoSkip, false);
-    assert.equal(config.plugins[0].id, 'history-peaks-and-overflow');
+    assert.equal(config.plugins[0].id, 'history-peaks');
     const limited = setup({ periods: [{ start: '2023-12-01', end: '2023-12-31' }, ...periods],
         totals: [1, 4, 5, 10], series: [
             { name: 'Male', values: [1, 3, 4, 8] }, { name: 'Female', values: [0, 1, 1, 2] }
@@ -294,36 +294,26 @@ test('share line charts use a rounded five-percent ceiling based on the highest 
     assert.equal(config.options.scales.y.ticks.autoSkip, false);
 });
 
-test('initial import stays in the data and receives a capped scale with overflow markers', async () => {
-    const importPeriods = [
+test('a period far bigger than the rest keeps its real values and scale', async () => {
+    const febPeriods = [
         { start: '2005-02-01', end: '2005-02-28' },
         { start: '2005-03-01', end: '2005-03-31' },
         { start: '2005-04-01', end: '2005-04-30' }
     ];
-    const ui = setup({ periods: importPeriods, totals: [10000, 2400, 2700], series: [
+    const ui = setup({ periods: febPeriods, totals: [10000, 2400, 2700], series: [
         { name: 'Male', values: [7000, 1200, 1350] },
         { name: 'Female', values: [3000, 1200, 1350] }
     ] }, { mode: 'period', scale: 'absolute' });
     await flush();
     let config = ui.charts.at(-1);
-    assert.equal(new URL(ui.requests[0].url, 'http://localhost').searchParams.has('excludeInitialImport'), false);
-    assert.equal(config.options.scales.y.max, 3000);
-    assert.deepEqual(Array.from(config.data.datasets[0].data), [2100, 1200, 1350]);
-    assert.deepEqual(Array.from(config.data.datasets[1].data), [900, 1200, 1350]);
-    assert.match(ui.get('definition').textContent, /Initial import: 10,000; scale capped at 3,000/);
-    const markerCalls = [];
-    const ctx = { save() {}, restore() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
-        stroke() {}, fill() { markerCalls.push('fill'); } };
-    config.plugins[0].afterDatasetsDraw({ ctx, chartArea: { left: 0, right: 500, top: 0, bottom: 500 },
-        scales: { x: { getPixelForValue: () => 10 } }, getDatasetMeta: () => ({ data: [] }) });
-    assert.equal(markerCalls.length, 1);
-    assert.equal(config.options.plugins.tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 0, dataset: { label: 'Male' } }), 'Male: 7,000 (70.00%)');
+    assert.equal(config.options.scales.y.max, undefined);
+    assert.deepEqual(Array.from(config.data.datasets[0].data), [7000, 1200, 1350]);
+    assert.deepEqual(Array.from(config.data.datasets[1].data), [3000, 1200, 1350]);
 
     await ui.change('chart', 'line');
     config = ui.charts.at(-1);
-    assert.equal(config.options.scales.y.max, 1500);
-    assert.deepEqual(Array.from(config.data.datasets[0].data), [1500, 1200, 1350]);
-    assert.deepEqual(Array.from(config.data.datasets[1].data), [1500, 1200, 1350]);
+    assert.equal(config.options.scales.y.max, undefined);
+    assert.deepEqual(Array.from(config.data.datasets[0].data), [7000, 1200, 1350]);
 });
 
 test('clicking a section expands its tooltip to the full period breakdown', async () => {

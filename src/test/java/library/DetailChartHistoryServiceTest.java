@@ -5,6 +5,7 @@ import library.dto.ChartHistoryViewDTO;
 import library.dto.ChartHistoryViewDTO.BoardCell;
 import library.dto.ChartHistoryViewDTO.BoardColumn;
 import library.dto.ChartHistoryViewDTO.BoardRow;
+import library.dto.ChartHistoryViewDTO.BoardStat;
 import library.dto.ChartHistoryViewDTO.CalendarCell;
 import library.dto.ChartHistoryViewDTO.CalendarGrid;
 import library.dto.ChartHistoryViewDTO.HitCard;
@@ -24,10 +25,12 @@ import org.thymeleaf.templateresolver.StringTemplateResolver;
 import org.thymeleaf.web.servlet.JakartaServletWebApplication;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,24 +57,23 @@ class DetailChartHistoryServiceTest {
         assertThat(weekly.view()).isEqualTo("songs");
         assertThat(weekly.bestPeak()).isEqualTo(1);
         // Only the songs' weeks at #1 (Titi), the album's own #1 run sits on the Albums row
-        assertThat(weekly.bestCount()).isEqualTo(4);
-        assertThat(weekly.bestLabel()).isEqualTo("4 weeks at #1");
-        assertThat(meta(weekly)).isEqualTo("3 songs · 58 wks");
+        assertThat(peak(weekly)).isEqualTo("1 song · 4 weeks");
+        assertThat(weekly.peakLabel()).isEqualTo("1 song peaked at #1, 4 weeks there in total");
+        assertThat(meta(weekly)).isEqualTo("3 songs · 58 weeks");
         BoardCell seasonal = songs.cells().get(1);
         assertThat(seasonal.target()).isEqualTo("calendar");
-        assertThat(seasonal.bestLabel()).isEqualTo("1 time at #1");
+        assertThat(peak(seasonal)).isEqualTo("1 song · 1 season");
         assertThat(meta(seasonal)).isEqualTo("3 songs · 2 seasons");
         // A single placement names its period instead of counting to one
-        assertThat(meta(songs.cells().get(2))).isEqualTo("in 2022");
+        assertThat(meta(songs.cells().get(2))).isEqualTo("1 song · 2022");
         BoardCell trl = songs.cells().get(5);
         assertThat(trl.bestPeak()).isEqualTo(6);
-        assertThat(trl.bestCount()).isEqualTo(2);
-        assertThat(trl.bestLabel()).isEqualTo("2 days at #6");
+        assertThat(peak(trl)).isEqualTo("1 song · 2 days");
         assertThat(meta(trl)).isEqualTo("1 song · 8 days");
 
         BoardRow albums = view.board().rows().get(1);
-        assertThat(albums.cells().get(0).bestCount()).isEqualTo(9);
-        assertThat(meta(albums.cells().get(0))).isEqualTo("1 album · 42 wks");
+        assertThat(peak(albums.cells().get(0))).isEqualTo("1 album · 9 weeks");
+        assertThat(meta(albums.cells().get(0))).isEqualTo("1 album · 42 weeks");
         assertThat(albums.cells()).extracting(c -> c.isCharted() ? c.key() : c.emptyLabel())
                 .containsExactly("weekly-albums", "Not charted", "Not charted", "No album chart", "No album chart", "No album chart");
         assertThat(view.board().first().key()).isEqualTo("weekly-songs");
@@ -126,9 +128,32 @@ class DetailChartHistoryServiceTest {
         assertThat(repeated.board().rows()).extracting(BoardRow::label).containsExactly("Songs");
         BoardCell seasonal = repeated.board().first();
         assertThat(seasonal.bestPeak()).isEqualTo(1);
-        assertThat(seasonal.bestCount()).isEqualTo(1);
+        assertThat(peak(seasonal)).isEqualTo("1 song · 1 season");
         assertThat(meta(seasonal)).isEqualTo("1 song · 3 seasons");
         assertThat(repeated.firstTarget()).isEqualTo("calendar");
+    }
+
+    @Test
+    void peakLineCountsEveryItemAtTheBestPeakAndAddsUpTheirTime() {
+        ChartHistoryViewDTO view = service.forArtist(1,
+                List.of(weekly(10, "Titi", "song", 1, 31, 4), weekly(11, "Safaera", "song", 1, 19, 2), weekly(12, "Vete", "song", 3, 8, 5)),
+                List.of(),
+                List.of(placement("songId", 10, "songName", "Titi", "2022-Summer", 2),
+                        placement("songId", 10, "songName", "Titi", "2022-Fall", 2),
+                        placement("songId", 11, "songName", "Safaera", "2020-Spring", 2),
+                        placement("songId", 12, "songName", "Vete", "2020-Spring", 9)),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+
+        // Vete's weeks at #3 stay out of the #1 total
+        BoardCell weekly = view.board().rows().get(0).cells().get(0);
+        assertThat(meta(weekly)).isEqualTo("3 songs · 58 weeks");
+        assertThat(peak(weekly)).isEqualTo("2 songs · 6 weeks");
+        assertThat(weekly.peakLabel()).isEqualTo("2 songs peaked at #1, 6 weeks there in total");
+        // Titi was #2 in two seasons but counts as one song; Safaera adds the third season
+        BoardCell seasonal = view.board().rows().get(0).cells().get(1);
+        assertThat(seasonal.bestPeak()).isEqualTo(2);
+        assertThat(meta(seasonal)).isEqualTo("3 songs · 3 seasons");
+        assertThat(peak(seasonal)).isEqualTo("2 songs · 3 seasons");
     }
 
     @Test
@@ -206,8 +231,10 @@ class DetailChartHistoryServiceTest {
         // One row; no "1 song" counts, only the time on the chart, and the one season by name
         assertThat(view.board().rows()).extracting(BoardRow::label).containsExactly("This song");
         assertThat(view.board().rows().get(0).cells()).extracting(DetailChartHistoryServiceTest::meta)
-                .containsExactly("31 wks on chart", "Spring 2022", "40 wks on chart");
-        assertThat(view.board().rows().get(0).cells().get(2).bestCount()).isEqualTo(2);
+                .containsExactly("31 weeks on chart", "Spring 2022", "40 weeks on chart");
+        assertThat(view.board().rows().get(0).cells()).extracting(DetailChartHistoryServiceTest::peak)
+                .containsExactly("4 weeks", "", "2 weeks");
+        assertThat(view.board().rows().get(0).cells().get(2).peakLabel()).isEqualTo("Peaked at #4, 2 weeks there in total");
         HitCard card = view.sections().get(1).songs().get(0);
         assertThat(card.name()).isEqualTo("Titi");
         assertThat(card.peak()).isEqualTo(4);
@@ -260,9 +287,9 @@ class DetailChartHistoryServiceTest {
         assertThat(view.board().columns()).extracting(BoardColumn::key).containsExactly("weekly", "yearly");
         assertThat(view.board().rows()).extracting(BoardRow::label).containsExactly("This album", "Its songs");
         assertThat(view.board().rows().get(0).cells()).extracting(DetailChartHistoryServiceTest::meta)
-                .containsExactly("42 wks on chart", "in 2022");
+                .containsExactly("42 weeks on chart", "2022");
         assertThat(view.board().rows().get(1).cells()).extracting(c -> c.isCharted() ? meta(c) : c.emptyLabel())
-                .containsExactly("1 song · 14 wks", "Not charted");
+                .containsExactly("1 song · 14 weeks", "Not charted");
         assertThat(view.board().first().key()).isEqualTo("weekly-albums");
     }
 
@@ -316,15 +343,16 @@ class DetailChartHistoryServiceTest {
         assertThat(safaeraCard.select(".chh-hit-sub").text()).isEqualTo("feat. on Cardi B");
         assertThat(safaeraCard.select(".chh-hit-dates.has-release")).isEmpty();
         assertThat(doc.select("[data-chh-section=pc] .chh-hit-total").first().text()).isEqualTo("46 days on chart");
-        // Scoreboard: #peak with its ×time badge (the wording only in the hover), counts on the same line
+        // Scoreboard: the count leads with the time on the chart beside it, the peak line under them
         var weeklyCell = doc.select(".chh-board-cell[data-chh-key=weekly-songs]").first();
-        assertThat(weeklyCell.select(".chh-num.is-one").text()).isEqualTo("#1");
-        assertThat(weeklyCell.select(".chh-times.is-one").text()).isEqualTo("×4");
-        assertThat(weeklyCell.select(".chh-times").attr("title")).isEqualTo("4 weeks at #1");
-        assertThat(weeklyCell.select(".chh-board-meta").text()).isEqualTo("3 songs · 58 wks");
+        assertThat(weeklyCell.children()).extracting(e -> e.text())
+                .containsExactly("3 songs · 58 weeks", "Peak #1 1 song · 4 weeks");
+        assertThat(weeklyCell.select(".chh-board-lead b").text()).isEqualTo("3");
+        assertThat(weeklyCell.select(".chh-board-pos.is-one").text()).isEqualTo("Peak #1");
+        assertThat(weeklyCell.select(".chh-board-peak").attr("title")).isEqualTo("1 song peaked at #1, 4 weeks there in total");
         assertThat(weeklyCell.attr("data-chh-row")).isEqualTo("songs");
         assertThat(doc.select(".chh-board-cell[data-chh-key=weekly-albums]").attr("data-chh-row")).isEqualTo("albums");
-        assertThat(doc.select(".chh-board-cell[data-chh-key=yearly-songs] .chh-board-meta").text()).isEqualTo("in 2022");
+        assertThat(doc.select(".chh-board-cell[data-chh-key=yearly-songs]").text()).isEqualTo("1 song · 2022 Peak #1 1 song · 1 year");
         assertThat(doc.select(".chh-board-rl")).extracting(e -> e.text()).containsExactly("Songs", "Albums");
         assertThat(doc.select(".chh-board-ch")).extracting(e -> e.text())
                 .containsExactly("Weekly", "Seasonal", "Yearly", "Hot 100", "Vato's Cuntdown", "TRL");
@@ -367,9 +395,18 @@ class DetailChartHistoryServiceTest {
 
     // ── Fixtures ──
 
-    /** A cell's counts line as it reads on the page: "3 songs · 58 wks", "Winter 2024", "in 2022". */
+    /** A cell's top line as it reads on the page: "3 songs · 58 weeks", "Winter 2024", "1 song · 2022". */
     private static String meta(BoardCell cell) {
-        return String.join(" · ", cell.stats().stream()
+        return line(cell.headline(), cell.total());
+    }
+
+    /** A cell's peak line without the position: "2 songs · 6 weeks". */
+    private static String peak(BoardCell cell) {
+        return line(cell.peakItems(), cell.peakTime());
+    }
+
+    private static String line(BoardStat... stats) {
+        return String.join(" · ", Arrays.stream(stats).filter(Objects::nonNull)
                 .map(s -> (s.before() + " " + s.value() + " " + s.after()).trim()).toList());
     }
 

@@ -900,7 +900,7 @@ public class TimeframeService {
 
     private void populateMaleDays(List<TimeframeCardDTO> timeframes, String periodType) {
         // Get the first ever scrobble date so that the opening period's totalDays starts there
-        // (e.g., 2005 should not be counted as a full 365-day year if scrobbling started in Feb 2005)
+        // (2004 is not a full year: scrobbling started on 16/04/2004)
         LocalDate firstScrobbleDate = null;
         try {
             String firstDateStr = jdbcTemplate.queryForObject(
@@ -1215,10 +1215,19 @@ public class TimeframeService {
     }
     
     /**
+     * Years the "Jump to" of the Days, Weeks, Months and Seasons lists offers: every year those lists have a row in.
+     */
+    public List<String> getJumpYears(String periodType) {
+        List<String> keys = "seasons".equals(periodType) ? generateAllSeasonKeys() : generateAllMonthKeys();
+        return keys.stream().map(key -> key.substring(0, 4)).distinct().toList();
+    }
+
+    /**
      * Get the earliest play date from the database
      */
     private LocalDate getEarliestPlayDate() {
-        String sql = "SELECT MIN(DATE(play_date)) FROM Play WHERE play_date IS NOT NULL";
+        // DATE of the MIN, not MIN of the DATEs, so the play_date index answers it
+        String sql = "SELECT DATE(MIN(play_date)) FROM Play";
         String dateStr = jdbcTemplate.queryForObject(sql, String.class);
         return dateStr != null ? LocalDate.parse(dateStr) : LocalDate.now();
     }

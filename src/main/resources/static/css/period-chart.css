@@ -169,6 +169,13 @@
 .pd-c-grip { width: 34px; padding-right: 0 !important; }
 .pd-c-edit { width: 124px; text-align: right !important; white-space: nowrap; }
 .pd-c-chips { min-width: 140px; }
+.pd-c-date { width: 112px; text-align: right !important; white-space: nowrap; }
+
+.pd-table td.pd-c-date {
+    color: #d4d4d8;
+    font-family: var(--co-num);
+    font-variant-numeric: tabular-nums;
+}
 
 .pd-table thead th[data-sort] {
     cursor: pointer;
@@ -545,7 +552,19 @@
 .pd-toast-error { border-color: rgba(248, 113, 113, 0.5); color: #fca5a5; }
 
 @media (max-width: 768px) {
-    .pd-c-edit { width: auto; }
+    .pd-table .pd-chip { padding: 2px 6px; font-size: 11px; white-space: normal; }
+
+    /* Drafts: names and buttons first. Up / down stack beside the remove button */
+    .pd-editing .pd-c-weeks,
+    .pd-editing .pd-c-chips { display: none; }
+    .pd-editing .pd-c-grip { width: 26px; padding-left: 2px; }
+    .pd-editing .wk-c-pos { width: 32px; }
+    .pd-c-edit { width: 74px; padding-right: 6px !important; }
+    .pd-edit { display: inline-grid; grid-template-columns: repeat(2, 30px); align-items: center; }
+    .pd-edit .pd-ib-x { grid-column: 2; grid-row: 1 / span 2; }
+    .pd-bubbling { padding: 10px 4px; }
+
+    .pd-date-mini { color: var(--co-muted); font-size: 11px; white-space: nowrap; }
     .pd-ib { width: 30px; height: 30px; }
     .pd-year-seasons { justify-content: center; width: 100%; }
     .pd-periodbar .wk-jump select { min-width: 7.5em; }

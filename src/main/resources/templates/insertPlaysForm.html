@@ -7,7 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}" />
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <th:block th:replace="~{fragments/unmatched-plays-modal :: modal-styles}"></th:block>
-    <link rel="stylesheet" th:href="@{/css/import-plays.css(v=1)}" />
+    <link rel="stylesheet" th:href="@{/css/import-plays.css(v=2)}" />
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
@@ -46,21 +46,8 @@
                         <svg class="ip-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>
                         <span id="fetchBtnLabel">Fetch now</span>
                     </button>
-                    <button id="ipMoreBtn" type="button" class="ip-btn ip-btn--icon" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" onclick="toggleImportMenu()">
-                        <svg class="ip-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor; stroke: none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-                    </button>
-                    <div id="ipMoreMenu" class="ip-menu" role="menu" aria-label="More actions" hidden>
-                        <button type="button" role="menuitem" onclick="showApiKeyField()">Change API key</button>
-                        <button type="button" role="menuitem" class="is-danger" onclick="openDeleteRecentDialog()">Delete recent plays…</button>
-                    </div>
+                    <button type="button" class="ip-btn ip-btn--lg ip-btn--danger-outline" onclick="openDeleteRecentDialog()">Delete recent plays…</button>
                 </div>
-            </div>
-
-            <div id="ipApiKeyRow" class="ip-apikey" hidden>
-                <label class="ip-field" for="apiKey">Last.fm API key (used by Fetch now)
-                    <input type="password" id="apiKey" name="apiKey" autocomplete="off" th:value="${defaultLastfmApiKey}" />
-                </label>
-                <button type="button" class="ip-btn" onclick="hideApiKeyField()">Done</button>
             </div>
 
             <div class="ip-tiles">
@@ -208,7 +195,6 @@
         }
 
         async function fetchFromLastfm() {
-            const apiKeyInput = document.getElementById('apiKey');
             const btn = document.getElementById('fetchBtn');
             const btnLabel = document.getElementById('fetchBtnLabel');
             const errorEl = document.getElementById('fetchError');
@@ -228,7 +214,7 @@
                 const response = await fetch('/plays/api/fetch-lastfm', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ account: automationAccount, apiKey: apiKeyInput ? apiKeyInput.value : '' })
+                    body: JSON.stringify({ account: automationAccount })
                 });
                 const data = await response.json();
 
@@ -307,43 +293,12 @@
             });
         }
 
-        // ── More menu ──
-        function toggleImportMenu(forceOpen) {
-            const menu = document.getElementById('ipMoreMenu');
-            const button = document.getElementById('ipMoreBtn');
-            if (!menu || !button) return;
-            const open = typeof forceOpen === 'boolean' ? forceOpen : menu.hidden;
-            menu.hidden = !open;
-            button.setAttribute('aria-expanded', String(open));
-        }
-
-        document.addEventListener('click', function(event) {
-            const menu = document.getElementById('ipMoreMenu');
-            if (menu && !menu.hidden && !event.target.closest('#ipMoreMenu') && !event.target.closest('#ipMoreBtn')) {
-                toggleImportMenu(false);
-            }
-        });
-
         document.addEventListener('keydown', function(event) {
-            if (event.key !== 'Escape') return;
-            toggleImportMenu(false);
-            if (!document.getElementById('ipDeleteDialog').hidden) closeDeleteRecentDialog();
+            if (event.key === 'Escape') closeDeleteRecentDialog();
         });
-
-        function showApiKeyField() {
-            toggleImportMenu(false);
-            const row = document.getElementById('ipApiKeyRow');
-            row.hidden = false;
-            document.getElementById('apiKey').focus();
-        }
-
-        function hideApiKeyField() {
-            document.getElementById('ipApiKeyRow').hidden = true;
-        }
 
         // ── Delete recent plays ──
         function openDeleteRecentDialog() {
-            toggleImportMenu(false);
             document.getElementById('ipDeleteConfirm').checked = false;
             document.getElementById('deleteError').hidden = true;
             const btn = document.getElementById('ipDeleteBtn');

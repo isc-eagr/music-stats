@@ -6,7 +6,7 @@ import library.util.TimeFormatUtils;
  * The stats every secondary catalog card shares (Genre, Subgenre, Language, Ethnicity, Country), so a filtered list
  * (library.service.CatalogSliceService) can recompute them the same way for each catalog.
  */
-public interface CatalogCardStats {
+public interface CatalogCardStats extends TopItemsCard {
 
     /** The catalog value this card stands for: the lookup id, or the name for countries. */
     String getCatalogKey();
@@ -68,16 +68,4 @@ public interface CatalogCardStats {
     default String getMaleTimeListenedFormatted() {
         return TimeFormatUtils.formatTime(getMaleTimeListened() == null ? 0L : getMaleTimeListened());
     }
-
-    void setTopArtistId(Integer v);
-    void setTopArtistName(String v);
-    void setTopArtistGenderId(Integer v);
-    void setTopAlbumId(Integer v);
-    void setTopAlbumName(String v);
-    void setTopAlbumArtistName(String v);
-    void setTopAlbumGenderId(Integer v);
-    void setTopSongId(Integer v);
-    void setTopSongName(String v);
-    void setTopSongArtistName(String v);
-    void setTopSongGenderId(Integer v);
 }

@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.ToIntFunction;
@@ -325,7 +326,7 @@ public class SongService {
         String sql = """
             SELECT s.id, s.artist_id, s.album_id, s.name, s.length_seconds, s.is_single,
                    s.track_number, s.override_genre_id, s.override_subgenre_id, s.override_language_id,
-                   s.override_gender_id, s.override_ethnicity_id, s.release_date, s.organized,
+                   s.override_gender_id, s.override_ethnicity_id, s.release_date, s.album_added_date, s.organized,
                    s.creation_date, s.update_date,
                    al.override_genre_id as album_genre_id,
                    al.override_subgenre_id as album_subgenre_id,
@@ -427,6 +428,7 @@ public class SongService {
                 }
             }
             song.setReleaseDate(releaseDate);
+            song.setAlbumAddedDate(DateFormatUtils.parseDate(rs.getString("album_added_date")));
             
             // Robust timestamp parsing for SQLite date-only values
             String creation = rs.getString("creation_date");
@@ -445,19 +447,26 @@ public class SongService {
         String oldName = null;
         Integer oldArtistId = null;
         Integer oldAlbumId = null;
+        String oldAlbumAddedDate = null;
         try {
             Map<String, Object> oldData = jdbcTemplate.queryForMap(
-                "SELECT name, artist_id, album_id FROM Song WHERE id = ?", song.getId());
+                "SELECT name, artist_id, album_id, album_added_date FROM Song WHERE id = ?", song.getId());
+            oldAlbumAddedDate = Objects.toString(oldData.get("album_added_date"), null);
             oldName = (String) oldData.get("name");
             oldArtistId = oldData.get("artist_id") != null ? ((Number) oldData.get("artist_id")).intValue() : null;
             oldAlbumId = oldData.get("album_id") != null ? ((Number) oldData.get("album_id")).intValue() : null;
         } catch (Exception e) {
             // Ignore if song doesn't exist
         }
+        boolean albumChanged = !Objects.equals(oldAlbumId, song.getAlbumId());
+        String albumAddedDate = song.getAlbumId() != null ? isoDate(song.getAlbumAddedDate()) : null;
+        if (albumChanged && Objects.equals(albumAddedDate, oldAlbumAddedDate)) {
+            albumAddedDate = null; // an untouched date belongs to the old album
+        }
         
         String sql = """
             UPDATE Song 
-            SET name = ?, artist_id = ?, album_id = ?, release_date = ?,
+            SET name = ?, artist_id = ?, album_id = ?, release_date = ?, album_added_date = ?,
                 length_seconds = ?, track_number = ?, is_single = ?,
                 override_genre_id = ?, override_subgenre_id = ?, override_language_id = ?,
                 override_gender_id = ?, override_ethnicity_id = ?, organized = ?,
@@ -465,18 +474,12 @@ public class SongService {
             WHERE id = ?
             """;
         
-        // Convert java.sql.Date to yyyy-MM-dd string format for database
-        String releaseDateStr = null;
-        if (song.getReleaseDate() != null) {
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
-            releaseDateStr = sdf.format(song.getReleaseDate());
-        }
-        
         jdbcTemplate.update(sql, 
             song.getName(),
             song.getArtistId(),
             song.getAlbumId(),
-            releaseDateStr,
+            isoDate(song.getReleaseDate()),
+            albumAddedDate,
             song.getLengthSeconds(),
             song.getTrackNumber(),
             song.getIsSingle() ? 1 : 0,
@@ -495,8 +498,6 @@ public class SongService {
         }
         
         // If album changed, update plays with new album name
-        boolean albumChanged = (oldAlbumId == null && song.getAlbumId() != null) ||
-                              (oldAlbumId != null && !oldAlbumId.equals(song.getAlbumId()));
         if (albumChanged) {
             String newAlbumName = song.getAlbumId() != null ? getAlbumName(song.getAlbumId()) : null;
             updatePlaysForSongAlbumChange(song.getId(), newAlbumName);
@@ -948,25 +949,19 @@ public class SongService {
     // Create a new song
     public Song createSong(Song song) {
         String sql = """
-            INSERT INTO Song (artist_id, album_id, name, release_date, length_seconds, track_number,
+            INSERT INTO Song (artist_id, album_id, name, release_date, album_added_date, length_seconds, track_number,
                              is_single, override_genre_id, override_subgenre_id, 
                              override_language_id, override_gender_id, override_ethnicity_id,
                              creation_date, update_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             """;
-        
-        // Convert java.sql.Date to yyyy-MM-dd string format for database
-        String releaseDateStr = null;
-        if (song.getReleaseDate() != null) {
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
-            releaseDateStr = sdf.format(song.getReleaseDate());
-        }
         
         jdbcTemplate.update(sql,
             song.getArtistId(),
             song.getAlbumId(),
             song.getName(),
-            releaseDateStr,
+            isoDate(song.getReleaseDate()),
+            song.getAlbumId() != null ? isoDate(song.getAlbumAddedDate()) : null,
             song.getLengthSeconds(),
             song.getTrackNumber(),
             song.getIsSingle() != null && song.getIsSingle() ? 1 : 0,
@@ -984,6 +979,20 @@ public class SongService {
         return song;
     }
     
+    /** yyyy-MM-dd as stored in the database, or null. */
+    private static String isoDate(java.sql.Date date) {
+        return date != null ? date.toLocalDate().toString() : null;
+    }
+
+    /** A dd/MM/yyyy form value, or null when it is missing or not a date. */
+    private static java.sql.Date parseFormDate(Object value) {
+        if (!(value instanceof String text) || !text.matches("\\d{2}/\\d{2}/\\d{4}")) {
+            return null;
+        }
+        String[] parts = text.split("/");
+        return DateFormatUtils.parseDate(parts[2] + "-" + parts[1] + "-" + parts[0]);
+    }
+
     // Create song from map (for API)
     public Integer createSong(java.util.Map<String, Object> data) {
         Song song = new Song();
@@ -994,17 +1003,8 @@ public class SongService {
         if (data.get("albumId") != null) {
             song.setAlbumId(((Number) data.get("albumId")).intValue());
         }
-        if (data.get("releaseDate") != null) {
-            // Convert dd/MM/yyyy to yyyy-MM-dd for parsing
-            String dateStr = (String) data.get("releaseDate");
-            if (dateStr != null && dateStr.matches("\\d{2}/\\d{2}/\\d{4}")) {
-                String[] parts = dateStr.split("/");
-                String isoDate = parts[2] + "-" + parts[1] + "-" + parts[0];
-                try {
-                    song.setReleaseDate(java.sql.Date.valueOf(isoDate));
-                } catch (Exception ignore) {}
-            }
-        }
+        song.setReleaseDate(parseFormDate(data.get("releaseDate")));
+        song.setAlbumAddedDate(parseFormDate(data.get("albumAddedDate")));
         if (data.get("lengthSeconds") != null) {
             song.setLengthSeconds(((Number) data.get("lengthSeconds")).intValue());
         }

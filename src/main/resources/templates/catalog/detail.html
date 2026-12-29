@@ -8,8 +8,8 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=15)}">
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=26)}">
-    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=5)}">
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=28)}">
+    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=7)}">
     <link rel="stylesheet" th:href="@{/css/catalog-slice.css(v=5)}">
     <script defer th:src="@{/js/catalog-detail.js(v=8)}"></script>
     <script defer th:src="@{/js/catalog-slice.js(v=4)}"></script>
@@ -62,7 +62,6 @@
         <div class="cd-head">
             <p class="dt-cap">Over the years</p>
             <div class="cd-head-r">
-                <span class="cd-legend"><i class="is-m"></i>Male<i class="is-f"></i>Female</span>
                 <div class="cd-toggle" role="group" aria-label="Measure">
                     <button th:each="m : ${d.measures()}" type="button" th:classappend="${m.id == 'plays'} ? 'is-on'"
                             th:attr="aria-pressed=${m.id == 'plays'},data-cd-measure=${m.id}" th:text="${m.label}">Plays</button>
@@ -177,7 +176,6 @@
         <div class="cd-head">
             <p class="dt-cap">New per year</p>
             <div class="cd-head-r">
-                <span class="cd-legend"><i class="is-m"></i>Male<i class="is-f"></i>Female</span>
                 <div class="cd-toggle" role="group" aria-label="New per year">
                     <button th:each="n, it : ${d.newYears}" type="button" th:classappend="${it.first} ? 'is-on'"
                             th:attr="aria-pressed=${it.first},data-cd-new-tab=${n.measure}" th:text="${#strings.capitalize(n.measure)}">Artists</button>

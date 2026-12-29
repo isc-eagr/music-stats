@@ -14,6 +14,7 @@ import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import org.thymeleaf.web.servlet.JakartaServletWebApplication;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -61,7 +62,14 @@ class OverviewTemplateRenderTest {
         assertThat(document.select(".co-controls > #overviewFilters")).hasSize(1);
         assertThat(document.select(".co-controls > #coSort")).hasSize(1);
         assertThat(document.select(".co-controls details.co-tools [data-co-action]")).hasSize(
-                !"song".equals(tab) || chart == ChartOverviewService.Chart.WEEKLY ? 0 : chart == ChartOverviewService.Chart.HOT100 ? 1 : chart == ChartOverviewService.Chart.TRL ? 2 : 3);
+                !"song".equals(tab) ? 0 : chart == ChartOverviewService.Chart.TRL ? 2 : chart == ChartOverviewService.Chart.CUNTDOWN ? 3 : 0);
+        // The Hot 100 has no Tools menu: its two actions are buttons on the toolbar
+        assertThat(document.select("details.co-tools")).hasSize(document.select("details.co-tools [data-co-action]").isEmpty() ? 0 : 1);
+        assertThat(document.select(".co-controls > button[data-co-action]")).extracting(button -> button.attr("data-co-action"))
+                .containsExactlyElementsOf("song".equals(tab) && chart == ChartOverviewService.Chart.HOT100 ? List.of("import", "auto-link") : List.of());
+        assertThat(document.select("#coAutoLinkModal th.co-num")).extracting(cell -> cell.text())
+                .containsExactlyElementsOf(chart == ChartOverviewService.Chart.WEEKLY ? List.of()
+                        : List.of(chart == ChartOverviewService.Chart.HOT100 ? "Weeks" : "Days"));
         assertThat(document.select("#overviewFilterPanel .filter-item")).hasSize(new OverviewFilterService().fieldsFor(chart.source(), tab).size());
         assertThat(document.select("script[src='/js/overview-filters.js']")).hasSize(1);
         assertThat(document.select("script[src='/js/chart-overview.js']")).hasSize(1);

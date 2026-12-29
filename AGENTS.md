@@ -30,7 +30,7 @@ Gender is heavily built into the application. Most calculations and statistics a
 The developer always handles git commits manually. Never commit, push, or create branches, and don't ask whether to commit. Never list commits under Pending, Decisions, or Future ideas/Suggestions.
 
 ## Project Overview
-A Spring Boot 4.0.5 (Java 25) music library management application with Thymeleaf UI for tracking artists, albums, songs, and Last.fm play data. Uses SQLite database stored externally at ``C:/Music Stats DB/music-stats.db``.
+A Spring Boot 4.2 (Java 25) music library management application with Thymeleaf UI for tracking artists, albums, songs, and Last.fm play data. Uses SQLite database stored externally at ``C:/Music Stats DB/music-stats.db``.
 
 ## Architecture
 
@@ -72,11 +72,23 @@ src/main/java/library/
 ### Build & Run
 `./mvnw.cmd -DskipTests package` is the compile check. The live app (http://localhost:8080) runs from `music-stats.bat` and is user-run only. Agents run the app only through the dev environment below. New features must include focused test coverage for the behavior being added. If existing test coverage is thin, add the smallest practical tests around the new service, repository, controller, or UI behavior rather than leaving the feature untested.
 
+### Vulnerability check (1st and 15th of every month)
+Last check: 24/12/2026 (0 known vulnerabilities).
+
+Part of the normal workflow, nothing runs it automatically. When working on or after the 1st or the 15th and the date above is older than that day, tell the developer it is due and do it after the task at hand:
+1. **List every library**, including the ones our libraries bring in: `./mvnw.cmd dependency:list`. GitHub's alert emails may only cover what `pom.xml` names (jsoup was reported, Tomcat / Thymeleaf / Jackson were not), so no email does not mean no problem.
+2. **Look them up** in the OSV database: POST `{"queries":[{"package":{"ecosystem":"Maven","name":"group:artifact"},"version":"x.y.z"}]}` to `https://api.osv.dev/v1/querybatch`, then `https://api.osv.dev/v1/vulns/<id>` for each hit's severity and fixed version. Send only library names and versions.
+3. **Fix in `pom.xml`**: use the newest patch of the Spring Boot line in use, which fixes most of the libraries it manages (Tomcat, Spring, Jackson, Thymeleaf, Logback), then bump jsoup and opencsv. Do not pin a version Spring Boot manages unless it has no fixed release yet. Moving to a new Spring Boot line is the developer's decision; bring it up when the current one is near its end of support (4.2: 31/12/2027, see https://endoflife.date/spring-boot).
+4. **Verify**: repeat steps 1 and 2, run the full test suite, open the main pages on the dev instance (the tests never start the app, so a setting a new version rejects only shows there), and run the compile check.
+5. Update the "Last check" date. The live app only gets the fix with the developer's next production deploy.
+
+Thymeleaf blocks static calls (`T(...)`), bean calls (`@bean.x()`) and anything named `param` inside `th:attr`, `th:data-*`, `th:utext`, `th:on*`, `th:replace` / `th:insert` arguments, and a `th:href` / `th:src` that is not an `@{...}` link; the page then fails to open. Put the value in a `th:with` variable first (`TemplateContractTest` checks this).
+
 ### Dev environment
 Agents must always run and verify changes here, never against the live DB.
 - **Dev DB:** `C:/Music Stats DB/music-stats-dev.db`, a small consistent slice of the live data (~270 artists incl. featured ones, ~110 albums with full tracklists, ~1,600 songs, ~65k plays incl. robertlover and some unmatched plays, all lookups, galleries, themes, tags, overrides, linked songs, chart / Billboard / TRL / cuntdown rows for those songs). Writes there are fine; it is disposable.
 - **Start:** `music-stats-dev.bat` (repo root) stops only a Java process on port 8081, builds the dev DB if missing, then runs `mvnw spring-boot:run` with the `dev` profile (`src/main/resources/application-dev.properties`): http://localhost:8081. In Claude Code the same thing is the `music-stats-dev` entry in `.claude/launch.json` (preview_start). It compiles the working tree, so it always shows the current code.
-- **Dev profile safety:** automated Last.fm imports are off (property and the dev DB's `app_config` `automation.enabled=false`, API key blanked). Saved filters live in the `saved_filter` table, so dev ones stay in the dev DB (the builder copies the live rows); the dev profile also points the one-time legacy import at `music-stats-dev-saved-filters.properties` so it never renames the live file. Never run the app without the `dev` profile: the default profile points at the live DB.
+- **Dev profile safety:** automated Last.fm imports are off (property and the dev DB's `app_config` `automation.enabled=false`, and the builder blanks the API key). Saved filters live in the `saved_filter` table, so dev ones stay in the dev DB (the builder copies the live rows); the dev profile also points the one-time legacy import at `music-stats-dev-saved-filters.properties` so it never renames the live file. Never run the app without the `dev` profile: the default profile points at the live DB.
 - **Rebuild the dev DB:** stop the dev app, then run `tools/devdb/build-dev-db.bat`. It recreates the file from scratch in a few seconds with `tools/devdb/DevDatabaseBuilder.java`, which opens the live DB read-only. Rebuild after a schema change or when fresher data is needed.
 - **Schema:** the builder applies `db_consolidated.sql` and the three `db_*_performance_indexes.sql` files (migrations are not replayed), then fixes whatever still differs from the live schema and prints it as "Schema drift". The scripts matched the live schema exactly on 17/11/2026, so a non-empty drift list means a schema change skipped `db_consolidated.sql`: add it there (plus a migration and `TestDatabaseSupport.createSchema()`) as usual. A new table also needs a line in `DevDatabaseBuilder.copyData()` to get rows (the builder warns about unhandled tables).
 - **Stop it when done:** a dev server an agent starts (port 8081, or the 8082 / 8083 entries in `.claude/launch.json` when another session holds 8081) must be stopped by that same agent as soon as its testing is finished, before reporting back. Never leave one running, and never stop a dev server another session started.
@@ -114,7 +126,7 @@ One page shows any combination of genres, subgenres, languages, ethnicities, cou
 
 ### Weekly charts (self-updating)
 Stored weekly charts always equal the plays; nobody generates them and there is no Generate button.
-- The ``weekly_chart_*`` triggers on Play and Song queue the weeks a change touches in ``chart_regeneration_pending``, whichever code path or script made it. ``WeeklyChartSyncService`` creates them at startup and re-ranks the queued weeks after every write request and once a minute; the week in progress waits until it ends. A daily check compares every week.
+- The ``weekly_chart_*`` triggers on Play and Song queue the weeks a change touches in ``chart_regeneration_pending``, whichever code path or script made it. ``WeeklyChartSyncService`` creates them at startup and re-ranks the queued weeks after every write request and once a minute; the week in progress waits until it ends. Once a day, after 10 quiet minutes, a full check compares every week.
 - New code that writes plays or moves songs between albums needs no chart call. Something else that changes the ranking (like combining linked songs) must queue its weeks.
 - Ranking: plays, then earliest last play, then earliest first play that week, then lowest id (play dates only have minutes, so exact ties happen). A week goes by its Monday, so 1-6 January can sit in the old year's last week (``ChartService.weekKeySql``).
 - With Combine linked songs on (the live setting), every version of a song counts towards one entry, always stored under the same main version (picked from the whole group, not just the versions played that week).
@@ -127,6 +139,13 @@ With Combine linked songs on, all versions count as one song; with it off each s
 - Plays, dates, ranks, the Plays tab, weekly chart runs and the plays / dates / charts filters use the whole group. Genre, language, album and the other attributes stay per version.
 - `SongVersions` (which entry each version counts for) and `LinkedSongSql.sameSong` are the shared SQL pieces. Deleting plays or a song only looks at that version's own plays.
 - Still per version on purpose: Hot 100, TRL and Cuntdown on the song page, and the seasonal / yearly editors.
+
+### Album full listens (tracklists that grow)
+Each full listen is judged against the tracklist the album had that day (`AlbumFullListenCalculator`), so songs added by a deluxe edition or reissue do not undo earlier listens.
+- A song joins its album on `Song.album_added_date` ("Added to album" on the song page), or on its own release date when that is later than the album's, and never later than its first play. No such date = there from day one.
+- An added date on or before the album's release date means "from day one", even if the song has a later release date of its own.
+- An old tracklist never needs more songs than today's one does. Moving a song to another album clears its date.
+- Album comebacks on the timeframe pages: a full listen after N years without one (Config page, Full listens, default 5). `comebackListenTimes` must find the same listens as the full pass without reading every play, and runs while the rest of the page is built, so it adds no wait.
 
 ### Date/Timezone Handling
 Play dates from Last.fm are converted from UTC to Mexico City timezone. See Play.setPlayDate() for pattern parsing logic.
@@ -191,10 +210,11 @@ Prefer JdbcTemplate over JPQL for:
 - Thymeleaf - Server-side HTML templating with fragments in templates/fragments/
 
 ## Important notes
+- The GitHub repo is public: never put keys, passwords or tokens in any file in it. The Last.fm API key lives only in the database, entered on the Config page.
 - Do not start, stop or restart the live application (port 8080, live DB). The user will handle this. The dev instance (port 8081, dev DB) is the only one agents may start and stop.
 
 ## Known data issues
-- 13/02/2005 is the robertlover initial Last.fm load: about 9,600 plays stacked into a few minutes, with no real listen dates. Date-based stats leave that day out through `LegacyPlays.INITIAL_LOAD_DAY`: the "When you listen" cards on the detail Plays tab and the Library page, timeframe detail pages, and the home page birthdays. When that day's play dates are repaired, remove the exclusion so the day counts again.
+- The robertlover initial Last.fm load (9,592 plays stacked on 13/02/2005 at 04:20-05:00) was spread over 16/04/2004 to 12/02/2005 on 25/12/2026. Those dates are estimates, not real listen dates: Vato's Cuntdown runs (first play on the debut day or the day before, more plays for higher positions, weekly play counts ranked like the cuntdown week, and a tail of plays after each run that fades like the real 2005-06 plays, so a retired big song tops the weekly chart in 7 of the 44 weeks) plus the developer's memory of that year. 351 of those plays, from songs that clearly came later, sit after 13/02/2005 near their first real plays or their cuntdown run. 13/02/2005 counts as a normal day again (77 real plays). Undo log: `C:/Music Stats DB/feb2005-redate-undo_2026-12-25.csv`.
 - Other days with many plays stacked in the same minute (12/02/2016, 26/09/2017, etc.) still have approximate dates pending a fix. Sept/Dec 2014, Chris Brown on 05/04/2015 and the 01/01/2010 load were already re-dated; undo logs are in `C:/Music Stats DB/`.
 - The 774 plays of the 01/01/2010 load were spread over 27/11/2009 to 11/01/2010 on 11/11/2026. Those dates are estimates (release dates, before/after listening trend, album play-throughs, and the developer's memory of when albums arrived), not real listen dates.
 

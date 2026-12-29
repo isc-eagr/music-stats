@@ -101,9 +101,9 @@ class ChartRecapPageTest {
         ExtendedModelMap hot100 = new ExtendedModelMap();
         ExtendedModelMap trlModel = new ExtendedModelMap();
         ExtendedModelMap pcModel = new ExtendedModelMap();
-        assertThat(new BillboardHot100Controller(billboard, mock(ChartOverviewService.class)).recaps(null, hot100)).isEqualTo("charts/recap");
-        assertThat(new TrlController(trl).recaps(null, trlModel)).isEqualTo("charts/recap");
-        assertThat(new PcController(pc).recaps(null, pcModel)).isEqualTo("charts/recap");
+        assertThat(new BillboardHot100Controller(billboard, mock(ChartOverviewService.class), null).recaps(null, hot100)).isEqualTo("charts/recap");
+        assertThat(new TrlController(trl, null).recaps(null, trlModel)).isEqualTo("charts/recap");
+        assertThat(new PcController(pc, null).recaps(null, pcModel)).isEqualTo("charts/recap");
 
         Map<String, Object> hot100Config = (Map<String, Object>) hot100.get("recapConfig");
         assertThat(hot100Config).containsEntry("key", "hot100").containsEntry("unit", "week")
@@ -122,7 +122,7 @@ class ChartRecapPageTest {
         when(billboard.findClosestChartDate("2010-06-05")).thenReturn("2010-06-05");
         when(billboard.getCountdownForDate("2010-06-05")).thenReturn(countdown);
 
-        new BillboardHot100Controller(billboard, mock(ChartOverviewService.class)).recapsData("2010-06-05");
+        new BillboardHot100Controller(billboard, mock(ChartOverviewService.class), null).recapsData("2010-06-05");
 
         verify(billboard).applyBreakdownAttributes(countdown);
     }
@@ -131,7 +131,7 @@ class ChartRecapPageTest {
     void incrementalRefreshClearsTheCachedHot100OverviewEvenWhenItFails() {
         BillboardHot100Service billboard = mock(BillboardHot100Service.class);
         ChartOverviewService overview = mock(ChartOverviewService.class);
-        BillboardHot100Controller controller = new BillboardHot100Controller(billboard, overview);
+        BillboardHot100Controller controller = new BillboardHot100Controller(billboard, overview, null);
         when(billboard.importIncrementalCharts()).thenReturn(Map.of("ok", true))
                 .thenThrow(new IllegalStateException("Billboard down"));
 

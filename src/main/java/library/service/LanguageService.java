@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 public class LanguageService {
@@ -313,131 +311,9 @@ public class LanguageService {
             CatalogWinningPeriodService.sortByWinningPeriod(languages, sortBy, sortDir, LanguageCardDTO::getName);
         }
         
-        // Fetch top artist/album/song for all languages on this page
-        if (!languages.isEmpty()) {
-            populateTopItems(languages);
-        }
+        TopItems.populate(jdbcTemplate, languages, CatalogWinningPeriodService.CatalogAttribute.LANGUAGE);
 
         return languages;
-    }
-    
-    /**
-     * Populates the top artist, album, and song for each language in the list.
-     */
-    private void populateTopItems(List<LanguageCardDTO> languages) {
-        List<Integer> languageIds = languages.stream().map(LanguageCardDTO::getId).toList();
-        if (languageIds.isEmpty()) return;
-
-        String placeholders = String.join(",", languageIds.stream().map(id -> "?").toList());
-
-        // Query for top artist per language
-        String topArtistSql =
-            "WITH artist_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) as language_id, " +
-            "        ar.id as artist_id, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) IN (" + placeholders + ") " +
-            "    GROUP BY language_id, ar.id, ar.name, ar.gender_id " +
-            ") " +
-            "SELECT language_id, artist_id, artist_name, gender_id FROM artist_plays WHERE rn = 1";
-
-        List<Object[]> artistResults = jdbcTemplate.query(topArtistSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("language_id"), rs.getInt("artist_id"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            languageIds.toArray()
-        );
-
-        // Query for top album per language
-        String topAlbumSql =
-            "WITH album_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) as language_id, " +
-            "        al.id as album_id, " +
-            "        al.name as album_name, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE al.id IS NOT NULL AND COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) IN (" + placeholders + ") " +
-            "    GROUP BY language_id, al.id, al.name, ar.name, ar.gender_id " +
-            ") " +
-            "SELECT language_id, album_id, album_name, artist_name, gender_id FROM album_plays WHERE rn = 1";
-
-        List<Object[]> albumResults = jdbcTemplate.query(topAlbumSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("language_id"), rs.getInt("album_id"), rs.getString("album_name"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            languageIds.toArray()
-        );
-
-        // Query for top song per language
-        String topSongSql =
-            "WITH song_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) as language_id, " +
-            "        s.id as song_id, " +
-            "        s.name as song_name, " +
-            "        ar.name as artist_name, " +
-            "        COALESCE(s.override_gender_id, ar.gender_id) as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE COALESCE(s.override_language_id, COALESCE(al.override_language_id, ar.language_id)) IN (" + placeholders + ") " +
-            "    GROUP BY language_id, s.id, s.name, ar.name, COALESCE(s.override_gender_id, ar.gender_id) " +
-            ") " +
-            "SELECT language_id, song_id, song_name, artist_name, gender_id FROM song_plays WHERE rn = 1";
-
-        List<Object[]> songResults = jdbcTemplate.query(topSongSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("language_id"), rs.getInt("song_id"), rs.getString("song_name"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            languageIds.toArray()
-        );
-
-        Map<Integer, Object[]> artistByLanguageId = artistResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-        Map<Integer, Object[]> albumByLanguageId = albumResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-        Map<Integer, Object[]> songByLanguageId = songResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-
-        for (LanguageCardDTO lang : languages) {
-            Object[] artistRow = artistByLanguageId.get(lang.getId());
-            if (artistRow != null) {
-                lang.setTopArtistId((Integer) artistRow[1]);
-                lang.setTopArtistName((String) artistRow[2]);
-                lang.setTopArtistGenderId((Integer) artistRow[3]);
-            }
-
-            Object[] albumRow = albumByLanguageId.get(lang.getId());
-            if (albumRow != null) {
-                lang.setTopAlbumId((Integer) albumRow[1]);
-                lang.setTopAlbumName((String) albumRow[2]);
-                lang.setTopAlbumArtistName((String) albumRow[3]);
-                lang.setTopAlbumGenderId((Integer) albumRow[4]);
-            }
-
-            Object[] songRow = songByLanguageId.get(lang.getId());
-            if (songRow != null) {
-                lang.setTopSongId((Integer) songRow[1]);
-                lang.setTopSongName((String) songRow[2]);
-                lang.setTopSongArtistName((String) songRow[3]);
-                lang.setTopSongGenderId((Integer) songRow[4]);
-            }
-        }
     }
 
     public long countLanguages(String name) {

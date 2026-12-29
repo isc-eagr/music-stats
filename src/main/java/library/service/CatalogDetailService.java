@@ -1,7 +1,6 @@
 package library.service;
 
 import library.service.TopLists.TopColumn;
-import library.util.LegacyPlays;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -145,7 +144,7 @@ public class CatalogDetailService {
     public record Band(String name, int share, String shareText, String count, String left, String width, String icon) {}
     public record Rhythm(List<Band> hourBands, List<Bar> hours, String hourNote,
                          List<Band> weekBands, List<Bar> week, String weekNote,
-                         List<Band> monthBands, List<Bar> months, String monthNote, String excludedNote) {}
+                         List<Band> monthBands, List<Bar> months, String monthNote) {}
     /** A measure of The Mix: {@code id} as the hero boxes and the Show buttons name it, {@code label} its column header. */
     public record MixMeasure(String id, String label) {}
     /** The Mix's measures, in column order. */
@@ -855,7 +854,7 @@ public class CatalogDetailService {
         return String.format(Locale.US, "%.1f", v);
     }
 
-    /** Hour of day, day of week and month of year, leaving out the initial Last.fm load like the Plays tab. */
+    /** Hour of day, day of week and month of year. */
     private Rhythm rhythm(CatalogFilters filters) {
         return rhythm(" FROM Play p JOIN Song s ON s.id = p.song_id JOIN Artist ar ON ar.id = s.artist_id"
                 + " LEFT JOIN Album al ON al.id = s.album_id WHERE 1 = 1" + filters.sql() + " AND", filters.params());
@@ -868,25 +867,19 @@ public class CatalogDetailService {
 
     private Rhythm rhythm(String fromWhere, Object... params) {
         long[] hours = new long[24], week = new long[7], months = new long[12];
-        long[] excluded = new long[1];
         jdbcTemplate.query("SELECT CAST(strftime('%H', p.play_date) AS INTEGER) AS h, CAST(strftime('%w', p.play_date) AS INTEGER) AS w,"
-                + " CAST(strftime('%m', p.play_date) AS INTEGER) AS m, p.play_date LIKE '" + LegacyPlays.INITIAL_LOAD_DAY + "%' AS ex,"
-                + " COUNT(*) AS n" + fromWhere + " strftime('%H', p.play_date) IS NOT NULL"
-                + " GROUP BY 1, 2, 3, 4", (RowCallbackHandler) rs -> {
+                + " CAST(strftime('%m', p.play_date) AS INTEGER) AS m, COUNT(*) AS n" + fromWhere + " strftime('%H', p.play_date) IS NOT NULL"
+                + " GROUP BY 1, 2, 3", (RowCallbackHandler) rs -> {
                     long n = rs.getLong("n");
-                    if (rs.getBoolean("ex")) {
-                        excluded[0] += n;
-                        return;
-                    }
                     hours[rs.getInt("h")] += n;
                     week[(rs.getInt("w") + 6) % 7] += n;
                     months[rs.getInt("m") - 1] += n;
                 }, params);
-        return rhythm(hours, week, months, excluded[0]);
+        return rhythm(hours, week, months);
     }
 
     /** Band shares and peak notes carry two decimals and the plays behind them. */
-    static Rhythm rhythm(long[] hours, long[] week, long[] months, long excluded) {
+    static Rhythm rhythm(long[] hours, long[] week, long[] months) {
         long hSum = sum(hours), hMax = max(hours);
         String[] bandNames = {"Night", "Morning", "Afternoon", "Evening"};
         List<Band> hourBands = new ArrayList<>();
@@ -927,9 +920,7 @@ public class CatalogDetailService {
         String monthNote = mSum == 0 ? "No plays yet"
                 : "Peak month " + MONTHS[peakMonth] + " · " + peakShare(months[peakMonth], mSum);
 
-        String excludedNote = excluded == 0 ? null : "Leaves out " + fmt(excluded) + " plays from "
-                + DetailPlaysService.displayDate(LegacyPlays.INITIAL_LOAD_DAY) + ", the initial Last.fm load without real listen dates.";
-        return new Rhythm(hourBands, hourBars, hourNote, weekBands, weekBars, weekNote, monthBands, monthBars, monthNote, excludedNote);
+        return new Rhythm(hourBands, hourBars, hourNote, weekBands, weekBars, weekNote, monthBands, monthBars, monthNote);
     }
 
     /** Band over {@code count} of {@code columns} bar columns 6px apart, the layout of the Plays tab month bars. */

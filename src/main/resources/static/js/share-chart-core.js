@@ -40,12 +40,6 @@ window.ShareChartCore = (() => {
         if (typeof Chart !== 'undefined') Chart.Interaction.modes.stackedSection = sectionInteraction;
     }
 
-    function niceCeiling(value) {
-        if (value <= 0) return 0;
-        const step = Math.max(1, 10 ** Math.floor(Math.log10(value)) / 2);
-        return Math.ceil(value / step) * step;
-    }
-
     /** Per-viewer settings in localStorage; reads fall back to {} when storage is off. */
     function store(key) {
         const read = () => {
@@ -113,5 +107,5 @@ window.ShareChartCore = (() => {
         });
     }
 
-    return { registerSectionMode, niceCeiling, store, collapsible, glow, bindListHover };
+    return { registerSectionMode, store, collapsible, glow, bindListHover };
 })();

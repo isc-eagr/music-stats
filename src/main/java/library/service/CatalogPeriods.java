@@ -172,7 +172,8 @@ public final class CatalogPeriods {
         return "weeks".equals(type) && from.getYear() < d.getYear() ? LocalDate.of(d.getYear(), 1, 1) : from;
     }
 
-    private static String winner(Map<String, Long> plays) {
+    /** The value with the most plays; a tie goes to the lowest id, or the first name. */
+    static String winner(Map<String, Long> plays) {
         return plays.entrySet().stream().min(Comparator.comparingLong((Map.Entry<String, Long> e) -> -e.getValue())
                 .thenComparing(Map.Entry::getKey, CatalogPeriods::byId)).orElseThrow().getKey();
     }

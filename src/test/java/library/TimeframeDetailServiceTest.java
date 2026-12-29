@@ -1,10 +1,11 @@
 package library;
 
+import library.service.AlbumFullListenCalculator;
+import library.service.AppConfigService;
 import library.service.CatalogDetailService;
 import library.service.CatalogDetailService.HeroBar;
 import library.service.CatalogDetailService.MixCell;
 import library.service.CatalogDetailService.MixRow;
-import library.service.NewVsKnown;
 import library.service.TimeframeDetailService;
 import library.service.TimeframeDetailService.Detail;
 import library.service.TimeframePeriod;
@@ -22,6 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TimeframeDetailServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 18);
@@ -73,7 +76,7 @@ class TimeframeDetailServiceTest {
         jdbc.execute("UPDATE Song SET release_date = '2024-02-01' WHERE id = 200");
         jdbc.execute("UPDATE Song SET release_date = '2024-06-01 00:00:00' WHERE id = 300");
 
-        play("2005-02-13 12:00", 100);                                   // initial load day, never a streak
+        play("2005-02-13 12:00", 100);                                   // a lone early day
         play("2023-01-10 10:00", 400);
         play("2023-06-01 10:00", 100);
         for (int i = 0; i < 8; i++) play("2024-03-01 20:" + String.format("%02d", i * 3), 100 + i); // whole album run
@@ -82,7 +85,7 @@ class TimeframeDetailServiceTest {
         play("2024-03-02 12:00", 300);                                   // Selena discovered, female-won day
         play("2024-03-02 12:03", 300);
         play("2024-03-03 10:00", 100);
-        play("2024-03-04 10:00", 400);                                   // Old Band: comeback and farewell
+        play("2024-03-04 10:00", 400);                                   // Old Band: farewell, away too short for a comeback
         play("2025-01-05 10:00", 300);
         play("2025-03-01 10:00", 100);
         jdbc.execute("INSERT INTO Chart VALUES (1, 'song', '2024', '2024-01-01', '2024-12-31', 'yearly', 1)");
@@ -132,6 +135,23 @@ class TimeframeDetailServiceTest {
     }
 
     @Test
+    void jumpToPicksThePeriodHoldingTheDate() {
+        assertThat(TimeframePeriod.picked("days", 2025, 3, 21, TODAY).key()).isEqualTo("2025-03-21");
+        // The days before a year's first Monday belong to the previous year's last week
+        assertThat(TimeframePeriod.picked("weeks", 2025, 1, 3, TODAY).key()).isEqualTo("2024-W53");
+        assertThat(TimeframePeriod.picked("months", 2025, 7, 1, TODAY).key()).isEqualTo("2025-07");
+        // A season comes as its first month: Winter is January of the year that names it
+        assertThat(TimeframePeriod.picked("seasons", 2025, 1, 1, TODAY).key()).isEqualTo("2025-Winter");
+        assertThat(TimeframePeriod.picked("seasons", 2025, 9, 1, TODAY).key()).isEqualTo("2025-Fall");
+        // A day past the month's end is its last one, and a date still to come is today
+        assertThat(TimeframePeriod.picked("days", 2025, 2, 31, TODAY).key()).isEqualTo("2025-02-28");
+        assertThat(TimeframePeriod.picked("months", 2026, 12, 1, TODAY).key()).isEqualTo("2026-11");
+        // December already counts towards next year's Winter
+        assertThat(TimeframePeriod.picked("seasons", 2027, 1, 1, LocalDate.of(2026, 12, 26)).key())
+                .isEqualTo("2027-Winter");
+    }
+
+    @Test
     void yearHeroBreakdownsAndSlices() {
         Detail d = build("years", "2024", TODAY).orElseThrow();
         assertThat(d.plays()).isEqualTo(14);
@@ -164,9 +184,9 @@ class TimeframeDetailServiceTest {
         assertThat(none.value()).isEqualTo("0");
         assertThat(none.href()).isNull();
         // The hero keeps only the two standings; who won, days played and the chart live in their own cards
-        assertThat(d.standing()).extracting(TimeframeDetailService.Standing::value).containsExactly("#1", "#2");
+        assertThat(d.standing()).extracting(TimeframeDetailService.Standing::value).containsExactly("#1", "#3");
         assertThat(d.standing()).extracting(TimeframeDetailService.Standing::label)
-                .containsExactly("of 3 years by plays", "of 3 by male share");
+                .containsExactly("of 4 years by plays", "of 4 by male share");
         assertThat(d.standing().get(1).note()).isEqualTo("10 male plays · 71.43%");
         assertThat(d.standing()).allMatch(TimeframeDetailService.Standing::top);
         assertThat(d.chart().text()).isEqualTo("Yearly chart #1 · Track 1");
@@ -346,8 +366,8 @@ class TimeframeDetailServiceTest {
         assertThat(d.steps().get(0).pills().get(2).values()).allSatisfy(v -> assertThat(v.male()).matches("\\d+\\.\\d{2}"));
         assertThat(value(d.steps().get(0).pills().get(0), "plays").male()).isEmpty();
         assertThat(d.byMale()).allSatisfy(p -> assertThat(p.male()).matches("\\d+\\.\\d{2}"));
-        assertThat(d.byMale().get(1).male()).isEqualTo("71.43");
-        assertThat(d.byMale().get(1).maleCount()).isEqualTo("10");
+        assertThat(d.byMale().get(2).male()).isEqualTo("71.43");
+        assertThat(d.byMale().get(2).maleCount()).isEqualTo("10");
         assertThat(d.rhythm().hourNote()).matches("Peak hour \\d{2}:00 · \\d+ plays · \\d+\\.\\d{2}%");
         assertThat(d.rhythm().weekBands()).allSatisfy(b -> {
             assertThat(b.shareText()).matches("\\d+\\.\\d{2}");
@@ -397,9 +417,8 @@ class TimeframeDetailServiceTest {
         assertThat(disc.note()).isEqualTo("2 artists first played · 0 male · 2 female");
         assertThat(disc.songs()).isEmpty();
 
-        assertThat(d.comebacks()).extracting(TimeframeDetailService.Comeback::name).containsExactly("Old Band");
-        assertThat(d.comebacks().get(0).gap()).isEqualTo("1.1 yrs");
-        assertThat(d.comebackNote()).isEqualTo("back after a year or more away");
+        assertThat(d.comebacks().rows()).isEmpty();
+        assertThat(d.songComebacks().rows()).isEmpty();
         assertThat(d.farewells()).extracting(TimeframeDetailService.Farewell::name).containsExactlyInAnyOrder("Old Band", "Karol G");
 
         // Every artist, album and song row carries its thumbnail; a whole-album run shows the album cover
@@ -408,12 +427,11 @@ class TimeframeDetailServiceTest {
         assertThat(d.tops().get(1).all().get(0).img()).startsWith("/albums/");
         assertThat(d.tops().get(2).all().get(0).img()).startsWith("/songs/");
         assertThat(disc.artists()).allSatisfy(x -> assertThat(x.img()).isEqualTo(x.href() + "/image?thumbnail=true"));
-        assertThat(d.comebacks().get(0).img()).startsWith("/artists/").endsWith("/image?thumbnail=true");
         assertThat(d.farewells()).allSatisfy(x -> assertThat(x.img()).isEqualTo(x.href() + "/image?thumbnail=true"));
 
-        // The initial load day is not a peer; 2023 is all male so 2024 is second by male share
-        assertThat(d.byPlays()).extracting(CatalogDetailService.PeerRow::name).containsExactly("2024", "2023", "2025");
-        assertThat(d.byMale()).extracting(CatalogDetailService.PeerRow::name).containsExactly("2023", "2024", "2025");
+        // 2005 is a peer like any other year; 2023 and 2005 are all male so 2024 is third by male share
+        assertThat(d.byPlays()).extracting(CatalogDetailService.PeerRow::name).containsExactly("2024", "2023", "2025", "2005");
+        assertThat(d.byMale()).extracting(CatalogDetailService.PeerRow::name).containsExactly("2023", "2005", "2024", "2025");
         // Month of year only adds something on a decade; a year's months are already the Across card
         assertThat(d.showMonth()).isFalse();
         assertThat(d.showWeek()).isTrue();
@@ -426,7 +444,7 @@ class TimeframeDetailServiceTest {
     }
 
     @Test
-    void numberOnesByMonthOnYearsAndByYearlyChartOnDecades() {
+    void mostPlayedByMonthOnYearsAndYearlyChartNumberOnesOnDecades() {
         // A year: one column per month, the most played album and song; the first played wins a tie
         Detail year = build("years", "2024", TODAY).orElseThrow();
         assertThat(year.numberOnes()).hasSize(12);
@@ -442,7 +460,7 @@ class TimeframeDetailServiceTest {
         assertThat(march.chartHref()).isNull();
         assertThat(march.playsSong()).isNull();
         assertThat(year.numberOnes().get(0).song()).isNull();
-        assertThat(year.numberOnesNote()).isEqualTo("1 of 1 song #1s male · 1 of 1 album #1s male");
+        assertThat(year.numberOnesNote()).isEqualTo("1 of 1 top songs male · 1 of 1 top albums male");
 
         // A decade: yearly chart #1s up to the current year with their plays that year, the most played for reference;
         // draft when not finalized
@@ -468,38 +486,105 @@ class TimeframeDetailServiceTest {
         assertThat(decade.numberOnes().get(3).chartHref()).isNull();
         assertThat(decade.numberOnesNote()).isEqualTo("1 of 1 song #1s male · 0 of 1 album #1s male");
 
-        // Months and seasons go week by week, each week cut to the period's own days
-        Detail month = build("months", "2024-03", TODAY).orElseThrow();
-        assertThat(month.numberOnes()).extracting(TimeframeDetailService.NumberOne::label)
-                .containsExactly("01 to 03/03", "04 to 10/03", "11 to 17/03", "18 to 24/03", "25 to 31/03");
-        assertThat(month.numberOnes()).extracting(TimeframeDetailService.NumberOne::plays)
-                .containsExactly("13 plays", "1 play", "0 plays", "0 plays", "0 plays");
-        assertThat(month.numberOnes().get(0).href()).isEqualTo("/weeks/2024-W09");
-        assertThat(month.numberOnes().get(0).song().name()).isEqualTo("Track 1");
-        assertThat(month.numberOnes().get(1).song().name()).isEqualTo("Old Song");
-        assertThat(month.numberOnes().get(1).album()).isNull();
-        assertThat(month.numberOnesNote()).isEqualTo("2 of 2 song #1s male · 1 of 1 album #1s male");
-        var spring = build("seasons", "2024-Spring", TODAY).orElseThrow().numberOnes();
-        assertThat(spring).hasSize(14);
-        assertThat(spring.get(4).label()).isEqualTo("25 to 31/03");
-        assertThat(spring.get(8).label()).isEqualTo("22 to 28/04");
-        assertThat(spring.get(9).label()).isEqualTo("29/04 to 05/05");
         // Weeks and days have no strip
         assertThat(build("weeks", "2024-W09", TODAY).orElseThrow().numberOnes()).isEmpty();
         assertThat(build("days", "2024-03-01", TODAY).orElseThrow().numberOnes()).isEmpty();
-        Document monthPage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", month));
-        assertThat(monthPage.select(".tf-n1 .dt-cap").text()).isEqualTo("Number ones by week");
-        assertThat(monthPage.select(".tf-n1 .tf-n1-p").eachText()).startsWith("13 plays", "1 play");
 
         Document yearPage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", year));
+        assertThat(yearPage.select(".tf-n1 .dt-cap").text()).isEqualTo("Most played by month");
         assertThat(yearPage.select(".tf-n1 .tf-n1-col")).hasSize(12);
         assertThat(yearPage.select(".tf-n1 a.tf-n1-it")).hasSize(2);
         assertThat(yearPage.select(".tf-n1 .tf-n1-it.is-empty")).hasSize(22);
         assertThat(yearPage.select(".tf-n1 .tf-n1-ref")).isEmpty();
         Document decadePage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", decade));
+        assertThat(decadePage.select(".tf-n1 .dt-cap").text()).isEqualTo("Number ones by year");
         assertThat(decadePage.select(".tf-n1 .tf-n1-chart").eachText()).containsExactly("Chart", "Chart (draft)");
         assertThat(decadePage.select(".tf-n1 .tf-n1-ref")).hasSize(7);
         assertThat(decadePage.select(".tf-n1 .tf-n1-mini > span:last-child > span").eachText()).contains("Same as chart");
+    }
+
+    @Test
+    void yearsShowSeasonalChartNumberOnes() {
+        assertThat(build("years", "2024", TODAY).orElseThrow().seasonOnes()).describedAs("no seasonal charts").isEmpty();
+        // Winter 2024 starts in December 2023; Winter 2025 belongs to the 2025 page
+        play("2023-12-20 10:00", 200);
+        play("2024-01-20 10:00", 200);
+        play("2024-12-20 10:00", 300);
+        jdbc.execute("INSERT INTO Chart VALUES (2, 'song', '2024-Winter', '2023-12-01', '2024-02-29', 'seasonal', 1),"
+                + " (3, 'album', '2024-Spring', '2024-03-01', '2024-05-31', 'seasonal', 0), (4, 'song', '2025-Winter', '2024-12-01', '2025-02-28', 'seasonal', 1)");
+        jdbc.execute("INSERT INTO ChartEntry VALUES (2, 2, 1, 200, NULL, 0), (3, 3, 1, NULL, 20, 0), (4, 4, 1, 300, NULL, 0)");
+
+        Detail year = build("years", "2024", TODAY).orElseThrow();
+        assertThat(year.seasonOnes()).extracting(TimeframeDetailService.NumberOne::label).containsExactly("Winter", "Spring", "Summer", "Fall");
+        var winter = year.seasonOnes().get(0);
+        assertThat(winter.href()).isEqualTo("/seasons/2024-Winter");
+        assertThat(winter.chartHref()).isEqualTo("/charts/seasonal/2024-Winter");
+        assertThat(winter.song().name()).isEqualTo("Provenza");
+        assertThat(winter.song().plays()).describedAs("the December before counts").isEqualTo("2");
+        assertThat(winter.album()).isNull();
+        var spring = year.seasonOnes().get(1);
+        assertThat(spring.draft()).isTrue();
+        assertThat(spring.album().name()).isEqualTo("Bichota");
+        assertThat(spring.playsAlbum().name()).isEqualTo("Un Verano");
+        assertThat(year.seasonOnesNote()).isEqualTo("0 of 1 song #1s male · 0 of 1 album #1s male");
+        assertThat(year.numberOnes()).describedAs("months stay").hasSize(12);
+        // Only the seasons that have started, and only on years
+        assertThat(build("years", "2024", LocalDate.of(2024, 3, 12)).orElseThrow().seasonOnes()).hasSize(2);
+        assertThat(build("decades", "2020s", TODAY).orElseThrow().seasonOnes()).isEmpty();
+
+        Document page = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", year));
+        assertThat(page.select(".tf-n1 .dt-cap").eachText()).containsExactly("Number ones by season", "Most played by month");
+        assertThat(page.select(".tf-n1").first().select(".tf-n1-chart").eachText()).containsExactly("Chart", "Chart (draft)");
+        assertThat(page.select(".tf-n1").first().select(".tf-n1-ref")).hasSize(4);
+        assertThat(page.select(".tf-n1").first().select(".tf-n1-lbl > a:first-child").eachText()).containsExactly("Winter", "Spring", "Summer", "Fall");
+    }
+
+    @Test
+    void monthsAndSeasonsShowTheMostPlayedOfEveryWholeWeek() {
+        // Week 9 runs 26/02 to 03/03: its February plays count on March's page too
+        for (int i = 0; i < 3; i++) play("2024-02-27 10:0" + i, 200);
+        Detail month = build("months", "2024-03", TODAY).orElseThrow();
+        assertThat(month.numberOnes()).extracting(TimeframeDetailService.NumberOne::label).containsExactly(
+                "26-Feb-2024 to 03-Mar-2024", "04-Mar-2024 to 10-Mar-2024", "11-Mar-2024 to 17-Mar-2024", "18-Mar-2024 to 24-Mar-2024",
+                "25-Mar-2024 to 31-Mar-2024");
+        assertThat(month.numberOnes()).extracting(TimeframeDetailService.NumberOne::plays)
+                .containsExactly("16 plays", "1 play", "0 plays", "0 plays", "0 plays");
+        assertThat(month.plays()).describedAs("the rest of the page keeps to March").isEqualTo(14);
+        var first = month.numberOnes().get(0);
+        assertThat(first.href()).isEqualTo("/weeks/2024-W09");
+        assertThat(first.song().name()).isEqualTo("Provenza");
+        assertThat(first.song().plays()).isEqualTo("5");
+        assertThat(first.album().name()).isEqualTo("Un Verano");
+        assertThat(first.playsSong()).isNull();
+        assertThat(first.chartHref()).isNull();
+        assertThat(month.numberOnes().get(1).song().name()).isEqualTo("Old Song");
+        assertThat(month.numberOnes().get(1).album()).isNull();
+        assertThat(month.numberOnesNote()).isEqualTo("1 of 2 song #1s male · 1 of 1 album #1s male");
+        // February ends inside the same week and shows the same #1
+        var february = build("months", "2024-02", TODAY).orElseThrow().numberOnes();
+        assertThat(february.get(february.size() - 1)).isEqualTo(first);
+
+        // A tie goes to the weekly chart's #1, whichever was played first
+        play("2024-03-12 10:00", 100);
+        play("2024-03-13 10:00", 300);
+        assertThat(build("months", "2024-03", TODAY).orElseThrow().numberOnes().get(2).song().name()).isEqualTo("Track 1");
+        jdbc.execute("INSERT INTO Chart VALUES (2, 'song', '2024-W11', '2024-03-11', '2024-03-17', 'weekly', 0)");
+        jdbc.execute("INSERT INTO ChartEntry VALUES (2, 2, 1, 300, NULL, 1), (3, 2, 2, 100, NULL, 1)");
+        assertThat(build("months", "2024-03", TODAY).orElseThrow().numberOnes().get(2).song().name()).isEqualTo("Bidi Bidi");
+
+        var spring = build("seasons", "2024-Spring", TODAY).orElseThrow().numberOnes();
+        assertThat(spring).hasSize(14);
+        assertThat(spring.get(0)).isEqualTo(first);
+        assertThat(spring.get(9).label()).isEqualTo("29-Apr-2024 to 05-May-2024");
+
+        Document page = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", month));
+        assertThat(page.select(".tf-n1 .dt-cap").text()).isEqualTo("Number ones by week (most played)");
+        assertThat(page.select(".tf-n1 .tf-n1-lbl > a").eachText()).startsWith("26-Feb-2024 to 03-Mar-2024");
+        assertThat(page.select(".tf-n1 .tf-n1-p").eachText()).startsWith("16 plays", "1 play");
+        assertThat(page.select(".tf-n1 .tf-n1-ref, .tf-n1 .tf-n1-chart")).isEmpty();
+        play("2024-10-02 10:00", 100);
+        assertThat(DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("months", "2024-10", TODAY).orElseThrow()))
+                .select(".tf-n1 .tf-n1-lbl > a").eachText()).startsWith("30-Sep-2024 to 06-Oct-2024", "07-Oct-2024 to 13-Oct-2024");
     }
 
     @Test
@@ -522,15 +607,15 @@ class TimeframeDetailServiceTest {
         assertThat(d.streaks().around()).isTrue();
         assertThat(listen.label()).isEqualTo("Listening streak · 4 days");
         assertThat(listen.note()).isEqualTo("This day is day 1");
-        assertThat(d.standing()).extracting(TimeframeDetailService.Standing::label).containsExactly("of 8 days by plays", "of 8 by male share");
+        assertThat(d.standing()).extracting(TimeframeDetailService.Standing::label).containsExactly("of 9 days by plays", "of 9 by male share");
         assertThat(d.standing().get(1).note()).isEqualTo("8 male plays · 88.89%");
         assertThat(d.chart()).isNull();
 
         assertThat(d.discoveries().artists()).extracting(TimeframeDetailService.Discovery::name).containsExactly("Karol G");
         assertThat(d.discoveries().artists().get(0).first()).isEqualTo("23:50");
         assertThat(d.discoveries().songs()).hasSize(8);
-        assertThat(d.comebacks()).extracting(TimeframeDetailService.Comeback::name).containsExactly("Bad Bunny");
-        assertThat(d.comebackNote()).isEqualTo("back after 90+ days away");
+        assertThat(d.comebacks().rows()).isEmpty();
+        assertThat(d.songComebacks().rows()).isEmpty();
         assertThat(d.sameDate()).extracting(TimeframeDetailService.DateBar::label).containsExactly("'24", "'25");
         assertThat(d.sameDate().get(0).self()).isTrue();
         // Same-date bars highlight the male share: 8 of 9 plays
@@ -538,6 +623,107 @@ class TimeframeDetailServiceTest {
         assertThat(d.contains()).extracting(TimeframeDetailService.NavLink::label).containsExactly("01/03/2025");
         assertThat(d.partOf()).extracting(TimeframeDetailService.NavLink::label)
                 .containsExactly("2020s", "2024", "Spring 2024", "March 2024", "Week 9, 2024");
+    }
+
+    @Test
+    void comebacksNeedThreeYearsAwayOnEveryPeriodType() {
+        play("2027-03-04 09:00", 400);                                   // Old Band: three years to the day
+        play("2028-02-29 09:00", 100);                                   // Bad Bunny: a day short of three years
+        LocalDate today = LocalDate.of(2028, 6, 1);
+        for (String[] p : new String[][]{{"days", "2027-03-04"}, {"weeks", TimeframePeriod.of("weeks", LocalDate.of(2027, 3, 4)).key()},
+                {"months", "2027-03"}, {"seasons", "2027-Spring"}, {"years", "2027"}}) {
+            Detail d = build(p[0], p[1], today).orElseThrow();
+            assertThat(d.comebacks().rows()).as(p[0]).extracting(TimeframeDetailService.Comeback::name).containsExactly("Old Band");
+            assertThat(d.comebacks().rows().get(0).gap()).isEqualTo("3.0 yrs");
+            assertThat(d.comebacks().rows().get(0).img()).isEqualTo("/artists/4/image?thumbnail=true");
+            assertThat(d.comebacks().note()).isEqualTo("1 back after 3+ years away · 1 male");
+            assertThat(d.songComebacks().rows()).as(p[0]).extracting(TimeframeDetailService.Comeback::name).containsExactly("Old Song · Old Band");
+        }
+        assertThat(build("days", "2028-02-29", today).orElseThrow().comebacks().rows()).isEmpty();
+        assertThat(build("decades", "2020s", today).orElseThrow().comebacks().rows())
+                .extracting(TimeframeDetailService.Comeback::gap).containsExactly("18.3 yrs");
+    }
+
+    @Test
+    void songsComeBackOnTheirOwn() {
+        // Bad Bunny never left, but Track 2 was away since 01/03/2024 and Provenza since the day after
+        play("2027-05-01 09:00", 101);
+        play("2027-05-02 09:00", 101);
+        play("2027-05-02 10:00", 200);
+        play("2027-05-03 09:00", 100);                                   // Track 1: last played in 2025
+        LocalDate today = LocalDate.of(2028, 6, 1);
+        Detail d = build("months", "2027-05", today).orElseThrow();
+        assertThat(d.comebacks().rows()).extracting(TimeframeDetailService.Comeback::name).containsExactly("Karol G");
+        assertThat(d.songComebacks().note()).isEqualTo("2 back after 3+ years away · 1 male");
+        assertThat(d.songComebacks().rows()).extracting(TimeframeDetailService.Comeback::name)
+                .containsExactly("Track 2 · Bad Bunny", "Provenza · Karol G");
+        var track2 = d.songComebacks().rows().get(0);
+        assertThat(track2.sub()).isEqualTo("last 01/03/2024 → back 01/05/2027");
+        assertThat(track2.plays()).isEqualTo("2");
+        assertThat(track2.gender()).isEqualTo("m");
+        assertThat(track2.href()).isEqualTo("/songs/101");
+        assertThat(track2.img()).isEqualTo("/songs/101/cover?thumbnail=true");
+
+        Document page = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", d));
+        assertThat(page.select(".tf-back .dt-cap").eachText()).containsExactly("Artist comebacks", "Song comebacks");
+        assertThat(page.select(".tf-back").last().select("a.tf-cb").eachAttr("href")).containsExactly("/songs/101", "/songs/200");
+
+        // Combined, Track 2 counts as the version of Track 1 that was still being played
+        jdbc.execute("CREATE TABLE song_link_group_member (group_id INTEGER, song_id INTEGER)");
+        jdbc.execute("INSERT INTO song_link_group_member VALUES (1, 100), (1, 101)");
+        AppConfigService config = mock(AppConfigService.class);
+        when(config.isCombineLinkedSongsEnabled()).thenReturn(true);
+        service.setAppConfigService(config);
+        assertThat(build("months", "2027-05", today).orElseThrow().songComebacks().rows())
+                .extracting(TimeframeDetailService.Comeback::name).containsExactly("Provenza · Karol G");
+    }
+
+    @Test
+    void albumsComeBackWhenHeardInFullAfterTheConfiguredYears() {
+        jdbc.execute("ALTER TABLE Song ADD COLUMN album_added_date TEXT");
+        AppConfigService config = mock(AppConfigService.class);
+        when(config.getAlbumFullListenConfig()).thenReturn(new AppConfigService.AlbumFullListenConfig(0, 0, 0, 0, 0, 0));
+        when(config.getAlbumComebackYears()).thenReturn(5);
+        service.setAppConfigService(config);
+        service.setFullListenCalculator(new AlbumFullListenCalculator(jdbc, config));
+        // Un Verano: in full on 01/03/2024, a few songs in 2027, in full again five years later and once more right after
+        play("2027-06-01 10:00", 100);
+        for (String day : List.of("2029-03-01", "2029-03-02")) {
+            for (int i = 0; i < 8; i++) play(day + " 10:" + String.format("%02d", i * 3), 100 + i);
+        }
+        LocalDate today = LocalDate.of(2031, 1, 1);
+        for (String[] p : new String[][]{{"days", "2029-03-01"}, {"months", "2029-03"}, {"years", "2029"}}) {
+            Detail d = build(p[0], p[1], today).orElseThrow();
+            assertThat(d.albumComebacks().note()).as(p[0]).isEqualTo("1 back after 5+ years without a full listen · 1 male");
+            var row = d.albumComebacks().rows().get(0);
+            assertThat(row.name()).isEqualTo("Un Verano · Bad Bunny");
+            assertThat(row.gap()).isEqualTo("5.0 yrs");
+            assertThat(row.sub()).startsWith("last 01/03/2024 → back 01/03/2029");
+            assertThat(row.gender()).isEqualTo("m");
+            assertThat(row.href()).isEqualTo("/albums/10");
+            assertThat(row.img()).isEqualTo("/albums/10/image?thumbnail=true");
+        }
+        Detail month = build("months", "2029-03", today).orElseThrow();
+        assertThat(month.albumComebacks().rows().get(0).plays()).isEqualTo("16");
+        Document page = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", month));
+        assertThat(page.select(".tf-back .dt-cap").eachText()).contains("Album comebacks");
+
+        // A first full listen, a few songs or a listen soon after the last one is no comeback
+        assertThat(build("days", "2024-03-01", today).orElseThrow().albumComebacks().rows()).isEmpty();
+        assertThat(build("months", "2027-06", today).orElseThrow().albumComebacks().rows()).isEmpty();
+        assertThat(build("days", "2029-03-02", today).orElseThrow().albumComebacks().rows()).isEmpty();
+        // Both listens inside the decade: only the wait from before the period counts, as for artists and songs
+        assertThat(build("decades", "2020s", today).orElseThrow().albumComebacks().rows()).isEmpty();
+        // Started the night before: it counts on the day it ended
+        for (int i = 0; i < 8; i++) play(i < 7 ? "2035-01-01 23:" + (30 + i * 3) : "2035-01-02 00:05", 100 + i);
+        LocalDate later = LocalDate.of(2036, 1, 1);
+        assertThat(build("days", "2035-01-01", later).orElseThrow().albumComebacks().rows()).isEmpty();
+        assertThat(build("days", "2035-01-02", later).orElseThrow().albumComebacks().rows())
+                .extracting(TimeframeDetailService.Comeback::sub).containsExactly("last 02/03/2029 → back 02/01/2035 · 00:05");
+        assertThat(build("decades", "2030s", later).orElseThrow().albumComebacks().rows())
+                .extracting(TimeframeDetailService.Comeback::sub).containsExactly("last 02/03/2029 → back 02/01/2035");
+        when(config.getAlbumComebackYears()).thenReturn(6);
+        assertThat(build("months", "2029-03", today).orElseThrow().albumComebacks().rows()).isEmpty();
     }
 
     @Test
@@ -550,7 +736,7 @@ class TimeframeDetailServiceTest {
         assertThat(d.farewells()).isEmpty();
         assertThat(d.discoveries().showSince()).isFalse();
         assertThat(d.sub()).isEqualTo("01/01/2024 – today 03/03/2024 · day 63 of 366");
-        assertThat(d.standing().get(0).label()).isEqualTo("of 3 years by plays so far");
+        assertThat(d.standing().get(0).label()).isEqualTo("of 4 years by plays so far");
 
         assertThat(build("years", "2030", TODAY)).isEmpty();
         assertThat(build("weeks", "nope", TODAY)).isEmpty();
@@ -564,7 +750,7 @@ class TimeframeDetailServiceTest {
         assertThat(year.select(".cd-hero .cd-bars > .cd-bar")).hasSize(8);
         assertThat(year.select(".cd-bar-track")).hasSize(8);
         assertThat(year.select(".cd-gender, .tf-tiles")).isEmpty();
-        assertThat(year.select(".cd-standing .cd-stand b").eachText()).containsExactly("#1", "#2");
+        assertThat(year.select(".cd-standing .cd-stand b").eachText()).containsExactly("#1", "#3");
         assertThat(year.select(".cd-standing .cd-stand.is-top")).hasSize(2);
         assertThat(year.select(".tf-top a.tf-chart").attr("href")).isEqualTo("/charts/yearly/2024");
         assertThat(year.select(".tf-page > *").eachAttr("class")).containsSubsequence("dt-card cd-card cd-mix",
@@ -587,6 +773,15 @@ class TimeframeDetailServiceTest {
         assertThat(year.select("[data-cd-mix-panel=genre] thead th[data-m=time]").last().text()).isEqualTo("Time share vs 2023");
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=plays]").eachText())
                 .containsExactly("11", "78.57%", "9", "81.82%", "+28.57%");
+        assertThat(year.select(".cd-legend")).describedAs("Blue and pink need no legend").isEmpty();
+        // The two shares views leave the counts and the share changes out
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=plays][data-c]").eachText())
+                .containsExactly("78.57%", "81.82%");
+        // Each carries its bar: the biggest share fills it, the male share splits a full one
+        assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=plays][data-c]").eachAttr("style"))
+                .containsExactly("--b:100%;--m:82%;--o:0%", "--b:100%;--m:82%;--o:0%");
+        assertThat(year.select("[data-cd-mix-panel=releaseYear] tbody tr:contains(2023) td[data-m=plays][data-c]").eachAttr("style"))
+                .describedAs("Nothing played, no bar").allMatch(s -> s.startsWith("--b:0%")).hasSize(2);
         // The name opens the genre page; the count and the male count open their own lists
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().selectFirst("td.cd-mn > a").attr("href")).isEqualTo("/library?genre=1");
         assertThat(year.select("[data-cd-mix-panel=genre] tbody tr").first().select("td[data-m=artists] a.cd-mix-n").eachAttr("href"))
@@ -660,34 +855,51 @@ class TimeframeDetailServiceTest {
     }
 
     @Test
-    void newVsKnownSplitsPlaysByWhatWasFirstPlayedInThePeriod() {
-        var nk = build("years", "2024", TODAY).orElseThrow().newVsKnown();
-        // Karol G and Selena are new; Tracks 2 to 8 are new songs by a known artist; Track 1 and Old Song are known
-        assertThat(nk.rows()).extracting(NewVsKnown.Row::label).containsExactly("2024", "2023");
-        assertThat(nk.rows().get(0).parts()).extracting(p -> p.kind() + " " + p.share())
-                .containsExactly("artists 28.57%", "songs 50.00%", "known 21.43%");
-        assertThat(nk.rows().get(1).parts()).extracting(p -> p.kind() + " " + p.share()).containsExactly("artists 50.00%", "known 50.00%");
-        assertThat(nk.kinds()).extracting(k -> k.plays() + " " + k.share() + " | " + k.male() + " | " + k.counts()).containsExactly(
-                "4 28.57% | 0 male · 0.00% | 2 songs · 2 artists", "7 50.00% | 7 male · 100.00% | 7 songs · 1 artist",
-                "3 21.43% | 3 male · 100.00% | 2 songs · 2 artists");
-        assertThat(nk.kinds().get(0).top()).extracting(TimeframeDetailService.Leader::name).containsExactly("Karol G", "Selena");
-        assertThat(nk.slices()).hasSize(12);
-        assertThat(nk.slices().get(2).share()).isEqualTo("78.57");
-        assertThat(nk.slices().get(2).href()).isEqualTo("/months/2024-03");
-        assertThat(nk.slices().get(0).share()).isNull();
+    void newVsKnownJudgesEveryPlayOnItsOwnDay() {
+        // 2024: Karol G, Selena and Old Band (first played in 2023) are new artists; Un Verano came out that year, so even
+        // Track 1, first played in 2005, is a new song
+        assertThat(newVsKnown("years", "2024")).containsExactly("artists 35.71%", "songs 64.29%");
+        // 2023: Track 1's 2024 release is still ahead, so it is an old song
+        assertThat(newVsKnown("years", "2023")).containsExactly("artists 50.00%", "known 50.00%");
+        assertThat(newVsKnown("decades", "2020s")).containsExactly("artists 38.89%", "songs 55.56%", "known 5.56%");
+        assertThat(newVsKnown("years", "2022")).isEmpty();
 
-        // Every type of period has the card, on its own slices
-        assertThat(build("days", "2024-03-01", TODAY).orElseThrow().newVsKnown().slices()).hasSize(24);
-        assertThat(build("weeks", "2024-W09", TODAY).orElseThrow().newVsKnown().sliceCaption()).startsWith("Day by day");
-        assertThat(build("seasons", "2024-Spring", TODAY).orElseThrow().newVsKnown().sliceCaption()).startsWith("Week by week");
-        // Decade: the initial load made Bad Bunny a 2000s artist
-        assertThat(build("decades", "2020s", TODAY).orElseThrow().newVsKnown().kinds().get(0).counts()).isEqualTo("3 songs · 3 artists");
+        // An artist is new for 2 years after its first play, then its songs go by their own dates
+        play("2026-03-02 10:00", 300);
+        play("2026-03-03 10:00", 300);
+        play("2026-06-02 10:00", 300);
+        assertThat(newVsKnown("days", "2026-03-02")).containsExactly("artists 100.00%");
+        assertThat(newVsKnown("days", "2026-03-03")).containsExactly("songs 100.00%");
+        assertThat(newVsKnown("days", "2026-06-02")).containsExactly("known 100.00%");
+        // A song is new for 2 years after its release...
+        play("2026-03-01 10:00", 100);
+        play("2026-03-04 10:00", 100);
+        assertThat(newVsKnown("days", "2026-03-01")).containsExactly("songs 100.00%");
+        assertThat(newVsKnown("days", "2026-03-04")).containsExactly("known 100.00%");
+        // ...or for a year after its first play, however old it is
+        jdbc.execute("INSERT INTO Song (id, artist_id, name, length_seconds, release_date) VALUES (110, 1, 'Classic', 180, '1999-01-01')");
+        play("2025-07-01 10:00", 110);
+        play("2026-07-01 10:00", 110);
+        play("2026-07-02 10:00", 110);
+        assertThat(newVsKnown("days", "2025-07-01")).containsExactly("songs 100.00%");
+        assertThat(newVsKnown("days", "2026-07-01")).containsExactly("songs 100.00%");
+        assertThat(newVsKnown("days", "2026-07-02")).containsExactly("known 100.00%");
+    }
 
+    @Test
+    void newVsKnownCardIsOnlyThePeriodsBar() {
         Document doc = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("years", "2024", TODAY).orElseThrow()));
-        assertThat(doc.select(".tf-nk-bar")).hasSize(2);
-        assertThat(doc.select(".tf-nk-kind")).hasSize(3);
-        assertThat(doc.select(".tf-nk-col")).hasSize(12);
-        assertThat(doc.select("a.tf-nk-col b").text().replace(" ", "")).isEqualTo("78.57%");
+        assertThat(doc.select(".tf-nk-bar")).hasSize(1);
+        assertThat(doc.select(".tf-nk-bar > span").eachText()).containsExactly("35.71%", "64.29%");
+        assertThat(doc.select(".tf-nk-bar > span").get(0).attr("title")).isEqualTo("New artists: 5 plays · 35.71%");
+        assertThat(doc.select(".tf-nk-key > span")).hasSize(3);
+        assertThat(doc.select(".tf-nk a")).isEmpty();
+        Document empty = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("years", "2022", TODAY).orElseThrow()));
+        assertThat(empty.select(".tf-nk")).isEmpty();
+    }
+
+    private List<String> newVsKnown(String type, String key) {
+        return build(type, key, TODAY).orElseThrow().newVsKnown().stream().map(p -> p.kind() + " " + p.share()).toList();
     }
 
     @Test

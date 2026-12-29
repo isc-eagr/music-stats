@@ -43,11 +43,14 @@ public record ChartHistoryViewDTO(
 
     /**
      * One chart in one row. key: chart + "-" + view (kept in the URL); target: the section it opens (weekly, bb, pc,
-     * trl or calendar). bestCount / bestLabel: time spent at the best peak ("15" with "15 weeks at #1").
+     * trl or calendar). headline: the big count (songs / albums charted, or the item's own time on the chart);
+     * total: all their time on the chart; peakItems / peakTime: how many reached the best peak and their time there
+     * added up; peakLabel: the same in words. total, peakItems and peakTime are null when there is nothing to add.
      * emptyLabel: why an empty cell has nothing ("No album chart", "Not charted"); null when charted.
      */
     public record BoardCell(String key, String chart, String tone, String target, String view,
-                            int bestPeak, int bestCount, String bestLabel, List<BoardStat> stats, String emptyLabel) {
+                            int bestPeak, BoardStat headline, BoardStat total,
+                            BoardStat peakItems, BoardStat peakTime, String peakLabel, String emptyLabel) {
         public boolean isCharted() {
             return emptyLabel == null;
         }
@@ -57,7 +60,7 @@ public record ChartHistoryViewDTO(
         }
     }
 
-    /** One count on a cell's line, value in bold between the words: ("", "12", "wks"), ("Winter", "2024", ""). */
+    /** One count of a cell, value in bold between the words: ("", "12", "weeks"), ("Winter", "2024", ""). */
     public record BoardStat(String before, String value, String after) {
     }
 

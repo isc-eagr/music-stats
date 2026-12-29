@@ -87,6 +87,47 @@ class PeriodChartTest {
     }
 
     @Test
+    void releaseDateIsTheSongsOwnThenItsAlbums() {
+        Map<Integer, ItemStats> songs = service.statsForIds("song", List.of(1, 5, 7), "yearly", "2024", "2024-01-01", "2024-12-31");
+        assertThat(songs.get(1).releaseDate()).as("no date of its own, uses the album's").isEqualTo("13/03/1994");
+        assertThat(songs.get(1).releaseSort()).isEqualTo(19940313);
+        assertThat(songs.get(5).releaseDate()).isEqualTo("01/01/1995");
+        assertThat(songs.get(7).releaseDate()).as("neither the song nor its album has one").isNull();
+        assertThat(songs.get(7).releaseSort()).isZero();
+
+        assertThat(service.statsForIds("album", List.of(2), "yearly", "2024", "2024-01-01", "2024-12-31").get(2).releaseDate())
+                .isEqualTo("06/05/2022");
+    }
+
+    @Test
+    void releaseDateColumnShowsOnFinalizedChartsAndDrafts() {
+        for (String periodType : List.of("seasonal", "yearly")) {
+            for (boolean finalized : new boolean[] {true, false}) {
+                Document page = render(periodType, finalized);
+                assertThat(page.select("#songsChartTable thead th.pd-c-date, #albumsChartTable thead th.pd-c-date").eachText())
+                        .containsExactly("Released", "Released");
+                assertThat(page.select("#songsChartTable thead th.pd-c-date").hasAttr("data-sort")).isEqualTo(finalized);
+                assertThat(page.select("#songList td.pd-c-date").eachText()).containsExactly("05/09/2025", "-");
+                assertThat(page.select("#songList td.pd-c-date").eachAttr("data-sort-val")).containsExactly("20250905", "0");
+                assertThat(page.select("#songList .pd-date-mini").eachText()).as("phones show it under the artist")
+                        .containsExactly("05/09/2025");
+                assertThat(page.select("#songsChartTable thead th")).as("one header per cell")
+                        .hasSameSizeAs(page.select("#songList tr.pd-row").first().select("> td"));
+            }
+        }
+    }
+
+    @Test
+    void phoneDraftsCanHideTheWeeksAndChipsColumns() {
+        for (String periodType : List.of("seasonal", "yearly")) {
+            Document page = render(periodType, false);
+            assertThat(page.select("#songsChartTable.pd-editing thead th.pd-c-weeks")).hasSize(1);
+            assertThat(page.select("#songList td.pd-c-weeks").eachText()).containsExactly("17", "-");
+            assertThat(page.select("#songsChartTable thead th.wk-c-peak .wk-mob").text()).isEqualTo("Peak");
+        }
+    }
+
+    @Test
     void genderUsesTheSongOverride() {
         // Song 4 belongs to Bad Bunny (gender 1 here) but overrides to 2
         assertThat(service.genderId("song", 4)).isEqualTo(2);
@@ -212,9 +253,9 @@ class PeriodChartTest {
         List<ChartEntryDTO> songs = List.of(uno, dos);
         List<ChartEntryDTO> extras = seasonal ? List.of(entry(31, 12, "Extra", 9, "Other", 2)) : List.of();
         Map<Integer, ItemStats> stats = new HashMap<>();
-        stats.put(10, new ItemStats(43, 2, 17, List.of(new Appearance("yearly", "2025", 7)), List.of(new Appearance("seasonal", "2026-Winter", 2))));
-        stats.put(11, new ItemStats(34, null, 0, List.of(), List.of()));
-        stats.put(12, new ItemStats(20, 1, 4, List.of(), List.of()));
+        stats.put(10, new ItemStats("05/09/2025", 43, 2, 17, List.of(new Appearance("yearly", "2025", 7)), List.of(new Appearance("seasonal", "2026-Winter", 2))));
+        stats.put(11, new ItemStats(null, 34, null, 0, List.of(), List.of()));
+        stats.put(12, new ItemStats("21/11/2024", 20, 1, 4, List.of(), List.of()));
 
         Chart songChart = new Chart();
         songChart.setId(1);

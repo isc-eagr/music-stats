@@ -4,13 +4,16 @@ import library.dto.CatalogWinningPeriodStatsDTO;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
+import java.util.function.ObjIntConsumer;
 
 @Service
 public class CatalogWinningPeriodService {
@@ -27,6 +30,11 @@ public class CatalogWinningPeriodService {
 
         CatalogAttribute(String expression) {
             this.expression = expression;
+        }
+
+        /** The value a song counts for, over the aliases s, ar and al. */
+        String expression() {
+            return expression;
         }
     }
 
@@ -114,106 +122,74 @@ public class CatalogWinningPeriodService {
             return;
         }
 
-        List<String> keys = new ArrayList<>(itemsByKey.keySet());
-        String placeholders = String.join(",", keys.stream().map(key -> "?").toList());
-        String attrExpression = attribute.expression;
-
+        // Song by song, so its details are looked up once and its plays come straight from the index
         String sql = """
-            WITH raw_plays AS (
-                SELECT
-                    p.play_date,
-                    CAST(%s AS TEXT) as attr_key
-                FROM Play p
-                INNER JOIN Song s ON p.song_id = s.id
-                INNER JOIN Artist ar ON s.artist_id = ar.id
-                LEFT JOIN Album al ON s.album_id = al.id
-                WHERE p.play_date IS NOT NULL%s
-            ),
-            base_plays AS (
-                -- Reduce repeated plays before the six period aggregations.
-                -- Keep the original week key as well as the calendar day so
-                -- strftime timezone/invalid-date behavior remains unchanged.
-                SELECT SUBSTR(play_date, 1, 10) as play_date,
-                       strftime('%%Y-W%%W', play_date) as week_key,
-                       attr_key, COUNT(*) as cnt
-                FROM raw_plays
-                WHERE attr_key IS NOT NULL
-                GROUP BY SUBSTR(play_date, 1, 10), strftime('%%Y-W%%W', play_date), attr_key
-            ),
-            period_attr_counts AS (
-                SELECT 'days' as period_type, SUBSTR(play_date, 1, 10) as period_key, attr_key, SUM(cnt) as cnt
-                FROM base_plays
-                GROUP BY period_key, attr_key
-                UNION ALL
-                SELECT 'weeks' as period_type, week_key as period_key, attr_key, SUM(cnt) as cnt
-                FROM base_plays
-                GROUP BY period_key, attr_key
-                UNION ALL
-                SELECT 'months' as period_type, SUBSTR(play_date, 1, 7) as period_key, attr_key, SUM(cnt) as cnt
-                FROM base_plays
-                GROUP BY period_key, attr_key
-                UNION ALL
-                SELECT 'seasons' as period_type,
-                    CASE
-                        WHEN SUBSTR(play_date, 6, 2) = '12'
-                            THEN (SUBSTR(play_date, 1, 4) + 1) || '-Winter'
-                        WHEN SUBSTR(play_date, 6, 2) <= '02'
-                            THEN SUBSTR(play_date, 1, 4) || '-Winter'
-                        WHEN SUBSTR(play_date, 6, 2) <= '05'
-                            THEN SUBSTR(play_date, 1, 4) || '-Spring'
-                        WHEN SUBSTR(play_date, 6, 2) <= '08'
-                            THEN SUBSTR(play_date, 1, 4) || '-Summer'
-                        ELSE SUBSTR(play_date, 1, 4) || '-Fall'
-                    END as period_key,
-                    attr_key,
-                    SUM(cnt) as cnt
-                FROM base_plays
-                GROUP BY period_key, attr_key
-                UNION ALL
-                SELECT 'years' as period_type, SUBSTR(play_date, 1, 4) as period_key, attr_key, SUM(cnt) as cnt
-                FROM base_plays
-                GROUP BY period_key, attr_key
-                UNION ALL
-                SELECT 'decades' as period_type, (SUBSTR(play_date, 1, 4) / 10 * 10) || 's' as period_key, attr_key, SUM(cnt) as cnt
-                FROM base_plays
-                GROUP BY period_key, attr_key
-            ),
-            -- A tie goes to the lowest id (or first name), as on the timeframe lists' Winner columns
-            winning_periods AS (
-                SELECT
-                    period_type,
-                    period_key,
-                    attr_key,
-                    ROW_NUMBER() OVER (PARTITION BY period_type, period_key ORDER BY cnt DESC, CASE WHEN attr_key GLOB '[0-9]*' THEN CAST(attr_key AS INTEGER) END, attr_key) as rn
-                FROM period_attr_counts
-                WHERE period_key IS NOT NULL
-            )
-            SELECT
-                attr_key,
-                SUM(CASE WHEN period_type = 'days' THEN 1 ELSE 0 END) as winning_days_count,
-                SUM(CASE WHEN period_type = 'weeks' THEN 1 ELSE 0 END) as winning_weeks_count,
-                SUM(CASE WHEN period_type = 'months' THEN 1 ELSE 0 END) as winning_months_count,
-                SUM(CASE WHEN period_type = 'seasons' THEN 1 ELSE 0 END) as winning_seasons_count,
-                SUM(CASE WHEN period_type = 'years' THEN 1 ELSE 0 END) as winning_years_count,
-                SUM(CASE WHEN period_type = 'decades' THEN 1 ELSE 0 END) as winning_decades_count
-            FROM winning_periods
-            WHERE rn = 1
-              AND attr_key IN (%s)
-            GROUP BY attr_key
-            """.formatted(attrExpression, filters.sql(), placeholders);
-
+            SELECT s.id AS song_id, CAST(%s AS TEXT) AS attr_key,
+                   CAST(REPLACE(SUBSTR(p.play_date, 1, 10), '-', '') AS INTEGER) AS play_day
+            FROM Song s
+            CROSS JOIN Artist ar ON s.artist_id = ar.id
+            LEFT JOIN Album al ON s.album_id = al.id
+            CROSS JOIN Play p ON p.song_id = s.id
+            WHERE p.play_date IS NOT NULL%s
+            """.formatted(attribute.expression(), filters.sql());
+        Map<Integer, Map<String, Long>> playsByDay = new HashMap<>();   // yyyyMMdd -> value -> plays
         jdbcTemplate.query(sql, rs -> {
-            T item = itemsByKey.get(rs.getString("attr_key"));
-            if (item == null) {
-                return;
+            int songId = 0;
+            String key = null;
+            while (rs.next()) {
+                if (rs.getInt("song_id") != songId) {
+                    songId = rs.getInt("song_id");
+                    key = rs.getString("attr_key");
+                }
+                if (key != null) {
+                    playsByDay.computeIfAbsent(rs.getInt("play_day"), day -> new HashMap<>()).merge(key, 1L, Long::sum);
+                }
             }
+            return null;
+        }, filters.params());
+        playsByDay.keySet().removeIf(day -> !isDate(day));
 
-            item.setWinningDaysCount(rs.getInt("winning_days_count"));
-            item.setWinningWeeksCount(rs.getInt("winning_weeks_count"));
-            item.setWinningMonthsCount(rs.getInt("winning_months_count"));
-            item.setWinningSeasonsCount(rs.getInt("winning_seasons_count"));
-            item.setWinningYearsCount(rs.getInt("winning_years_count"));
-            item.setWinningDecadesCount(rs.getInt("winning_decades_count"));
-        }, CatalogFilters.concat(filters.params(), keys.toArray()));
+        countWins(playsByDay, day -> day, itemsByKey, CatalogWinningPeriodStatsDTO::setWinningDaysCount);
+        countWins(playsByDay, CatalogWinningPeriodService::week, itemsByKey, CatalogWinningPeriodStatsDTO::setWinningWeeksCount);
+        countWins(playsByDay, day -> day / 100, itemsByKey, CatalogWinningPeriodStatsDTO::setWinningMonthsCount);
+        countWins(playsByDay, CatalogWinningPeriodService::season, itemsByKey, CatalogWinningPeriodStatsDTO::setWinningSeasonsCount);
+        countWins(playsByDay, day -> day / 10_000, itemsByKey, CatalogWinningPeriodStatsDTO::setWinningYearsCount);
+        countWins(playsByDay, day -> day / 100_000, itemsByKey, CatalogWinningPeriodStatsDTO::setWinningDecadesCount);
+    }
+
+    /** Adds the days up per period and counts the periods each item won. */
+    private static <T extends CatalogWinningPeriodStatsDTO> void countWins(
+            Map<Integer, Map<String, Long>> playsByDay, IntUnaryOperator periodOfDay, Map<String, T> itemsByKey,
+            ObjIntConsumer<T> setter) {
+        Map<Integer, Map<String, Long>> playsByPeriod = new HashMap<>();
+        playsByDay.forEach((day, plays) -> {
+            Map<String, Long> total = playsByPeriod.computeIfAbsent(periodOfDay.applyAsInt(day), period -> new HashMap<>());
+            plays.forEach((key, count) -> total.merge(key, count, Long::sum));
+        });
+        Map<String, Integer> wins = new HashMap<>();
+        playsByPeriod.values().forEach(plays -> wins.merge(CatalogPeriods.winner(plays), 1, Integer::sum));
+        wins.forEach((key, count) -> {
+            T item = itemsByKey.get(key);
+            if (item != null) {
+                setter.accept(item, count);
+            }
+        });
+    }
+
+    private static boolean isDate(int day) {
+        int month = day / 100 % 100;
+        return month >= 1 && month <= 12 && day % 100 >= 1 && day % 100 <= YearMonth.of(day / 10_000, month).lengthOfMonth();
+    }
+
+    /** Year and SQLite's %W week: weeks start on Monday, and the days before the year's first one are its week 0. */
+    private static int week(int day) {
+        LocalDate date = LocalDate.of(day / 10_000, day / 100 % 100, day % 100);
+        return date.getYear() * 100 + (date.getDayOfYear() + 7 - date.getDayOfWeek().getValue()) / 7;
+    }
+
+    /** Year and season: December opens the next year's winter. */
+    private static int season(int day) {
+        int month = day / 100 % 100;
+        return (day / 10_000 + month / 12) * 10 + month % 12 / 3;
     }
 }

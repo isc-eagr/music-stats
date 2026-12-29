@@ -7,10 +7,10 @@
      are the ones of css/catalog-filters.css. -->
 <div th:fragment="bar(selectors, clearHref)" class="cs-bar" data-cs-bar role="group" aria-label="Filters"
      th:with="any=${!#lists.isEmpty(selectors.?[!picked().isEmpty()])}">
-    <div th:each="s : ${selectors}" class="cs-sel" th:attr="data-cs-param=${s.param}" th:with="picked=${s.picked()}"
+    <div th:each="s : ${selectors}" class="cs-sel" th:with="picked=${s.picked()},key=${s.param}" th:attr="data-cs-param=${key}"
          th:classappend="${(picked.isEmpty() ? '' : 'is-on') + (s.tone() != null ? ' is-' + s.tone() : '')}">
         <div class="cs-field">
-            <button type="button" class="cs-btn" aria-expanded="false" th:attr="aria-controls=${'cs-' + s.param}">
+            <button type="button" class="cs-btn" aria-expanded="false" th:attr="aria-controls=${'cs-' + key}">
                 <span class="cs-l" th:text="${s.label}">Genre</span>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
             </button>
@@ -19,7 +19,7 @@
             <div class="multi-select-chips"><span th:each="o : ${picked}" class="multi-select-chip" th:classappend="${o.tone != null} ? 'is-' + ${o.tone}"><span th:text="${o.label}">Rap</span><button
                     type="button" class="multi-select-chip-remove" th:attr="data-cs-remove=${o.value},aria-label=${'Remove ' + o.label}" th:title="${'Remove ' + o.label}">&times;</button></span></div>
         </div>
-        <div class="cs-menu" hidden th:id="${'cs-' + s.param}" role="group" th:attr="aria-label=${s.label}">
+        <div class="cs-menu" hidden th:id="${'cs-' + key}" role="group" th:attr="aria-label=${s.label}">
             <input th:if="${s.searchable()}" type="search" class="cs-search" autocomplete="off" data-cs-search
                    th:placeholder="'Search ' + ${#strings.toLowerCase(s.label)} + '...'" th:attr="aria-label='Search ' + ${#strings.toLowerCase(s.label)}">
             <div class="cs-opts" th:classappend="${s.years} ? 'is-years'">

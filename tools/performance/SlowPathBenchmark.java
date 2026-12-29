@@ -19,7 +19,7 @@ public class SlowPathBenchmark {
             var jdbc = new JdbcTemplate(source);
             jdbc.execute("PRAGMA query_only=ON");
             jdbc.execute("PRAGMA busy_timeout=10000");
-            var config = new AppConfigService(jdbc, false, "", "", 10, 20, 7, 23);
+            var config = new AppConfigService(jdbc, false, "", 10, 20, 7, 23);
             var albums = new AlbumRepository(jdbc, new AlbumFullListenCalculator(jdbc, config));
             var timeframes = new TimeframeService(jdbc);
             var cases = new LinkedHashMap<String, Map<String, Object>>();

@@ -52,6 +52,10 @@ public class Song {
     @Column(name = "track_number")
     private Integer trackNumber;
     
+    /** When the song joined its album, only for songs added after the album came out. */
+    @Column(name = "album_added_date")
+    private Date albumAddedDate;
+    
     @Lob
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "single_cover")
@@ -134,17 +138,27 @@ public class Song {
     // Transient field for formatted date display
     @Transient
     public String getReleaseDateFormatted() {
-        if (releaseDate == null) return null;
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("dd-MMM-yyyy");
-        return sdf.format(releaseDate);
+        return formatDate(releaseDate, "dd-MMM-yyyy");
     }
     
     // Transient field for input field (dd/MM/yyyy format)
     @Transient
     public String getReleaseDateInput() {
-        if (releaseDate == null) return null;
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("dd/MM/yyyy");
-        return sdf.format(releaseDate);
+        return formatDate(releaseDate, "dd/MM/yyyy");
+    }
+    
+    @Transient
+    public String getAlbumAddedDateFormatted() {
+        return formatDate(albumAddedDate, "dd-MMM-yyyy");
+    }
+    
+    @Transient
+    public String getAlbumAddedDateInput() {
+        return formatDate(albumAddedDate, "dd/MM/yyyy");
+    }
+    
+    private static String formatDate(Date date, String pattern) {
+        return date == null ? null : new java.text.SimpleDateFormat(pattern).format(date);
     }
     
     @Transient
@@ -239,6 +253,14 @@ public class Song {
         this.overrideEthnicityId = overrideEthnicityId;
     }
 
+    public Date getAlbumAddedDate() {
+        return albumAddedDate;
+    }
+    
+    public void setAlbumAddedDate(Date albumAddedDate) {
+        this.albumAddedDate = albumAddedDate;
+    }
+    
     public Date getReleaseDate() {
         return releaseDate;
     }

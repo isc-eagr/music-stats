@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * The shared Number Ones page: every run at #1 on the Weekly chart (songs and albums), the Hot 100,
- * TRL and Vato's Cuntdown. Each chart has its own path so the menu can link to it.
+ * The shared Number Ones page: the #1 of every week or day on the Weekly chart (songs and albums), the Hot 100,
+ * TRL and Vato's Cuntdown, one year at a time or all time. Each chart has its own path so the menu can link to it.
  */
 @Controller
 @RequestMapping("/charts")
@@ -24,7 +24,8 @@ public class NumberOnesController {
     }
 
     @GetMapping({"/weekly/number-ones", "/hot100/number-ones", "/trl/number-ones", "/cuntdown/number-ones"})
-    public String numberOnes(HttpServletRequest request, @RequestParam(defaultValue = "song") String type, Model model) {
+    public String numberOnes(HttpServletRequest request, @RequestParam(defaultValue = "song") String type,
+                             @RequestParam(required = false) String year, Model model) {
         Chart chart = chartFromPath(request.getRequestURI());
         String safeType = chart == Chart.WEEKLY && "album".equals(type) ? "album" : "song";
         model.addAttribute("currentSection", currentSection(chart));
@@ -32,7 +33,10 @@ public class NumberOnesController {
         model.addAttribute("pageTitle", pageTitle(chart));
         model.addAttribute("charts", Chart.values());
         model.addAttribute("selectedType", safeType);
-        model.addAttribute("runs", numberOneService.runs(chart, safeType));
+        NumberOneService.Page page = numberOneService.page(chart, safeType, year);
+        model.addAttribute("page", page);
+        model.addAttribute("songsHref", NumberOneService.pageHref(chart, "song", page.year()));
+        model.addAttribute("albumsHref", NumberOneService.pageHref(chart, "album", page.year()));
         return "charts/number-ones";
     }
 

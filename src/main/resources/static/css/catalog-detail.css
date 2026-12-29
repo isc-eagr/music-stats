@@ -232,11 +232,6 @@
 .cd-bbar .is-f, .cd-pbar .is-f { flex: 1; background: var(--cd-f); }
 
 /* ── Over the years ── */
-.cd-legend { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #a1a1aa; }
-.cd-legend i { width: 10px; height: 10px; border-radius: 3px; }
-.cd-legend i.is-m { background: var(--cd-m); }
-.cd-legend i.is-f { margin-left: 8px; background: var(--cd-f); }
-
 .cd-toggle { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
 
 .cd-toggle button {
@@ -370,16 +365,28 @@
 .cd-mix-t td.is-male { color: #93c5fd; }
 .cd-mix-t td.is-up { color: #86efac; }
 .cd-mix-t td.is-down { color: #fdba74; }
-/* Show buttons: one measure's columns and its bar, or every column and no bar */
+/* Show buttons: one measure's columns and its bar, or every measure: all columns, shares, or shares and male shares */
 .cd-mix[data-show="all"] .cd-bbar,
+.cd-mix[data-show="shares"] [data-m]:not([data-c="share"]),
+.cd-mix[data-show="shares-male"] [data-m]:not([data-c]),
 .cd-mix[data-show="artists"] [data-m]:not([data-m="artists"]),
 .cd-mix[data-show="albums"] [data-m]:not([data-m="albums"]),
 .cd-mix[data-show="songs"] [data-m]:not([data-m="songs"]),
 .cd-mix[data-show="plays"] [data-m]:not([data-m="plays"]),
 .cd-mix[data-show="time"] [data-m]:not([data-m="time"]) { display: none; }
-.cd-mix:not([data-show="all"]) .cd-mix-t { min-width: 620px; }
-.cd-mix[data-show="all"] .cd-mix-t { width: max-content; min-width: 100%; }
-.cd-mix[data-show="all"] .cd-mix-t td.cd-mn { min-width: 180px; max-width: 260px; }
+.cd-mix .cd-mix-t { min-width: 620px; }
+.cd-mix:is([data-show="all"], [data-show^="shares"]) .cd-mix-t { width: max-content; min-width: 100%; }
+.cd-mix:is([data-show="all"], [data-show^="shares"]) .cd-mix-t td.cd-mn { min-width: 180px; max-width: 260px; }
+/* The shares views draw a bar under each percentage: the share against the biggest of its column, the male share against the whole */
+.cd-mix[data-show^="shares"] td[data-c]::after {
+    content: '';
+    display: block;
+    max-width: 96px;
+    height: 6px;
+    margin: 5px 0 0 auto;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--cd-m) var(--m), var(--cd-o) 0 calc(var(--m) + var(--o)), var(--cd-f) 0) 0 0 / var(--b) 100% no-repeat, rgba(255, 255, 255, 0.07);
+}
 .cd-mix-t .dt-th-btn.is-active::after { content: '\2193'; }
 .cd-mix-t .dt-th-btn.is-active[data-dir="asc"]::after { content: '\2191'; }
 
@@ -513,6 +520,8 @@
 .dp-sband small { margin-right: 0; }
 
 @media (max-width: 760px) {
+    /* The page clips what runs past a card, so long button rows wrap to keep every button on screen */
+    .cd-toggle { flex-wrap: wrap; }
     .cd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .cd-hero h1 { font-size: 34px; }
     .cd-hero h1.is-long { font-size: 23px; }

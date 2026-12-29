@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * What is picked in the selector bar of the Library page and of the Genres / Subgenres / Languages / Ethnicities /
@@ -75,15 +76,20 @@ public record CatalogFilters(Map<Dimension, List<String>> values, List<String> g
                     String.class);
             List<String> released = jdbc.queryForList("SELECT DISTINCT " + RELEASE_EXPR + " AS y FROM Song s LEFT JOIN Album al ON al.id = s.album_id"
                     + " WHERE COALESCE(s.release_date, al.release_date) IS NOT NULL ORDER BY y", String.class);
-            // Every year from the first play to the last (min / max use the play_date index instead of a full scan)
-            List<String> listened = new ArrayList<>();
-            jdbc.query("SELECT CAST(strftime('%Y', MIN(play_date)) AS INTEGER) AS f, CAST(strftime('%Y', MAX(play_date)) AS INTEGER) AS l FROM Play",
-                    (RowCallbackHandler) rs -> {
-                        int first = rs.getInt("f");
-                        if (rs.wasNull()) return;
-                        for (int y = first; y <= rs.getInt("l"); y++) listened.add(String.valueOf(y));
-                    });
+            List<String> listened = listenYears(jdbc).stream().map(String::valueOf).toList();
             return new Lookups(names, genders, countries, released.stream().filter(java.util.Objects::nonNull).toList(), listened);
+        }
+
+        /** Every year from the first play to the last. Each end is its own subquery, so both come straight from the index. */
+        static List<Integer> listenYears(JdbcTemplate jdbc) {
+            return jdbc.query("""
+                    SELECT CAST(strftime('%Y', (SELECT MIN(play_date) FROM Play)) AS INTEGER) AS f,
+                           CAST(strftime('%Y', (SELECT MAX(play_date) FROM Play)) AS INTEGER) AS l
+                    """, rs -> {
+                rs.next();
+                int first = rs.getInt("f");
+                return rs.wasNull() ? List.of() : IntStream.rangeClosed(first, rs.getInt("l")).boxed().toList();
+            });
         }
 
         String label(CatalogMeasure m, String key) {

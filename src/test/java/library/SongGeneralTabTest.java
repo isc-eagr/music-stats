@@ -309,10 +309,10 @@ class SongGeneralTabTest {
         assertThat(form.attr("method")).isEqualTo("post");
         assertThat(form.attr("th:action")).isEqualTo("@{'/songs/' + ${song.id}}");
         assertThat(form.select(".dt-fb[data-field]").eachAttr("data-field")).containsExactly(
-                "name", "artistId", "albumId", "lengthFormatted", "trackNumber", "releaseDate",
+                "name", "artistId", "albumId", "lengthFormatted", "trackNumber", "releaseDate", "albumAddedDate",
                 "overrideGenderId", "overrideEthnicityId", "overrideGenreId", "overrideSubgenreId", "overrideLanguageId",
                 "isSingle", "organized", "featuredArtists", "tags");
-        for (String name : List.of("name", "albumId", "lengthSeconds", "trackNumber", "releaseDate", "overrideGenderId",
+        for (String name : List.of("name", "albumId", "lengthSeconds", "trackNumber", "releaseDate", "albumAddedDate", "overrideGenderId",
                 "overrideEthnicityId", "overrideGenreId", "overrideSubgenreId", "overrideLanguageId", "isSingle", "organized", "artistId")) {
             assertThat(form.select("[name=" + name + "]")).describedAs(name).hasSize(1);
         }

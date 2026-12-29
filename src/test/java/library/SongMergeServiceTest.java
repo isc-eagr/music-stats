@@ -175,6 +175,19 @@ class SongMergeServiceTest {
     }
 
     @Test
+    void addedToAlbumDateIsOfferedAndMovesWhenPicked() {
+        db.jdbcTemplate.update("UPDATE Song SET album_added_date = '2020-11-27' WHERE id = ?", SOURCE);
+        SongMergeService.FieldOption added = service.preview(DEST, SOURCE).fields().stream()
+                .filter(field -> field.key().equals("albumAddedDate")).findFirst().orElseThrow();
+        assertEquals("27/11/2020", added.source());
+        assertEquals(null, added.destination());
+
+        service.merge(DEST, new MergeRequest(SOURCE, Set.of("albumAddedDate"), Map.of()));
+        assertEquals("2020-11-27", db.jdbcTemplate.queryForObject(
+                "SELECT album_added_date FROM Song WHERE id = ?", String.class, DEST));
+    }
+
+    @Test
     void formatDateUsesDayMonthYear() {
         MergePreview preview = service.preview(5, 8);
         SongMergeService.FieldOption releaseDate = preview.fields().stream()

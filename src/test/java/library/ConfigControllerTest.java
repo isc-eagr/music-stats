@@ -8,12 +8,15 @@ import library.service.PlayAutomationStateService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.ui.ExtendedModelMap;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +81,32 @@ class ConfigControllerTest {
 
         assertThat(controller.showConfigPage(false, model)).isEqualTo("config/index");
         assertThat(model).containsKey("backupUnavailable").doesNotContainKey("databasePath");
+    }
+
+    @Test
+    void albumComebackYearsStartAtFiveAndAreSavedFromTheConfigPage() throws Exception {
+        var dataSource = new SingleConnectionDataSource("jdbc:sqlite::memory:", true);
+        try {
+            AppConfigService service = new AppConfigService(new JdbcTemplate(dataSource), false, "vatito", 600, 20, 0, 23);
+            service.initialize();
+            assertThat(service.getAlbumComebackYears()).isEqualTo(5);
+
+            var mvc = MockMvcBuilders.standaloneSetup(new ConfigController(service, mock(PlayAutomationStateService.class),
+                    chartService, backupService)).build();
+            for (int[] savedAndKept : new int[][]{{7, 7}, {0, 1}}) {
+                var save = post("/config").param("albumComebackYears", String.valueOf(savedAndKept[0]));
+                for (String field : List.of("automationIntervalValue", "automationImportLogLimit", "automationStartHour", "automationEndHour",
+                        "allowedMissingUpTo6Tracks", "allowedMissingUpTo10Tracks", "allowedMissingUpTo15Tracks", "allowedMissingUpTo20Tracks",
+                        "allowedMissingOver20Tracks", "allowedInterruptingSongs", "artistsListPageSize", "albumsListPageSize",
+                        "songsListPageSize", "timeframesListPageSize", "artistDetailPlaysPageSize", "albumDetailPlaysPageSize",
+                        "songDetailPlaysPageSize", "weeklyOverviewPageSize", "pcOverviewPageSize", "trlOverviewPageSize",
+                        "billboardOverviewPageSize")) save.param(field, "10");
+                mvc.perform(save).andExpect(redirectedUrl("/config?saved=true"));
+                assertThat(service.getAlbumComebackYears()).isEqualTo(savedAndKept[1]);
+            }
+        } finally {
+            dataSource.destroy();
+        }
     }
 
     private static Stream<Exception> backupFailures() {

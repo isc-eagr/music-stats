@@ -10,7 +10,7 @@
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
     <link rel="stylesheet" th:href="@{/css/catalog-table.css}">
     <link rel="stylesheet" th:href="@{/css/chart-overview.css}">
-    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=13)}">
+    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=16)}">
     <th:block th:replace="~{fragments/overview-filters :: styles}"></th:block>
     <script th:src="@{/js/chart-run.js(v=3)}" defer></script>
     <script th:src="@{/js/chart-overview.js}" defer></script>
@@ -100,12 +100,13 @@
             </div>
             <th:block th:if="${tab == 'song'}">
                 <span class="co-spacer"></span>
-                <details class="co-tools" th:if="${chart.key() != 'weekly'}">
+                <button th:if="${chart.key() == 'hot100'}" type="button" class="toolbar-btn" data-co-action="import" title="Downloads the new Billboard charts">Refresh Hot 100</button>
+                <button th:if="${chart.key() == 'hot100'}" type="button" class="toolbar-btn" data-co-action="auto-link" title="Finds the chart songs that are in your library">Auto-link songs</button>
+                <details class="co-tools" th:if="${chart.key() == 'trl' or chart.key() == 'cuntdown'}">
                     <summary class="toolbar-btn">Tools</summary>
                     <div class="co-tools-menu">
                         <span class="co-eyebrow">Data maintenance</span>
-                        <button th:if="${chart.key() == 'hot100'}" type="button" class="co-tools-item" data-co-action="import">Incremental refresh</button>
-                        <button th:if="${chart.key() == 'trl' or chart.key() == 'cuntdown'}" type="button" class="co-tools-item" data-co-action="auto-link">Auto-link exact matches</button>
+                        <button type="button" class="co-tools-item" data-co-action="auto-link">Auto-link songs</button>
                         <button th:if="${chart.key() == 'trl'}" type="button" class="co-tools-item" data-co-action="normalize-linked">Normalize linked</button>
                         <button th:if="${chart.key() == 'cuntdown'}" type="button" class="co-tools-item" data-co-action="normalize-case">Normalize case</button>
                         <button th:if="${chart.key() == 'cuntdown'}" type="button" class="co-tools-item" data-co-action="merge-mode">Merge entries</button>
@@ -150,6 +151,37 @@
             <div class="co-modal-results" id="coMatchResults"></div>
             <div class="co-modal-foot" id="coMatchUnlink" hidden>
                 <button type="button" class="co-small-btn" id="coUnlinkBtn">Unlink from TRL chart entries</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="co-modal" id="coAutoLinkModal" th:if="${chart.key() != 'weekly'}" hidden role="dialog" aria-modal="true" aria-labelledby="coAutoLinkTitle">
+        <div class="co-modal-card co-auto-link-card">
+            <div class="co-modal-head">
+                <div>
+                    <div class="co-modal-title" id="coAutoLinkTitle">Auto-link songs</div>
+                    <div class="co-hint">Untick the wrong ones. <th:block th:text="${chart.key() == 'hot100' ? 'Links cannot be undone here.' : 'Linking renames the chart entry to the matched names and cannot be undone here.'}">Links cannot be undone here.</th:block></div>
+                </div>
+                <button type="button" class="co-icon-btn" data-co-close aria-label="Close">&times;</button>
+            </div>
+            <div class="co-auto-link-list">
+                <table class="co-auto-link-table sticky-head">
+                    <thead>
+                        <tr>
+                            <th><input type="checkbox" id="coAutoLinkAll" aria-label="Tick all"></th>
+                            <th>On the chart</th>
+                            <th>Links to</th>
+                            <th th:if="${chart.key() == 'trl'}">Found in</th>
+                            <th>Names</th>
+                            <th class="co-num" th:text="${chart.unit() == 'week' ? 'Weeks' : 'Days'}">Days</th>
+                        </tr>
+                    </thead>
+                    <tbody id="coAutoLinkBody"></tbody>
+                </table>
+            </div>
+            <div class="co-auto-link-foot">
+                <button type="button" class="toolbar-btn" data-co-close>Cancel</button>
+                <button type="button" class="toolbar-btn toolbar-btn-primary" id="coAutoLinkGo">Link</button>
             </div>
         </div>
     </div>

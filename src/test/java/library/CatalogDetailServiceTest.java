@@ -76,7 +76,7 @@ class CatalogDetailServiceTest {
         jdbc.execute("UPDATE Song SET release_date = '2020-01-01' WHERE id = 101");
         jdbc.execute("UPDATE Song SET release_date = '1995-01-01' WHERE id = 301");
         for (int i = 0; i < 3; i++) play("2023-01-02 10:0" + i, 100);   // Monday, January
-        play("2005-02-13 12:00", 100);                                  // initial Last.fm load, left out of the rhythm
+        play("2005-02-13 12:00", 100);                                  // Sunday, February
         play("2024-06-08 22:00", 200);                                  // Saturday, June
         play("2024-06-08 22:10", 200);
         play("2024-06-09 15:00", 300);                                  // Sunday, June
@@ -429,7 +429,7 @@ class CatalogDetailServiceTest {
         assertThat(year(d, d.years().size() - 1, "plays").title()).isEqualTo("2023: 3 plays");
         assertThat(d.firstPlay()).isEqualTo("13/02/2005");
         assertThat(d.lastPlay()).isEqualTo("02/01/2023");
-        assertThat(d.rhythm().hourNote()).isEqualTo("Peak hour 10:00 · 3 plays · 100.00%");
+        assertThat(d.rhythm().hourNote()).isEqualTo("Peak hour 10:00 · 3 plays · 75.00%");
         // Every link keeps the filters; a link that sets a catalog itself replaces that catalog's filter
         assertThat(d.bars().get(0).href())
                 .isEqualTo("/artists?genre=1&genreMode=includes&language=1&languageMode=includes&gender=2&genderMode=includes&view=table");
@@ -731,32 +731,30 @@ class CatalogDetailServiceTest {
     void globalRhythmCountsEveryPlayIncludingUnmatchedOnes() {
         jdbc.update("INSERT INTO Play (play_date, song_id, account) VALUES ('2024-06-10 09:30', NULL, 'vatito')"); // Monday, unmatched
         var r = service.globalRhythm();
-        assertThat(r.hourNote()).isEqualTo("Peak hour 09:00 · 6 plays · 50.00%");
-        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::share).containsExactly(75, 25);
-        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::count).containsExactly("9 plays", "3 plays");
-        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::shareText).containsExactly("75.00", "25.00");
-        assertThat(r.weekNote()).isEqualTo("Peak day Friday · 5 plays · 41.67%");
-        assertThat(r.monthNote()).isEqualTo("Peak month March · 4 plays · 33.33%");
-        assertThat(r.excludedNote()).contains("Leaves out 1 plays from 13/02/2005");
+        assertThat(r.hourNote()).isEqualTo("Peak hour 09:00 · 6 plays · 46.15%");
+        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::share).containsExactly(69, 31);
+        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::count).containsExactly("9 plays", "4 plays");
+        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::shareText).containsExactly("69.23", "30.77");
+        assertThat(r.weekNote()).isEqualTo("Peak day Friday · 5 plays · 38.46%");
+        assertThat(r.monthNote()).isEqualTo("Peak month March · 4 plays · 30.77%");
     }
 
     @Test
-    void rhythmSplitsWeekdaysFromTheWeekendAndLeavesOutTheInitialLoad() {
+    void rhythmSplitsWeekdaysFromTheWeekendAndCounts13February2005() {
         var r = page(Dimension.GENRE, "1").rhythm();
-        assertThat(r.hourBands()).extracting(CatalogDetailService.Band::share).containsExactly(0, 50, 17, 33);
+        assertThat(r.hourBands()).extracting(CatalogDetailService.Band::share).containsExactly(0, 43, 29, 29);
         assertThat(r.hours().get(10).best()).isTrue();
-        assertThat(r.hourNote()).isEqualTo("Peak hour 10:00 · 3 plays · 50.00%");
+        assertThat(r.hourNote()).isEqualTo("Peak hour 10:00 · 3 plays · 42.86%");
         assertThat(r.weekBands()).extracting(CatalogDetailService.Band::name).containsExactly("Weekdays", "Weekend");
-        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::share).containsExactly(50, 50);
+        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::share).containsExactly(43, 57);
         assertThat(r.week()).extracting(CatalogDetailService.Bar::label).containsExactly("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
         assertThat(r.week().get(0).best()).isTrue();
-        assertThat(r.weekNote()).isEqualTo("Peak day Monday · 3 plays · 50.00%");
-        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::count).containsExactly("3 plays", "3 plays");
-        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::shareText).containsExactly("50.00", "50.00");
+        assertThat(r.weekNote()).isEqualTo("Peak day Monday · 3 plays · 42.86%");
+        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::count).containsExactly("3 plays", "4 plays");
+        assertThat(r.weekBands()).extracting(CatalogDetailService.Band::shareText).containsExactly("42.86", "57.14");
         assertThat(r.monthBands()).extracting(CatalogDetailService.Band::name).containsExactly("Winter", "Spring", "Summer", "Fall", null);
-        assertThat(r.monthBands().get(0).share()).isEqualTo(50);
-        assertThat(r.monthNote()).isEqualTo("Peak month January · 3 plays · 50.00%");
-        assertThat(r.excludedNote()).contains("Leaves out 1 plays from 13/02/2005");
+        assertThat(r.monthBands().get(0).share()).isEqualTo(57);
+        assertThat(r.monthNote()).isEqualTo("Peak month January · 3 plays · 42.86%");
     }
 
     @Test
@@ -806,7 +804,15 @@ class CatalogDetailServiceTest {
         assertThat(doc.select(".cd-mix").attr("data-show")).isEqualTo("plays");
         assertThat(doc.select(".cd-mix [data-cd-mix-show].is-on").attr("data-cd-mix-show")).isEqualTo("plays");
         assertThat(doc.select(".cd-mix [data-cd-mix-show]").eachAttr("data-cd-mix-show"))
-                .containsExactly("all", "artists", "albums", "songs", "plays", "time");
+                .containsExactly("all", "shares", "shares-male", "artists", "albums", "songs", "plays", "time");
+        // All Shares keeps the five share columns, Shares + Male % each share with its male share
+        assertThat(doc.select("[data-cd-mix-panel=subgenre] thead th[data-c=share]").eachText())
+                .containsExactly("Artists share", "Albums share", "Songs share", "Plays share", "Time share");
+        assertThat(doc.select("[data-cd-mix-panel=subgenre] thead th[data-c=male]").eachText())
+                .containsExactly("Male artists %", "Male albums %", "Male songs %", "Male plays %", "Male time %");
+        assertThat(doc.select("[data-cd-mix-panel=subgenre] tbody tr").first().select("td[data-c]").eachAttr("data-c"))
+                .containsExactly("share", "male", "share", "male", "share", "male", "share", "male", "share", "male");
+        assertThat(doc.select(".cd-legend")).describedAs("Blue and pink need no legend").isEmpty();
         assertThat(doc.select("[data-cd-mix-panel=subgenre] thead th[data-m=artists]").eachText())
                 .containsExactly("Artists", "Artists share", "Male artists", "Male artists %");
         assertThat(doc.select("[data-cd-mix-panel=subgenre] thead th[data-m]")).hasSize(20);

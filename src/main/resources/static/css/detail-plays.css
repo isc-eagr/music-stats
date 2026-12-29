@@ -756,16 +756,6 @@
 .dp-rel { background: rgba(250, 204, 21, 0.12); color: #fde68a; }
 .dp-msc { background: var(--ad-tint); color: var(--ad-t); }
 
-.dp-foot-note {
-    margin: 0;
-    padding: 12px 22px 16px;
-    border-top: 1px solid var(--ad-hair);
-    font-size: 11.5px;
-    color: #8b8b93;
-}
-
-.dp-foot-note[hidden] { display: none; }
-
 /* ── Rank moves + Latest plays ── */
 .dp-pair {
     display: grid;

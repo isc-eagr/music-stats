@@ -3,10 +3,13 @@ package library;
 import library.dto.AlbumStatsRow;
 import library.dto.ArtistStatsRow;
 import library.dto.SongStatsRow;
+import library.repository.SongRepository.VersionView;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static library.TestDatabaseSupport.albumQueryWith;
 import static library.TestDatabaseSupport.artistQueryWith;
@@ -81,6 +84,33 @@ class CatalogSortRegressionTest {
                 assertThat(songNames(db, mapOf("sortBy", sortBy, "sortDirection", "desc", "limit", 3, "includeExpensiveStats", true)))
                         .as("song sort %s desc", sortBy)
                         .hasSizeLessThanOrEqualTo(3);
+            }
+        }
+    }
+
+    @Test
+    void songPagesFilledInAfterSortingEqualTheFullList() {
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            db.jdbcTemplate.update("INSERT INTO song_link_group VALUES (1, '2026-01-01', '2026-01-01')");
+            db.jdbcTemplate.update("INSERT INTO song_link_group_member VALUES (1, 1, '2026-01-01'), (1, 5, '2026-01-01')");
+            for (VersionView versions : List.of(VersionView.SEPARATE, new VersionView(true, Set.of(5)))) {
+                for (String sortBy : List.of("weekly_chart_peak", "days_listened", "consistency", "trl_peak", "name")) {
+                    Map<String, Object> sort = mapOf("sortBy", sortBy, "sortDirection", "desc", "includeExpensiveStats", true);
+                    List<SongStatsRow> all = db.songRepository.findSongsWithStats(songQueryWith(sort), versions);
+                    List<SongStatsRow> paged = new ArrayList<>();
+                    for (int offset = 0; offset < all.size() + 3; offset += 3) {
+                        sort.put("offset", offset);
+                        sort.put("limit", 3);
+                        paged.addAll(db.songRepository.findSongsWithStats(songQueryWith(sort), versions));
+                    }
+                    assertThat(paged).as(sortBy).isEqualTo(all);
+                    assertThat(all).filteredOn(row -> row.id() == 3)
+                            .singleElement().satisfies(row -> {
+                                assertThat(row.playCount()).isEqualTo(5);
+                                assertThat(row.daysListened()).isPositive();
+                                assertThat(row.weeklyChartPeak()).isNotNull();
+                            });
+                }
             }
         }
     }

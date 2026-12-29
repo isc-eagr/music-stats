@@ -41,6 +41,19 @@ class TopPlayedTimelineTest {
     }
 
     @Test
+    void reignsStartWithTheFirstPlayEverIncluding2004() {
+        try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
+            db.jdbcTemplate.update("INSERT INTO Play (id, play_date, song_id, account) VALUES (50, '2004-04-16 20:13', 3, 'robertlover')");
+            List<TopPlayedSnapshotDTO> reigns = new TopPlayedTimelineService(db.jdbcTemplate).getArtistTimeline();
+
+            assertThat(reigns.getFirst().getRank()).isEqualTo(1);
+            assertThat(reigns.getFirst().getStartDate()).isEqualTo("16/04/2004");
+            assertThat(reigns.getFirst().getEndDate()).isEqualTo("01/01/2024");
+            assertThat(reigns.getFirst().getItems().getFirst().getMovement()).isEqualTo("NEW");
+        }
+    }
+
+    @Test
     void songAndGenreReignsUseTheirOwnItems() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             TopPlayedTimelineService service = new TopPlayedTimelineService(db.jdbcTemplate);

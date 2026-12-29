@@ -19,7 +19,8 @@ import java.util.Set;
 public class TimeframeController {
     
     private static final Set<String> VALID_PERIOD_TYPES = Set.of("days", "weeks", "months", "seasons", "years", "decades");
-    
+    private static final Set<String> JUMP_TYPES = Set.of("days", "weeks", "months", "seasons");
+
     private final TimeframeService timeframeService;
     private final ChartService chartService;
     private final LookupRepository lookupRepository;
@@ -148,7 +149,11 @@ public class TimeframeController {
         model.addAttribute("periodTypeDisplay", formatPeriodTypeDisplay(periodType));
         model.addAttribute("timeframes", timeframes);
         model.addAttribute("timeframeTotals", result.getTotals());
-        
+        // "Jump to" up top, only on the lists too long to scroll
+        if (JUMP_TYPES.contains(periodType)) {
+            model.addAttribute("jumpYears", timeframeService.getJumpYears(periodType));
+        }
+
         // For weeks, populate hasChart status and weekComplete status
         if ("weeks".equals(periodType)) {
             Set<String> weeksWithCharts = chartService.getExistingChartPeriodKeys("song");

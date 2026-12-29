@@ -1360,8 +1360,8 @@
     }
 }
 
-/* Saved filters: one small button; its popover holds a pick pill (select + apply + delete)
-   and a save pill (name + save) */
+/* Saved filters: one small button; its popover lists them (link + delete per row)
+   over a save pill (name + save) */
 .saved-filters {
     position: relative;
     display: inline-flex;
@@ -1413,7 +1413,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    width: max-content;
+    width: 260px;
     max-width: calc(100vw - 24px);
     padding: 12px;
     box-sizing: border-box;
@@ -1452,8 +1452,65 @@
     border-color: #3f3f46;
 }
 
-.saved-filter-select,
+.saved-filter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(320px, 50vh);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.saved-filter-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.saved-filter-link {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 9px 10px;
+    overflow: hidden;
+    border-radius: 8px;
+    color: #e4e4e7;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.saved-filter-link:hover {
+    background: #1c1c20;
+    color: #fff;
+}
+
+.saved-filter-link[aria-current] {
+    color: #bef264;
+}
+
+.saved-filter-row .saved-filter-delete {
+    background: transparent;
+    color: #71717a;
+}
+
+.saved-filter-row .saved-filter-delete:hover {
+    background: #2e2e33;
+    color: #e4e4e7;
+}
+
+.saved-filter-empty {
+    padding: 9px 10px;
+    color: #71717a;
+    font-size: 13px;
+}
+
 .saved-filter-name {
+    flex: 1 1 auto;
+    width: 150px;
     min-width: 0;
     height: 32px;
     padding: 0;
@@ -1462,24 +1519,6 @@
     background: transparent;
     color: #f4f4f5;
     font-size: 13px;
-}
-
-.saved-filter-select {
-    width: 140px;
-    padding-right: 22px;
-    background: transparent var(--tb-chevron) no-repeat right 2px center / 15px;
-    font-weight: 600;
-    appearance: none;
-    cursor: pointer;
-}
-
-.saved-filter-select option {
-    background: #18181b;
-    color: #f4f4f5;
-}
-
-.saved-filter-name {
-    width: 150px;
 }
 
 .saved-filter-name::placeholder {
@@ -1525,11 +1564,6 @@
     cursor: not-allowed;
 }
 
-.saved-filters-panel .saved-filter-select,
-.saved-filters-panel .saved-filter-name {
-    flex: 1 1 auto;
-}
-
 .saved-filter-status {
     color: #bef264;
     font-size: 12px;
@@ -1552,7 +1586,6 @@
         width: auto;
     }
 
-    .saved-filter-select,
     .saved-filter-name {
         width: auto;
     }

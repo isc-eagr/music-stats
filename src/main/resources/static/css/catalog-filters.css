@@ -186,6 +186,8 @@
 /* ---------- Filter item (accordion card) ---------- */
 .filter-item {
     position: relative;
+    /* Clears the panel's sticky header when a filter is scrolled to the top */
+    scroll-margin-top: 80px;
     border: 1px solid var(--fl-line);
     border-radius: var(--fl-radius);
     background: var(--fl-fill);

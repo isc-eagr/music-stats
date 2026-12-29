@@ -487,16 +487,15 @@
     function leaderboardHtml(s) {
         const board = (title, color, rows) => {
             const max = Math.max(1, ...rows.map(row => row.span));
-            const items = rows.map((row, index) => '<div class="co-lb"' + (index >= 8 ? ' data-more hidden' : '') + '>'
+            const items = rows.map((row, index) => '<div class="co-lb">'
                 + '<span class="co-num" style="color:#8b8b94">' + (index + 1) + '</span>'
                 + '<span class="co-avatar">' + (row.coverUrl ? '<img src="' + esc(row.coverUrl) + '" alt="" loading="lazy">' : '') + '</span>'
                 + '<div style="min-width:0">' + nameLink(row.artistName, row.artistId ? '/artists/' + row.artistId : null, 'co-name')
                 + '<div class="co-lb-track"><i style="width:' + (row.span / max * 100) + '%;background:' + color + '"></i></div></div>'
                 + '<span class="co-num" style="text-align:right">' + fmtNum(row.span) + '</span>'
                 + '<span class="co-gold-text">' + (row.numberOnes ? '#1 &#215;' + row.numberOnes : '') + '</span></div>').join('');
-            const more = rows.length > 8 ? '<button type="button" class="co-small-btn" data-co-more style="margin-top:10px">Show more</button>' : '';
             return '<div class="co-panel"><div class="co-row" style="justify-content:space-between;margin-bottom:6px"><span class="co-eyebrow" style="color:' + color + '">' + title + '</span>'
-                + '<span class="co-hint">' + units + ' · #1 songs</span></div>' + (items || '<div class="co-hint">No artists</div>') + more + '</div>';
+                + '<span class="co-hint">' + units + ' · #1 songs</span></div>' + (items || '<div class="co-hint">No artists</div>') + '</div>';
         };
         return '<div class="co-panel" style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px">'
             + '<div class="co-row" style="justify-content:space-between"><span class="co-eyebrow">Who owns the chart</span><span class="co-hint">' + fmtNum(s.total) + ' artists · '
@@ -1029,12 +1028,6 @@
             if (target.closest('#coColumnsBtn')) { event.stopPropagation(); columnsMenu(target.closest('#coColumnsBtn')); return; }
             if (target.closest('#coLoadAll')) { loadAll(); return; }
             if (target.closest('[data-co-more-rows]')) { loadMore(); return; }
-            if (target.closest('[data-co-more]')) {
-                const panel = target.closest('.co-panel');
-                panel.querySelectorAll('[data-more]').forEach(item => { item.hidden = false; });
-                target.closest('[data-co-more]').remove();
-                return;
-            }
             const cover = target.closest('.co-cover[data-zoom]');
             if (cover && typeof window.openImageModal === 'function') { window.openImageModal(cover.dataset.zoom); }
         });
@@ -1045,6 +1038,11 @@
                 if (!menu.querySelector('summary').contains(event.target)) menu.open = false;
             });
         });
+        // The Tools button wraps to the left edge on narrow windows, where its right-aligned menu would be cut off
+        document.querySelectorAll('details.co-tools').forEach(menu => menu.addEventListener('toggle', () => {
+            menu.classList.remove('is-left');
+            if (menu.open) menu.classList.toggle('is-left', menu.querySelector('.co-tools-menu').getBoundingClientRect().left < 8);
+        }));
         document.getElementById('coViewToggle')?.addEventListener('click', event => {
             const button = event.target.closest('[data-view]');
             if (!button || button.dataset.view === state.view) return;

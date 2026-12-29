@@ -322,21 +322,16 @@
 
         /* ---------- When you listen ---------- */
         const rhythm = root.querySelector('[data-dp-rhythm]');
-        const excluded = data.excludedDay;
 
         function renderRhythm() {
             if (!rhythm) return;
             yearPicker(rhythm.querySelector('[data-dp-rh-scopes]'), ['all', ...years], state.scope, 'Listening period',
                 (v) => { state.scope = v; renderRhythm(); });
             const inScope = (d) => state.scope === 'all' || d.startsWith(state.scope + '-');
-            const scoped = days.filter(([d]) => inScope(d) && d !== excluded);
+            const scoped = days.filter(([d]) => inScope(d));
             const total = scoped.reduce((a, [, n]) => a + n, 0);
-            const excludedPlays = days.filter(([d]) => d === excluded && inScope(d)).reduce((a, [, n]) => a + n, 0);
             rhythm.querySelector('[data-dp-rh-summary]').textContent =
                 (state.scope === 'all' ? 'All time' : state.scope) + ' · ' + fmt(total) + ' plays · ' + fmt(scoped.filter(([, n]) => n > 0).length) + ' active days';
-            const note = rhythm.querySelector('[data-dp-excluded]');
-            note.hidden = excludedPlays === 0;
-            note.textContent = 'Leaves out ' + fmt(excludedPlays) + ' plays from ' + display(excluded) + ', the initial Last.fm load without real listen dates.';
 
             // Hour of day
             const hours = new Array(24).fill(0);

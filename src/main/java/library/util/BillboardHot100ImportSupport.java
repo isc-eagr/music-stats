@@ -189,7 +189,7 @@ public final class BillboardHot100ImportSupport {
 
                 String rawArtistName = rs.getString("raw_artist_name");
                 String rawSongTitle = rs.getString("raw_song_title");
-                String identityKey = buildBillboardIdentityKey(songId, rawArtistName, rawSongTitle);
+                String identityKey = identityKey(songId, rawArtistName, rawSongTitle);
                 boolean matchedEntry = songId != null;
                 BillboardDebutAggregate aggregate = aggregates.computeIfAbsent(identityKey, key -> new BillboardDebutAggregate(identityKey, matchedEntry));
 
@@ -274,7 +274,8 @@ public final class BillboardHot100ImportSupport {
         }
     }
 
-    private static String buildBillboardIdentityKey(Integer songId, String artistName, String songTitle) {
+    /** What the run table counts as one song: the library song, or the chart names when it is not linked. */
+    public static String identityKey(Integer songId, String artistName, String songTitle) {
         if (songId != null) {
             return "song:" + songId;
         }

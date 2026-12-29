@@ -37,6 +37,7 @@ public class AppConfigService {
     private static final String KEY_FULL_LISTEN_UP_TO_20 = "albumFullListen.allowedMissing.upTo20";
     private static final String KEY_FULL_LISTEN_OVER_20 = "albumFullListen.allowedMissing.over20";
     private static final String KEY_FULL_LISTEN_ALLOWED_INTERRUPTING_SONGS = "albumFullListen.allowedInterruptingSongs";
+    private static final String KEY_ALBUM_COMEBACK_YEARS = "albumFullListen.comebackYears";
 
     private static final String KEY_PAGE_SIZE_ARTISTS_LIST = "pageSize.artists.list";
     private static final String KEY_PAGE_SIZE_ALBUMS_LIST = "pageSize.albums.list";
@@ -54,7 +55,6 @@ public class AppConfigService {
     private final JdbcTemplate jdbcTemplate;
     private final boolean defaultAutomationEnabled;
     private final String defaultAutomationAccount;
-    private final String defaultAutomationApiKey;
     private final int defaultAutomationIntervalSeconds;
     private final int defaultAutomationImportLogLimit;
     private final int defaultAutomationStartHour;
@@ -64,7 +64,6 @@ public class AppConfigService {
             JdbcTemplate jdbcTemplate,
             @Value("${musicstats.play-import.automation.enabled:true}") boolean defaultAutomationEnabled,
             @Value("${musicstats.play-import.automation.account:vatito}") String defaultAutomationAccount,
-            @Value("${musicstats.play-import.automation.api-key:}") String defaultAutomationApiKey,
             @Value("${musicstats.play-import.automation.interval-seconds:600}") int defaultAutomationIntervalSeconds,
             @Value("${musicstats.play-import.automation.import-log-limit:20}") int defaultAutomationImportLogLimit,
             @Value("${musicstats.play-import.automation.start-hour:7}") int defaultAutomationStartHour,
@@ -72,7 +71,6 @@ public class AppConfigService {
         this.jdbcTemplate = jdbcTemplate;
         this.defaultAutomationEnabled = defaultAutomationEnabled;
         this.defaultAutomationAccount = defaultAutomationAccount;
-        this.defaultAutomationApiKey = defaultAutomationApiKey;
         this.defaultAutomationIntervalSeconds = clamp(defaultAutomationIntervalSeconds, MIN_AUTOMATION_INTERVAL_SECONDS, MAX_AUTOMATION_INTERVAL_SECONDS);
         this.defaultAutomationImportLogLimit = clamp(defaultAutomationImportLogLimit, MIN_AUTOMATION_IMPORT_LOG_LIMIT, MAX_AUTOMATION_IMPORT_LOG_LIMIT);
         this.defaultAutomationStartHour = clamp(defaultAutomationStartHour, 0, 23);
@@ -91,7 +89,7 @@ public class AppConfigService {
 
         putDefault(KEY_AUTOMATION_ENABLED, Boolean.toString(defaultAutomationEnabled));
         putDefault(KEY_AUTOMATION_ACCOUNT, defaultAutomationAccount != null ? defaultAutomationAccount.trim() : "vatito");
-        putDefault(KEY_AUTOMATION_API_KEY, defaultAutomationApiKey != null ? defaultAutomationApiKey.trim() : "");
+        putDefault(KEY_AUTOMATION_API_KEY, "");
         putDefault(KEY_AUTOMATION_INTERVAL_SECONDS, Integer.toString(resolveLegacyAutomationIntervalSeconds()));
         jdbcTemplate.update("DELETE FROM app_config WHERE config_key = ?", LEGACY_KEY_AUTOMATION_INTERVAL_MINUTES);
         putDefault(KEY_AUTOMATION_IMPORT_LOG_LIMIT, Integer.toString(defaultAutomationImportLogLimit));
@@ -104,6 +102,7 @@ public class AppConfigService {
         putDefault(KEY_FULL_LISTEN_UP_TO_20, "3");
         putDefault(KEY_FULL_LISTEN_OVER_20, "4");
         putDefault(KEY_FULL_LISTEN_ALLOWED_INTERRUPTING_SONGS, "5");
+        putDefault(KEY_ALBUM_COMEBACK_YEARS, "5");
 
         putDefault(KEY_PAGE_SIZE_ARTISTS_LIST, "100");
         putDefault(KEY_PAGE_SIZE_ALBUMS_LIST, "100");
@@ -123,7 +122,7 @@ public class AppConfigService {
         return new AutomationConfig(
                 getBoolean(KEY_AUTOMATION_ENABLED, defaultAutomationEnabled),
                 getString(KEY_AUTOMATION_ACCOUNT, defaultAutomationAccount),
-                getString(KEY_AUTOMATION_API_KEY, defaultAutomationApiKey),
+                getString(KEY_AUTOMATION_API_KEY, ""),
                 getInt(KEY_AUTOMATION_INTERVAL_SECONDS, defaultAutomationIntervalSeconds, MIN_AUTOMATION_INTERVAL_SECONDS, MAX_AUTOMATION_INTERVAL_SECONDS),
                 getInt(KEY_AUTOMATION_IMPORT_LOG_LIMIT, defaultAutomationImportLogLimit, MIN_AUTOMATION_IMPORT_LOG_LIMIT, MAX_AUTOMATION_IMPORT_LOG_LIMIT),
                 getInt(KEY_AUTOMATION_START_HOUR, defaultAutomationStartHour, 0, 23),
@@ -244,6 +243,16 @@ public class AppConfigService {
         putValue(KEY_FULL_LISTEN_UP_TO_20, Integer.toString(clamp(config.allowedMissingUpTo20Tracks(), 0, 20)));
         putValue(KEY_FULL_LISTEN_OVER_20, Integer.toString(clamp(config.allowedMissingOver20Tracks(), 0, 50)));
         putValue(KEY_FULL_LISTEN_ALLOWED_INTERRUPTING_SONGS, Integer.toString(clamp(config.allowedInterruptingSongs(), 0, 100)));
+    }
+
+    /** Years without a full listen after which the next one is an album comeback on the timeframe pages. */
+    public int getAlbumComebackYears() {
+        return getInt(KEY_ALBUM_COMEBACK_YEARS, 5, 1, 50);
+    }
+
+    @Transactional
+    public void updateAlbumComebackYears(int years) {
+        putValue(KEY_ALBUM_COMEBACK_YEARS, Integer.toString(clamp(years, 1, 50)));
     }
 
     @Transactional

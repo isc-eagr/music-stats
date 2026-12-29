@@ -9,13 +9,16 @@ import library.util.SqlFilterHelper;
 import library.util.ArtistFilterMode;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Repository
@@ -44,13 +47,19 @@ public class SongRepository {
             return sql.toString().replace("{VERSIONS}", LinkedSongSql.sameSong(combined));
         }
 
-        /** Columns over {@code {VERSIONS}}, one per line, looking the group up only for the few songs that are linked. */
-        private String columns(String columns) {
-            if (!combined) {
-                return columns;
-            }
+        /**
+         * The needed columns over {@code {VERSIONS}}, one per line, and NULL for the rest. The group is looked up only
+         * for the few songs that are linked.
+         */
+        private String columns(String columns, Predicate<String> needed) {
             return columns.lines().map(line -> {
                 int alias = line.lastIndexOf(" as ");
+                if (!needed.test(alias(line))) {
+                    return "NULL" + line.substring(alias) + "\n";
+                }
+                if (!combined) {
+                    return line + "\n";
+                }
                 String value = line.substring(0, alias).strip();
                 return "CASE WHEN s.id IN (SELECT song_id FROM song_link_group_member) THEN " + value
                         + " ELSE " + value.replace("{VERSIONS}", "= s.id") + " END" + line.substring(alias) + "\n";
@@ -74,7 +83,25 @@ public class SongRepository {
      * group's on every version, while the other attributes stay each version's own; the hidden versions are left out.
      */
     public List<SongStatsRow> findSongsWithStats(SongStatsQuery query, VersionView versions) {
-        boolean includeExpensiveStats = query.includeExpensiveStats();
+        String order = songSortOrder(query);
+        if (!query.includeExpensiveStats()) {
+            return querySongs(query, versions, order, column -> false, null, (rs, rowNum) -> SongStatsRow.from(rs));
+        }
+        // Chart and period columns are slow, so finding the page works out only the ones it sorts by
+        Set<String> sortColumns = Set.copyOf(List.of(order.split("\\W+")));
+        List<Integer> pageIds = querySongs(query, versions, order, sortColumns::contains, null, (rs, rowNum) -> rs.getInt("id"));
+        if (pageIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, SongStatsRow> rows = new HashMap<>();
+        querySongs(query, versions, "", column -> true, pageIds, (rs, rowNum) -> SongStatsRow.from(rs))
+                .forEach(row -> rows.put(row.id(), row));
+        return pageIds.stream().map(rows::get).filter(Objects::nonNull).toList();
+    }
+
+    /** One page of the list in the given order, or exactly {@code songIds} when they are already known. */
+    private <T> List<T> querySongs(SongStatsQuery query, VersionView versions, String order, Predicate<String> slowColumns,
+                                   List<Integer> songIds, RowMapper<T> mapper) {
         List<Object> params = new ArrayList<>();
         StringBuilder sql = new StringBuilder();
         sql.append("""
@@ -116,8 +143,7 @@ public class SongRepository {
                 ar.death_date,
                 ((CASE WHEN s.single_cover IS NOT NULL THEN 1 ELSE 0 END) + (SELECT COUNT(*) FROM SongImage WHERE song_id = s.id)) as image_count,
                 """);
-        if (includeExpensiveStats) {
-            sql.append(versions.columns("""
+        sql.append(versions.columns("""
                 (SELECT MIN(b.peak_position) FROM billboard_hot100_debut b WHERE b.song_id {VERSIONS}) as billboard_peak,
                 (SELECT MAX(b.weeks_on_chart) FROM billboard_hot100_debut b WHERE b.song_id {VERSIONS}) as billboard_weeks,
                 (SELECT MAX(b.weeks_at_peak) FROM billboard_hot100_debut b WHERE b.song_id {VERSIONS}) as billboard_weeks_at_peak,
@@ -138,31 +164,7 @@ public class SongRepository {
                 (SELECT COUNT(*) FROM ChartEntry ce INNER JOIN Chart c ON ce.chart_id = c.id WHERE ce.song_id {VERSIONS} AND c.chart_type = 'song' AND c.period_type = 'weekly' AND ce.position = (SELECT MIN(ce2.position) FROM ChartEntry ce2 INNER JOIN Chart c2 ON ce2.chart_id = c2.id WHERE ce2.song_id {VERSIONS} AND c2.chart_type = 'song' AND c2.period_type = 'weekly')) as weekly_chart_peak_weeks,
                 (SELECT COUNT(*) FROM ChartEntry ce INNER JOIN Chart c ON ce.chart_id = c.id WHERE ce.song_id {VERSIONS} AND c.chart_type = 'song' AND c.period_type = 'seasonal' AND ce.position = (SELECT MIN(ce2.position) FROM ChartEntry ce2 INNER JOIN Chart c2 ON ce2.chart_id = c2.id WHERE ce2.song_id {VERSIONS} AND c2.chart_type = 'song' AND c2.period_type = 'seasonal')) as seasonal_chart_peak_seasons,
                 (SELECT COUNT(*) FROM ChartEntry ce INNER JOIN Chart c ON ce.chart_id = c.id WHERE ce.song_id {VERSIONS} AND c.chart_type = 'song' AND c.period_type = 'yearly' AND ce.position = (SELECT MIN(ce2.position) FROM ChartEntry ce2 INNER JOIN Chart c2 ON ce2.chart_id = c2.id WHERE ce2.song_id {VERSIONS} AND c2.chart_type = 'song' AND c2.period_type = 'yearly')) as yearly_chart_peak_years,
-                """));
-        } else {
-            sql.append("""
-                NULL as billboard_peak,
-                NULL as billboard_weeks,
-                NULL as billboard_weeks_at_peak,
-                NULL as seasonal_chart_peak,
-                NULL as trl_days,
-                NULL as trl_days_at_peak,
-                NULL as trl_peak,
-                NULL as vatos_cuntdown_days,
-                NULL as vatos_cuntdown_days_at_peak,
-                NULL as vatos_cuntdown_peak,
-                NULL as weekly_chart_peak,
-                NULL as weekly_chart_weeks,
-                NULL as yearly_chart_peak,
-                NULL as weekly_chart_peak_start_date,
-                NULL as seasonal_chart_peak_start_date,
-                NULL as seasonal_chart_peak_period,
-                NULL as yearly_chart_peak_period,
-                NULL as weekly_chart_peak_weeks,
-                NULL as seasonal_chart_peak_seasons,
-                NULL as yearly_chart_peak_years,
-                """);
-        }
+                """, slowColumns));
         sql.append("""
                 COALESCE(fac.featured_artist_count, 0) as featured_artist_count,
                 CASE WHEN ar.birth_date IS NOT NULL AND COALESCE(s.release_date, alb.release_date) IS NOT NULL THEN CAST((julianday(COALESCE(s.release_date, alb.release_date)) - julianday(ar.birth_date)) / 365.25 AS INTEGER) ELSE NULL END as age_at_release,
@@ -183,17 +185,19 @@ public class SongRepository {
             LEFT JOIN Ethnicity e ON COALESCE(s.override_ethnicity_id, ar.ethnicity_id) = e.id
             LEFT JOIN (SELECT song_id, COUNT(*) as featured_artist_count FROM SongFeaturedArtist GROUP BY song_id) fac ON fac.song_id = s.id
             """);
-        appendPlayStatsJoin(sql, params, query, versions, includeExpensiveStats);
-        sql.append(" WHERE 1=1 ");
-        versions.appendHidden(sql, params);
-        appendSongFilters(sql, params, query);
-        appendSongSortOrder(sql, query.sortBy(), query.sortDirection(), query.sortBy2(), query.sortDirection2(),
-                query.sortBy3(), query.sortDirection3(), query.randomSeed());
-        sql.append(" LIMIT ? OFFSET ?");
-        params.add(query.limit());
-        params.add(query.offset());
-
-        return jdbcTemplate.query(versions.apply(sql), (rs, rowNum) -> SongStatsRow.from(rs), params.toArray());
+        appendPlayStatsJoin(sql, params, query, versions, slowColumns, songIds);
+        if (songIds != null) {
+            sql.append(" WHERE s.id IN (SELECT value FROM json_each(?))");
+            params.add(songIds.toString());
+        } else {
+            sql.append(" WHERE 1=1 ");
+            versions.appendHidden(sql, params);
+            appendSongFilters(sql, params, query);
+            sql.append(order).append(" LIMIT ? OFFSET ?");
+            params.add(query.limit());
+            params.add(query.offset());
+        }
+        return jdbcTemplate.query(versions.apply(sql), mapper, params.toArray());
     }
 
     /** The linked versions that match the filters when plays, dates and charts count for the whole group. */
@@ -237,7 +241,7 @@ public class SongRepository {
                 LEFT JOIN Album alb ON s.album_id = alb.id
                 """);
         if (onlyPlayedSongs(query) || query.playCountMin() != null || query.playCountMax() != null) {
-            appendPlayStatsJoin(sql, params, query, versions, false);
+            appendPlayStatsJoin(sql, params, query, versions, column -> false, null);
         }
         sql.append(" WHERE 1=1 ").append(condition);
         versions.appendHidden(sql, params);
@@ -309,26 +313,32 @@ public class SongRepository {
         return result;
     }
 
-    /** Joins {@code play_stats}: the plays that count for each song, or for its whole linked group when combined. */
+    /** The name a "value as name," column line ends in. */
+    private static String alias(String line) {
+        return line.substring(line.lastIndexOf(" as ") + 4).replace(",", "").strip();
+    }
+
+    /**
+     * Joins {@code play_stats}: the plays that count for each song, or for its whole linked group when combined.
+     * Periods not asked for stay 0, and {@code songIds} limits the counting to those songs (null counts them all).
+     */
     private static void appendPlayStatsJoin(StringBuilder sql, List<Object> params, SongStatsQuery query,
-                                            VersionView versions, boolean includePeriods) {
+                                            VersionView versions, Predicate<String> periods, List<Integer> songIds) {
         List<Object> filterParams = new ArrayList<>();
         String filter = playFilter(query, filterParams);
-        String stats = """
-                COUNT(*) as play_count,
-                SUM(CASE WHEN p.account = 'vatito' THEN 1 ELSE 0 END) as vatito_play_count,
-                SUM(CASE WHEN p.account = 'robertlover' THEN 1 ELSE 0 END) as robertlover_play_count,
-                """ + (includePeriods ? """
+        String periodColumns = """
                 COUNT(DISTINCT DATE(p.play_date)) as days_listened,
                 COUNT(DISTINCT strftime('%Y-%W', p.play_date)) as weeks_listened,
                 COUNT(DISTINCT strftime('%Y-%m', p.play_date)) as months_listened,
                 COUNT(DISTINCT strftime('%Y', p.play_date)) as years_listened,
-                """ : """
-                0 as days_listened,
-                0 as weeks_listened,
-                0 as months_listened,
-                0 as years_listened,
-                """) + """
+                """.lines()
+                .map(line -> (periods.test(alias(line)) ? line : "0" + line.substring(line.lastIndexOf(" as "))) + "\n")
+                .collect(Collectors.joining());
+        String stats = """
+                COUNT(*) as play_count,
+                SUM(CASE WHEN p.account = 'vatito' THEN 1 ELSE 0 END) as vatito_play_count,
+                SUM(CASE WHEN p.account = 'robertlover' THEN 1 ELSE 0 END) as robertlover_play_count,
+                """ + periodColumns + """
                 MIN(p.play_date) as first_listened,
                 MAX(p.play_date) as last_listened,
                 """;
@@ -339,6 +349,10 @@ public class SongRepository {
             sql.append(" AND p.song_id IN (")
                     .append(String.join(",", query.songIdsFilter().stream().map(id -> "?").toList())).append(") ");
             params.addAll(query.songIdsFilter());
+        }
+        if (songIds != null) {
+            sql.append(" AND p.song_id IN (SELECT value FROM json_each(?))");
+            params.add(songIds.toString());
         }
         if (versions.combined()) {
             sql.append(" AND p.song_id NOT IN (SELECT song_id FROM song_link_group_member)");
@@ -927,25 +941,22 @@ public class SongRepository {
         params.addAll(featuredArtistIds);
     }
 
-    private void appendSongSortOrder(StringBuilder sql, String sortBy, String sortDirection,
-                                     String sortBy2, String sortDirection2,
-                                     String sortBy3, String sortDirection3,
-                                     Integer randomSeed) {
+    private String songSortOrder(SongStatsQuery query) {
         List<String> clauses = new ArrayList<>();
         List<String> appliedSorts = new ArrayList<>();
 
-        String effectiveSortBy = sortBy != null ? sortBy : "name";
-        boolean hasSecondSort = sortBy2 != null && !sortBy2.isBlank();
-        boolean hasThirdSort = sortBy3 != null && !sortBy3.isBlank();
+        String effectiveSortBy = query.sortBy() != null ? query.sortBy() : "name";
+        boolean hasSecondSort = query.sortBy2() != null && !query.sortBy2().isBlank();
+        boolean hasThirdSort = query.sortBy3() != null && !query.sortBy3().isBlank();
 
-        appendSongSortClause(clauses, appliedSorts, effectiveSortBy, sortDirection, !hasSecondSort, randomSeed);
-        appendSongSortClause(clauses, appliedSorts, sortBy2, sortDirection2, !hasThirdSort, randomSeed);
-        appendSongSortClause(clauses, appliedSorts, sortBy3, sortDirection3, true, randomSeed);
+        appendSongSortClause(clauses, appliedSorts, effectiveSortBy, query.sortDirection(), !hasSecondSort, query.randomSeed());
+        appendSongSortClause(clauses, appliedSorts, query.sortBy2(), query.sortDirection2(), !hasThirdSort, query.randomSeed());
+        appendSongSortClause(clauses, appliedSorts, query.sortBy3(), query.sortDirection3(), true, query.randomSeed());
 
         clauses.add("play_count DESC");
         clauses.add("s.name COLLATE NOCASE");
         clauses.add("s.id");
-        sql.append(" ORDER BY ").append(String.join(", ", clauses));
+        return " ORDER BY " + String.join(", ", clauses);
     }
 
     private void appendSongSortClause(List<String> clauses, List<String> appliedSorts, String sortBy, String sortDirection, boolean allowInternalTieBreakers, Integer randomSeed) {

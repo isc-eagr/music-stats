@@ -266,6 +266,21 @@ class LinkedSongVersionsTest {
         }
     }
 
+    @Test
+    void yearRanksOfEveryOtherSongCountTheVersionsOnce() {
+        links.saveLinkedSongs(1, List.of(5));
+        DetailPlaysService plays = new DetailPlaysService(db.jdbcTemplate);
+        for (int song : List.of(1, 2, 3, 5, 8)) {
+            plays.yearRanks(DetailPlaysService.Kind.SONG, song, songs.songVersions()).forEach((year, ranks) ->
+                    assertThat(ranks[0]).as(song + " in " + year).isEqualTo(songs.getSongRankInYear(song, year, 0)));
+        }
+        // Bidi Bidi's 4 plays and its version's 2 pass Titi's 5; apart, Titi leads
+        db.jdbcTemplate.update("INSERT INTO Play (id, artist, song, play_date, song_id, account) "
+                + "VALUES (100, 'Selena', 'Bidi Bidi Bom Bom', '2024-06-01 10:00:00', 1, 'vatito')");
+        assertThat(plays.yearRanks(DetailPlaysService.Kind.SONG, 1, songs.songVersions()).get(2024)[0]).isEqualTo(1);
+        assertThat(plays.yearRanks(DetailPlaysService.Kind.SONG, 1).get(2024)[0]).isEqualTo(2);
+    }
+
     // ---- Weekly chart history
 
     @Test

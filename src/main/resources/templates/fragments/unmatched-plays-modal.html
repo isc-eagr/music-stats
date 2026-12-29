@@ -7,7 +7,8 @@
     <!-- Unmatched Plays Modal Styles -->
     <th:block th:fragment="modal-styles">
         <link rel="stylesheet" th:href="@{/css/song-creation.css}">
-        <link rel="stylesheet" th:href="@{/css/unmatched-wizard.css(v=3)}">
+        <link rel="stylesheet" th:href="@{/css/unmatched-wizard.css(v=4)}">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     </th:block>
 
     <!-- Unmatched Plays List Modal -->
@@ -267,6 +268,10 @@
                             <label class="uw-fb-l" for="wizardSongReleaseDate">Release Date <span id="releaseDateOptionalLabel" class="uw-opt"></span></label>
                             <input type="text" autocomplete="off" id="wizardSongReleaseDate" placeholder="dd/mm/yyyy">
                         </div>
+                        <div class="uw-fb" id="wizardSongAlbumAddedField" hidden>
+                            <label class="uw-fb-l" for="wizardSongAlbumAddedDate">Added to Album <span class="uw-opt">(only if later)</span></label>
+                            <input type="text" autocomplete="off" id="wizardSongAlbumAddedDate" placeholder="dd/mm/yyyy">
+                        </div>
                         <div class="uw-fb">
                             <label class="uw-fb-l" for="wizardSongLength">Length <span class="uw-req">*</span> <span class="uw-opt">(mm:ss)</span></label>
                             <input type="text" autocomplete="off" id="wizardSongLength" placeholder="3:45" pattern="[0-9]{1,2}:[0-5][0-9]" required>
@@ -374,6 +379,7 @@
     <!-- JavaScript for unmatched plays modals -->
     <th:block th:fragment="modal-scripts">
     <script th:src="@{/js/song-creation.js}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script>
         // Phones: the modals follow the visible area (browser bars, keyboard) so their bottom buttons stay reachable
         (function syncUnmatchedModalViewport() {
@@ -388,6 +394,13 @@
             vv.addEventListener('scroll', update);
             update();
         })();
+
+        ['wizardSongReleaseDate', 'wizardSongAlbumAddedDate'].forEach(id => {
+            const dateInput = document.getElementById(id);
+            if (dateInput) {
+                flatpickr(dateInput, { dateFormat: 'd/m/Y', allowInput: true, disableMobile: true });
+            }
+        });
 
         // State for wizard
         let wizardState = {
@@ -660,6 +673,8 @@
             if (songNameInput) songNameInput.value = '';
             const songReleaseDate = document.getElementById('wizardSongReleaseDate');
             if (songReleaseDate) songReleaseDate.value = '';
+            const songAlbumAddedDate = document.getElementById('wizardSongAlbumAddedDate');
+            if (songAlbumAddedDate) songAlbumAddedDate.value = '';
             const songLength = document.getElementById('wizardSongLength');
             if (songLength) songLength.value = '';
             const songLengthSeconds = document.getElementById('wizardSongLengthSeconds');
@@ -957,6 +972,9 @@
                 // Clear song fields when entering step 3
                 clearWizardHighlights('wizardStep3');
                 document.getElementById('wizardSongReleaseDate').value = '';
+                document.getElementById('wizardSongAlbumAddedDate').value = '';
+                // Only an album that was already in the library can have grown
+                document.getElementById('wizardSongAlbumAddedField').hidden = !wizardState.selectedAlbumId;
                 document.getElementById('wizardSongLength').value = '';
                 document.getElementById('wizardSongLengthSeconds').value = '';
                 document.getElementById('wizardSongTrackNumber').value = '';
@@ -1111,6 +1129,12 @@
                 return;
             }
             
+            const songAlbumAddedDate = document.getElementById('wizardSongAlbumAddedDate').value.trim();
+            if (songAlbumAddedDate && !/^\d{2}\/\d{2}\/\d{4}$/.test(songAlbumAddedDate)) {
+                showWarningToast('Please enter the added to album date in dd/mm/yyyy format');
+                return;
+            }
+            
             // Validate song length
             const songLength = document.getElementById('wizardSongLength').value.trim();
             if (!songLength) {
@@ -1165,6 +1189,7 @@
                 
                 songName: songName,
                 songReleaseDate: songReleaseDate,
+                songAlbumAddedDate: songAlbumAddedDate || null,
                 songLengthSeconds: lengthSeconds,
                 songTrackNumber: songTrackNumber,
                 songImageUrl: (wizardState.newSongImageUrl && document.getElementById('wizardSongSaveImage') && document.getElementById('wizardSongSaveImage').checked) ? wizardState.newSongImageUrl : null

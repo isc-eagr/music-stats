@@ -8,7 +8,7 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
     <link rel="stylesheet" th:href="@{/css/detail-tabs.css}">
-    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=13)}">
+    <link rel="stylesheet" th:href="@{/css/detail-chart-history.css(v=16)}">
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -18,9 +18,9 @@
     <link rel="stylesheet" th:href="@{/css/detail-associations.css(v=8)}">
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=15)}">
     <script defer th:src="@{/js/detail-sidebar.js(v=3)}"></script>
-    <script defer th:src="@{/js/detail-plays-tab.js(v=4)}"></script>
+    <script defer th:src="@{/js/detail-plays-tab.js(v=5)}"></script>
     <link rel="stylesheet" th:href="@{/css/album-detail.css(v=3)}">
-    <script th:src="@{/js/list-utils.js(v=4)}"></script>
+    <script th:src="@{/js/list-utils.js(v=5)}"></script>
     <script th:src="@{/js/detail-sort.js(v=2)}" defer></script>
     <script th:src="@{/js/searchable-select.js}" defer></script>
     <script th:src="@{/js/detail-state.js(v=1)}"></script>
@@ -259,7 +259,7 @@
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Subgenre', ${effectiveSubgenreName}, ${rankBySubgenre}, @{/albums(subgenre=${album.effectiveSubgenreId},subgenreMode='includes',view='table',highlight=${album.id})}, null, false, 'albums', ${album.overrideSubgenreId != null ? 'override' : artistName})}"></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Language', ${effectiveLanguageName}, ${rankByLanguage}, @{/albums(language=${album.effectiveLanguageId},languageMode='includes',view='table',highlight=${album.id})}, null, false, 'albums', ${album.overrideLanguageId != null ? 'override' : artistName})}"></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Ethnicity', ${artistEthnicityName}, ${rankByEthnicity}, @{/albums(ethnicity=${artist != null ? artist.ethnicityId : null},ethnicityMode='includes',view='table',highlight=${album.id})}, null, false, 'albums', ${artistName})}"></th:block>
-                            <th:block th:replace="~{fragments/detail-general :: rank-row('Country', ${artistCountry}, ${rankByCountry}, @{/albums(country=${artistCountry},countryMode='includes',view='table',highlight=${album.id})}, ${artistCountry != null ? @countryCodeMapper.getCode(artistCountry) : null}, false, 'albums', ${artistName})}"></th:block>
+                            <th:block th:with="countryCode=${artistCountry != null ? @countryCodeMapper.getCode(artistCountry) : null}"><th:block th:replace="~{fragments/detail-general :: rank-row('Country', ${artistCountry}, ${rankByCountry}, @{/albums(country=${artistCountry},countryMode='includes',view='table',highlight=${album.id})}, ${countryCode}, false, 'albums', ${artistName})}"></th:block></th:block>
                             <th:block th:if="${rankBySpanishRap != null}"><th:block
                                       th:replace="~{fragments/detail-general :: rank-row('Spanish Rap', 'Rap in Spanish', ${rankBySpanishRap}, @{/albums(genre=${rapGenreId},genreMode='includes',language=${spanishLanguageId},languageMode='includes',view='table',highlight=${album.id})}, null, false, 'albums', null)}"></th:block></th:block>
                             <th:block th:if="${releaseYear != null}"><th:block

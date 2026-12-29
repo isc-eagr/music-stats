@@ -10,7 +10,6 @@
     // Categories are shades of the breakdown's measure colour (js/measure-colors.js), the biggest at full strength,
     // spread over the whole ramp. Gender keeps blue and pink; Unknown and Remaining use the palette's greys.
     let shadeByName = new Map();
-    const INITIAL_IMPORT_DATE = '2005-02-01';
     const displayDate = date => date.split('-').reverse().join('/');
     const number = value => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
     const amount = value => get('measure').value === 'time'
@@ -54,9 +53,6 @@
         return base;
     }
 
-    const initialImportScaleApplies = () => get('measure').value === 'plays'
-        && get('scale').value === 'absolute' && get('mode').value === 'period';
-
     function findAllTimePeaks(data) {
         const peaks = new Map();
         data.series.forEach(series => {
@@ -85,54 +81,6 @@
     function percentageLineMax(values) {
         const highest = Math.max(0, ...values.flat().filter(Number.isFinite));
         return Math.max(5, Math.ceil(highest / 5) * 5);
-    }
-
-    function initialImportIndex() {
-        if (!initialImportScaleApplies()) return -1;
-        return history.periods.findIndex(period => period.start <= INITIAL_IMPORT_DATE && period.end >= INITIAL_IMPORT_DATE);
-    }
-
-    function capInitialImport(values, stacked) {
-        const index = initialImportIndex();
-        if (index < 0) return { values, max: undefined, overflow: null };
-        const normalTotals = history.totals.filter((_, periodIndex) => periodIndex !== index);
-        const totalMax = ShareChartCore.niceCeiling(Math.max(0, ...normalTotals));
-        const totalOverflow = history.totals[index] > totalMax;
-        const normalValues = stacked
-            ? normalTotals
-            : values.flatMap(series => series.filter((_, periodIndex) => periodIndex !== index));
-        const max = ShareChartCore.niceCeiling(Math.max(0, ...normalValues));
-        const actual = stacked ? history.totals[index] : Math.max(...values.map(series => series[index]));
-        if (!max || (!totalOverflow && actual <= max)) return { values, max: undefined, overflow: null };
-
-        if (stacked) {
-            const ratio = max / actual;
-            return {
-                values: values.map(series => series.map((value, periodIndex) => periodIndex === index ? value * ratio : value)),
-                max,
-                overflow: { index, type: 'stacked' }
-            };
-        }
-        const datasets = values.flatMap((series, datasetIndex) => series[index] > max ? [datasetIndex] : []);
-        return {
-            values: values.map(series => series.map((value, periodIndex) => periodIndex === index ? Math.min(value, max) : value)),
-            max,
-            overflow: { index, type: 'line', datasets }
-        };
-    }
-
-    function drawOverflowMarker(ctx, x, y, color, offset = 0) {
-        const markerX = x + offset;
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(markerX, y + 2);
-        ctx.lineTo(markerX - 5, y + 11);
-        ctx.lineTo(markerX + 5, y + 11);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 1;
-        ctx.stroke();
     }
 
     function expandTooltip(event, activeElements, chart) {
@@ -290,7 +238,6 @@
         get('chart-wrap').hidden = true;
         get('data').hidden = true;
         const cumulative = get('mode').value === 'cumulative';
-        get('definition').textContent = '';
         get('categories').disabled = get('breakdown').value === 'gender';
         get('peak').hidden = true;
         get('peak').replaceChildren();
@@ -346,16 +293,11 @@
         const percent = get('scale').value === 'percent';
         const stacked = get('chart').value === 'area';
         const time = get('measure').value === 'time';
-        const rawValues = series.map(series => series.values.map((value, i) => percent
+        const chartValues = series.map(series => series.values.map((value, i) => percent
             ? (history.totals[i] > 0 ? 100 * value / history.totals[i] : null)
             : time ? value / 3600 : value));
-        const importScale = capInitialImport(rawValues, stacked);
-        const chartValues = importScale.values;
-        if (importScale.overflow) {
-            get('definition').textContent = `Initial import: ${amount(history.totals[importScale.overflow.index])}; scale capped at ${amount(importScale.max)}.`;
-        }
         const percentMax = percent && !stacked ? percentageLineMax(chartValues) : undefined;
-        const yMax = percent ? (stacked ? 100 : percentMax) : importScale.max;
+        const yMax = percent && stacked ? 100 : percentMax;
         const textColor = getComputedStyle(document.body).getPropertyValue('--text').trim() || '#ddd';
         const labels = history.periods.map(period => {
             const [year, month, day] = period.start.split('-');
@@ -365,11 +307,11 @@
         });
         get('chart-wrap').hidden = false;
         ShareChartCore.registerSectionMode();
-        get('canvas').setAttribute('aria-label', `${get('breakdown').selectedOptions[0].text} breakdown by ${get('measure').selectedOptions[0].text}, ${get('mode').selectedOptions[0].text}, ${get('scale').selectedOptions[0].text}.${importScale.overflow ? ' Initial import exceeds the visible scale.' : ''} Exact values follow below.`);
+        get('canvas').setAttribute('aria-label', `${get('breakdown').selectedOptions[0].text} breakdown by ${get('measure').selectedOptions[0].text}, ${get('mode').selectedOptions[0].text}, ${get('scale').selectedOptions[0].text}. Exact values follow below.`);
         chart = new Chart(get('canvas'), {
             type: stacked && history.periods.length === 1 ? 'bar' : 'line',
             plugins: [{
-                id: 'history-peaks-and-overflow',
+                id: 'history-peaks',
                 afterDatasetsDraw(chart) {
                     const ctx = chart.ctx;
                     ctx.save();
@@ -389,27 +331,6 @@
                         });
                         ctx.globalAlpha = 1;
                         ctx.setLineDash([]);
-                    }
-                    if (importScale.overflow) {
-                        const x = chart.scales.x.getPixelForValue(importScale.overflow.index);
-                        const y = chart.chartArea.top;
-                        ctx.strokeStyle = '#f59e0b';
-                        ctx.lineWidth = 1;
-                        ctx.setLineDash([3, 3]);
-                        ctx.beginPath();
-                        ctx.moveTo(x, y);
-                        ctx.lineTo(x, chart.chartArea.bottom);
-                        ctx.stroke();
-                        ctx.setLineDash([]);
-                        const markerX = Math.max(chart.chartArea.left + 10, Math.min(chart.chartArea.right - 10, x));
-                        if (importScale.overflow.type === 'stacked') {
-                            drawOverflowMarker(ctx, markerX, y, '#f59e0b');
-                        } else {
-                            if (importScale.overflow.datasets.length === 0) drawOverflowMarker(ctx, markerX, y, '#f59e0b');
-                            importScale.overflow.datasets.forEach((datasetIndex, position) => {
-                                drawOverflowMarker(ctx, markerX, y, color(series[datasetIndex].name), (position - (importScale.overflow.datasets.length - 1) / 2) * 12);
-                            });
-                        }
                     }
                     ctx.restore();
                 }

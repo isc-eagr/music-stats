@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 public class EthnicityService {
@@ -313,129 +311,9 @@ public class EthnicityService {
             CatalogWinningPeriodService.sortByWinningPeriod(ethnicities, sortBy, sortDir, EthnicityCardDTO::getName);
         }
         
-        // Fetch top artist/album/song for all ethnicities on this page
-        if (!ethnicities.isEmpty()) {
-            populateTopItems(ethnicities);
-        }
+        TopItems.populate(jdbcTemplate, ethnicities, CatalogWinningPeriodService.CatalogAttribute.ETHNICITY);
 
         return ethnicities;
-    }
-    
-    /**
-     * Populates the top artist, album, and song for each ethnicity in the list.
-     */
-    private void populateTopItems(List<EthnicityCardDTO> ethnicities) {
-        List<Integer> ethnicityIds = ethnicities.stream().map(EthnicityCardDTO::getId).toList();
-        if (ethnicityIds.isEmpty()) return;
-
-        String placeholders = String.join(",", ethnicityIds.stream().map(id -> "?").toList());
-
-        // Query for top artist per ethnicity
-        String topArtistSql =
-            "WITH artist_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_ethnicity_id, ar.ethnicity_id) as ethnicity_id, " +
-            "        ar.id as artist_id, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_ethnicity_id, ar.ethnicity_id) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    WHERE COALESCE(s.override_ethnicity_id, ar.ethnicity_id) IN (" + placeholders + ") " +
-            "    GROUP BY ethnicity_id, ar.id, ar.name, ar.gender_id " +
-            ") " +
-            "SELECT ethnicity_id, artist_id, artist_name, gender_id FROM artist_plays WHERE rn = 1";
-
-        List<Object[]> artistResults = jdbcTemplate.query(topArtistSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("ethnicity_id"), rs.getInt("artist_id"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            ethnicityIds.toArray()
-        );
-
-        // Query for top album per ethnicity
-        String topAlbumSql =
-            "WITH album_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_ethnicity_id, ar.ethnicity_id) as ethnicity_id, " +
-            "        al.id as album_id, " +
-            "        al.name as album_name, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_ethnicity_id, ar.ethnicity_id) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE al.id IS NOT NULL AND COALESCE(s.override_ethnicity_id, ar.ethnicity_id) IN (" + placeholders + ") " +
-            "    GROUP BY ethnicity_id, al.id, al.name, ar.name, ar.gender_id " +
-            ") " +
-            "SELECT ethnicity_id, album_id, album_name, artist_name, gender_id FROM album_plays WHERE rn = 1";
-
-        List<Object[]> albumResults = jdbcTemplate.query(topAlbumSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("ethnicity_id"), rs.getInt("album_id"), rs.getString("album_name"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            ethnicityIds.toArray()
-        );
-
-        // Query for top song per ethnicity
-        String topSongSql =
-            "WITH song_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_ethnicity_id, ar.ethnicity_id) as ethnicity_id, " +
-            "        s.id as song_id, " +
-            "        s.name as song_name, " +
-            "        ar.name as artist_name, " +
-            "        COALESCE(s.override_gender_id, ar.gender_id) as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_ethnicity_id, ar.ethnicity_id) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    WHERE COALESCE(s.override_ethnicity_id, ar.ethnicity_id) IN (" + placeholders + ") " +
-            "    GROUP BY ethnicity_id, s.id, s.name, ar.name, COALESCE(s.override_gender_id, ar.gender_id) " +
-            ") " +
-            "SELECT ethnicity_id, song_id, song_name, artist_name, gender_id FROM song_plays WHERE rn = 1";
-
-        List<Object[]> songResults = jdbcTemplate.query(topSongSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("ethnicity_id"), rs.getInt("song_id"), rs.getString("song_name"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            ethnicityIds.toArray()
-        );
-
-        Map<Integer, Object[]> artistByEthnicityId = artistResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-        Map<Integer, Object[]> albumByEthnicityId = albumResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-        Map<Integer, Object[]> songByEthnicityId = songResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-
-        for (EthnicityCardDTO eth : ethnicities) {
-            Object[] artistRow = artistByEthnicityId.get(eth.getId());
-            if (artistRow != null) {
-                eth.setTopArtistId((Integer) artistRow[1]);
-                eth.setTopArtistName((String) artistRow[2]);
-                eth.setTopArtistGenderId((Integer) artistRow[3]);
-            }
-
-            Object[] albumRow = albumByEthnicityId.get(eth.getId());
-            if (albumRow != null) {
-                eth.setTopAlbumId((Integer) albumRow[1]);
-                eth.setTopAlbumName((String) albumRow[2]);
-                eth.setTopAlbumArtistName((String) albumRow[3]);
-                eth.setTopAlbumGenderId((Integer) albumRow[4]);
-            }
-
-            Object[] songRow = songByEthnicityId.get(eth.getId());
-            if (songRow != null) {
-                eth.setTopSongId((Integer) songRow[1]);
-                eth.setTopSongName((String) songRow[2]);
-                eth.setTopSongArtistName((String) songRow[3]);
-                eth.setTopSongGenderId((Integer) songRow[4]);
-            }
-        }
     }
 
     public long countEthnicities(String name) {

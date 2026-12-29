@@ -181,7 +181,7 @@
 .tf-gap-l { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #9ca3af; white-space: nowrap; }
 .tf-gap-l i { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
 
-/* ── Number ones: the decade strip's "Most played" reference (the columns are in top-lists.css) ── */
+/* ── Number ones: the "Most played" reference under the chart #1s (the columns are in top-lists.css) ── */
 .tf-n1-ref { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .tf-n1-ref p { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9ca3af; }
 .tf-n1-mini { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; }
@@ -244,43 +244,15 @@
 .tf-nk .is-artists { background: var(--nk-a); color: #052e16; }
 .tf-nk .is-songs { background: var(--nk-s); color: #fff; }
 .tf-nk .is-known { background: var(--nk-k); color: #fff; }
-.tf-nk-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center; }
-.tf-nk-rl { font-size: 12px; color: #a1a1aa; }
-.tf-nk-rl.is-now { font-weight: 700; color: #f2f2f4; }
-.tf-nk-bar { display: flex; gap: 3px; height: 26px; opacity: 0.75; }
-.tf-nk-bar.is-now { height: 44px; opacity: 1; }
+.tf-nk-bar { display: flex; gap: 3px; height: 44px; }
 .tf-nk-bar > span {
-    display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 3px;
-    border-radius: 6px; overflow: hidden; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; padding: 0 5px;
+    border-radius: 6px; font-size: 16px; font-weight: 700;
 }
-.tf-nk-bar.is-now > span { font-size: 16px; }
-.tf-nk-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
-.tf-nk-kind { padding: 14px; }
-.tf-nk-l { display: flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #9ca3af; }
-.tf-nk-l i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
-.tf-nk-v { margin: 0; font-size: 13px; color: #a1a1aa; }
-.tf-nk-v b { font-size: 26px; line-height: 1.1; color: #f2f2f4; }
-.tf-nk-kind > small { font-size: 12px; }
-.tf-nk-kind > small:not(.cd-male) { color: #a1a1aa; }
-.tf-nk-a { grid-template-columns: minmax(0, 1fr) auto; }
-.tf-nk-cols { display: grid; gap: 6px; }
-.tf-nk-col { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; text-align: center; }
-.tf-nk-stack { display: flex; flex-direction: column; gap: 2px; width: 100%; height: 130px; border-radius: 5px; overflow: hidden; background: rgba(255, 255, 255, 0.03); }
-.tf-nk-stack i { flex: 1 1 0; min-height: 0; }
-.tf-page a.tf-nk-col:hover .tf-nk-stack { outline: 1px solid rgba(255, 255, 255, 0.35); }
-.tf-nk-col b { font-size: 12px; line-height: 1.15; }
-.tf-nk-col > span:last-child { font-size: 10.5px; color: #9ca3af; white-space: nowrap; }
-.tf-nk-cols.is-dense { gap: 3px; }
-.tf-nk-cols.is-dense .tf-nk-col b { font-size: 10px; letter-spacing: -0.02em; }
+.tf-nk-key { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.tf-nk-key > span { display: inline-flex; align-items: baseline; gap: 6px; }
+.tf-nk-key i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 
 @media (max-width: 760px) {
-    .tf-nk-kinds { grid-template-columns: minmax(0, 1fr); }
-    .tf-nk-bar.is-now > span { font-size: 13px; }
-    .tf-nk-bar > span { font-size: 11px; }
-    .tf-nk-cols { gap: 3px; }
-    .tf-nk-col b { font-size: 10px; }
-    .tf-nk-col > span:last-child { font-size: 9px; }
-    /* A month's days or a day's hours: the share reads bottom-up so it fits its narrow column */
-    .tf-nk-cols.is-dense .tf-nk-col b { writing-mode: vertical-rl; transform: rotate(180deg); height: 34px; text-align: end; font-size: 9px; line-height: 1; letter-spacing: 0; white-space: nowrap; }
-    .tf-nk-cols.is-dense .tf-nk-col > span:last-child { font-size: 8px; }
+    .tf-nk-bar > span { font-size: 13px; }
 }

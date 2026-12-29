@@ -219,7 +219,7 @@ public class PlayService {
      */
     public int getLastfmPlaycount(String account, String apiKey) throws Exception {
         String url = String.format(
-            "http://ws.audioscrobbler.com/2.0/?method=user.getinfo&user=%s&api_key=%s&format=json",
+            "https://ws.audioscrobbler.com/2.0/?method=user.getinfo&user=%s&api_key=%s&format=json",
             account, apiKey
         );
         
@@ -482,7 +482,7 @@ public class PlayService {
         do {
             // Build the API URL with page parameter
             String url = String.format(
-                "http://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=%s&api_key=%s&format=json&from=%d&page=%d&limit=200",
+                "https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=%s&api_key=%s&format=json&from=%d&page=%d&limit=200",
                 account, apiKey, fromTimestamp, currentPage
             );
             

@@ -10,7 +10,7 @@ AGENTS.md (imported above) holds the shared project rules and domain notes so Co
 Follow the "Response Style" section in AGENTS.md on every response: concise, treat each request as blocking and urgent, report in UI/screen terms rather than code terms, and end with the Done / Affected / Pending / Decisions needed / Future ideas format (skip empty sections). Commits are the developer's alone, so never list them under Pending, Decisions needed, or Future ideas.
 
 ## Commands
-Run from the repo root. Java 25, Spring Boot 4.0.5, Maven wrapper (no linter or formatter is configured).
+Run from the repo root. Java 25, Spring Boot 4.2, Maven wrapper (no linter or formatter is configured).
 
     ./mvnw.cmd -DskipTests package          # compile check, run as the last step of every change
     ./mvnw.cmd test                         # full suite

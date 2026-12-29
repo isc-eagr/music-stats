@@ -7,7 +7,9 @@
     <link rel="stylesheet" th:href="@{/css/global.css(v=3)}">
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
-    <script th:src="@{/js/list-utils.js(v=4)}"></script>
+    <link rel="stylesheet" th:href="@{/css/jump-to.css}">
+    <script th:src="@{/js/list-utils.js(v=5)}"></script>
+    <script th:src="@{/js/jump-to.js}" defer></script>
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -615,8 +617,37 @@
                 </div>
             </div>
         </div>
-        
+
         <div class="timeframe-results-shell">
+        <!-- Jump to one period's page, picked like the Weekly chart's -->
+        <form id="timeframeJump" class="tf-jump" th:if="${jumpYears != null}" method="get" action="/timeframes/jump">
+            <input type="hidden" name="type" th:value="${periodType}">
+            <div class="wk-jump">
+                <span class="co-menu-label">Jump to</span>
+                <select th:if="${periodType == 'days' or periodType == 'weeks'}" name="day" title="Day" aria-label="Day" autocomplete="off">
+                    <option value="">Day</option>
+                    <option th:each="day : ${#numbers.sequence(1, 31)}" th:value="${day}" th:text="${#numbers.formatInteger(day, 2)}">01</option>
+                </select>
+                <select th:if="${periodType != 'seasons'}" name="month" title="Month" aria-label="Month" autocomplete="off"
+                        th:with="months=${ {'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'} }">
+                    <option value="">Month</option>
+                    <option th:each="month, it : ${months}" th:value="${it.count}" th:text="${month}">Jan</option>
+                </select>
+                <!-- A season is sent as its first month; Winter's is January of the year that names it -->
+                <select th:if="${periodType == 'seasons'}" name="month" title="Season" aria-label="Season" autocomplete="off">
+                    <option value="">Season</option>
+                    <option value="1">Winter</option>
+                    <option value="3">Spring</option>
+                    <option value="6">Summer</option>
+                    <option value="9">Fall</option>
+                </select>
+                <select name="year" title="Year" aria-label="Year" autocomplete="off">
+                    <option value="">Year</option>
+                    <option th:each="year : ${jumpYears}" th:value="${year}" th:text="${year}">2025</option>
+                </select>
+            </div>
+        </form>
+
         <!-- Active Filters Chips -->
         <div class="active-filters" id="activeFilters">
             <!-- Winning Genre -->

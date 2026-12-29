@@ -124,18 +124,9 @@ function getSavedFilterApiUrl(widget) {
     return url;
 }
 
-function getSavedFiltersFromWidget(widget) {
-    try {
-        return JSON.parse(widget.dataset.savedFilters || '[]');
-    } catch (error) {
-        return [];
-    }
-}
-
 function setSavedFilterBusy(widget, isBusy) {
-    widget.querySelectorAll('.saved-filters-panel select, .saved-filters-panel input, .saved-filters-panel button').forEach(element => {
-        element.disabled = isBusy || (element.classList.contains('saved-filter-apply') || element.classList.contains('saved-filter-delete'))
-            && widget.querySelector('.saved-filter-select').value === '';
+    widget.querySelectorAll('.saved-filters-panel input, .saved-filters-panel button').forEach(element => {
+        element.disabled = isBusy;
     });
 }
 
@@ -146,37 +137,51 @@ async function loadSavedFilters(widget) {
             throw new Error('Could not load saved filters.');
         }
         const filters = await response.json();
-        widget.dataset.savedFilters = JSON.stringify(Array.isArray(filters) ? filters : []);
-        renderSavedFilterOptions(widget);
+        renderSavedFilters(widget, Array.isArray(filters) ? filters : []);
     } catch (error) {
-        widget.dataset.savedFilters = '[]';
-        renderSavedFilterOptions(widget);
+        renderSavedFilters(widget, []);
         setSavedFilterStatus(widget, 'Saved filters unavailable.');
     }
 }
 
-function renderSavedFilterOptions(widget) {
-    const select = widget.querySelector('.saved-filter-select');
+/** One row per saved filter: its name is a link that applies it, with a delete button beside it. */
+function renderSavedFilters(widget, filters) {
+    const list = widget.querySelector('.saved-filter-list');
     const currentQuery = getCurrentSavedFilterQuery();
-    const filters = getSavedFiltersFromWidget(widget).sort((left, right) => left.name.localeCompare(right.name));
-
-    select.innerHTML = '';
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = filters.length ? 'Choose' : 'None';
-    select.appendChild(placeholder);
-
     let activeName = '';
-    filters.forEach((filter, index) => {
-        const option = document.createElement('option');
-        option.value = String(index);
-        option.textContent = filter.name;
+
+    list.replaceChildren(...filters.sort((left, right) => left.name.localeCompare(right.name)).map(filter => {
+        const row = document.createElement('li');
+        row.className = 'saved-filter-row';
+
+        const link = document.createElement('a');
+        link.className = 'saved-filter-link';
+        link.href = window.location.pathname + (filter.query ? '?' + filter.query : '');
+        link.textContent = filter.name;
+        link.title = filter.name;
         if (filter.query === currentQuery) {
-            option.selected = true;
+            link.setAttribute('aria-current', 'true');
             activeName = filter.name;
         }
-        select.appendChild(option);
-    });
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'saved-filter-icon-btn saved-filter-delete';
+        remove.title = 'Delete';
+        remove.setAttribute('aria-label', 'Delete saved filter ' + filter.name);
+        remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+        remove.addEventListener('click', () => deleteSavedFilter(widget, filter.name));
+
+        row.append(link, remove);
+        return row;
+    }));
+
+    if (!filters.length) {
+        const empty = document.createElement('li');
+        empty.className = 'saved-filter-empty';
+        empty.textContent = 'None saved yet';
+        list.append(empty);
+    }
 
     // The collapsed button names the saved filter the page is showing, if any
     const toggle = widget.querySelector('.saved-filters-toggle');
@@ -186,8 +191,6 @@ function renderSavedFilterOptions(widget) {
         toggle.classList.toggle('is-active', !!activeName);
         toggle.title = activeName ? 'Saved filter: ' + activeName : 'Saved filters';
     }
-
-    updateSavedFilterSelection(widget);
 }
 
 function setSavedFiltersOpen(widget, open) {
@@ -232,27 +235,9 @@ document.addEventListener('keydown', event => {
     });
 });
 
-function updateSavedFilterSelection(widget) {
-    const select = widget.querySelector('.saved-filter-select');
-    const applyButton = widget.querySelector('.saved-filter-apply');
-    const deleteButton = widget.querySelector('.saved-filter-delete');
-    const hasSelection = select.value !== '';
-
-    applyButton.disabled = !hasSelection;
-    deleteButton.disabled = !hasSelection;
-}
-
-function getSelectedSavedFilter(widget) {
-    const select = widget.querySelector('.saved-filter-select');
-    const filters = getSavedFiltersFromWidget(widget);
-    const index = parseInt(select.value, 10);
-    return Number.isInteger(index) ? filters[index] : null;
-}
-
 async function saveCurrentFilter(widget) {
     const nameInput = widget.querySelector('.saved-filter-name');
-    const selectedFilter = getSelectedSavedFilter(widget);
-    const name = (nameInput.value || (selectedFilter ? selectedFilter.name : '')).trim();
+    const name = nameInput.value.trim();
 
     if (!name) {
         setSavedFilterStatus(widget, 'Name the filter first.');
@@ -285,31 +270,18 @@ async function saveCurrentFilter(widget) {
         setSavedFilterStatus(widget, 'Could not save.');
     } finally {
         setSavedFilterBusy(widget, false);
-        updateSavedFilterSelection(widget);
     }
 }
 
-function applySavedFilter(widget) {
-    const selectedFilter = getSelectedSavedFilter(widget);
-    if (!selectedFilter) {
-        return;
-    }
-
-    const url = new URL(window.location.href);
-    url.search = selectedFilter.query ? '?' + selectedFilter.query : '';
-    window.location.href = url.toString();
-}
-
-async function deleteSavedFilter(widget) {
-    const selectedFilter = getSelectedSavedFilter(widget);
-    if (!selectedFilter || !window.confirm('Delete saved filter "' + selectedFilter.name + '"?')) {
+async function deleteSavedFilter(widget, name) {
+    if (!window.confirm('Delete saved filter "' + name + '"?')) {
         return;
     }
 
     setSavedFilterBusy(widget, true);
     try {
         const url = getSavedFilterApiUrl(widget);
-        url.searchParams.set('name', selectedFilter.name);
+        url.searchParams.set('name', name);
         const response = await fetch(url.toString(), {
             method: 'DELETE',
             headers: { 'Accept': 'application/json' }
@@ -323,7 +295,6 @@ async function deleteSavedFilter(widget) {
         setSavedFilterStatus(widget, 'Could not delete.');
     } finally {
         setSavedFilterBusy(widget, false);
-        updateSavedFilterSelection(widget);
     }
 }
 
@@ -333,16 +304,10 @@ function initSavedFilters() {
             return;
         }
 
-        const select = widget.querySelector('.saved-filter-select');
         const saveButton = widget.querySelector('.saved-filter-save');
-        const applyButton = widget.querySelector('.saved-filter-apply');
-        const deleteButton = widget.querySelector('.saved-filter-delete');
         const nameInput = widget.querySelector('.saved-filter-name');
 
-        select.addEventListener('change', () => updateSavedFilterSelection(widget));
         saveButton.addEventListener('click', () => saveCurrentFilter(widget));
-        applyButton.addEventListener('click', () => applySavedFilter(widget));
-        deleteButton.addEventListener('click', () => deleteSavedFilter(widget));
         nameInput.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
@@ -351,8 +316,6 @@ function initSavedFilters() {
         });
 
         widget.dataset.savedFilterInitialized = 'true';
-        widget.dataset.savedFilters = '[]';
-        renderSavedFilterOptions(widget);
         loadSavedFilters(widget);
     });
 }
@@ -1893,8 +1856,32 @@ function expandFilterItem(filterItem) {
     if (filterItem) setFilterItemExpanded(filterItem.querySelector('.filter-item-header'), true);
 }
 
+/** Opening a filter goes straight to its values: the options open, or the first search / number box gets the cursor. */
+function openFilterItemValues(filterItem) {
+    const display = filterItem.querySelector('.multi-select-display');
+    if (display) {
+        // Off while the filter is on Is null / Is not null
+        if (!display.classList.contains('disabled')) {
+            // Without room for the 300px list and the footer below, bring the filter to the top of the panel
+            // (after opening: near the panel's end, the open list is what leaves room to scroll)
+            const isTight = window.innerHeight - display.getBoundingClientRect().bottom < 380;
+            display.click();
+            if (isTight) filterItem.scrollIntoView();
+        }
+        return;
+    }
+    const input = Array.from(filterItem.querySelectorAll('.chip-select-input, input[type="number"]'))
+        .find(control => control.getClientRects().length > 0);
+    if (input) input.focus();
+}
+
 window.toggleFilterItem = function(header) {
-    setFilterItemExpanded(header, !header.classList.contains('active'));
+    const expanded = !header.classList.contains('active');
+    const filterItem = header.closest('.filter-item');
+    setFilterItemExpanded(header, expanded);
+    filterItem.querySelectorAll('.multi-select-dropdown.show').forEach(dropdown => dropdown.classList.remove('show'));
+    // After this click finishes: a click outside an options list closes it
+    if (expanded) window.setTimeout(() => openFilterItemValues(filterItem), 0);
 };
 
 /** Marks items that hold a value (lime dot) and updates the "N active" pill in the panel header. */

@@ -8,13 +8,15 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/catalog-list.css}">
     <link rel="stylesheet" th:href="@{/css/chart-overview.css}">
-    <link rel="stylesheet" th:href="@{/css/number-ones.css(v=1)}">
-    <script th:src="@{/js/number-ones.js(v=1)}" defer></script>
+    <link rel="stylesheet" th:href="@{/css/number-ones.css(v=2)}">
+    <script th:src="@{/js/number-ones.js(v=2)}" defer></script>
 </head>
 <body>
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
     <div class="container co-page n1-page" id="numberOnes"
-         th:attr="data-unit=${chart.unit()}">
+         th:with="year=${page.year()}, unit=${chart.unit()}, units=${chart.unit() + 's'}, Units=${chart.unit() == 'day' ? 'Days' : 'Weeks'},
+                  weekly=${chart.key() == 'weekly'}, noun=${selectedType}, nouns=${selectedType + 's'}, Noun=${selectedType == 'album' ? 'Album' : 'Song'},
+                  placeholder=${selectedType == 'album' ? 'cover-ph-album' : 'cover-ph-song'}">
         <div class="toolbar catalog-toolbar">
             <div class="catalog-toolbar-header">
                 <div class="catalog-toolbar-heading">
@@ -22,7 +24,7 @@
                 </div>
                 <div class="catalog-toolbar-actions">
                     <a class="toolbar-btn" th:href="@{/charts/overview(chart=${chart.key()})}">Overview</a>
-                    <a th:if="${chart.key() == 'weekly'}" class="toolbar-btn" href="/charts/weekly">Weekly chart</a>
+                    <a th:if="${weekly}" class="toolbar-btn" href="/charts/weekly">Weekly chart</a>
                 </div>
             </div>
 
@@ -33,76 +35,196 @@
                    th:attr="aria-current=${item == chart ? 'page' : null}">
                     <span class="co-dot"></span><span th:text="${item.label()}">Weekly</span>
                 </a>
-                <div class="co-menu-side" th:if="${chart.key() == 'weekly'}">
+                <div class="co-menu-side" th:if="${weekly}">
                     <span class="co-menu-label">Show</span>
-                    <a class="co-menu-tab" th:href="@{/charts/weekly/number-ones(type='song')}" th:classappend="${selectedType == 'song'} ? 'active' : ''">Songs</a>
-                    <a class="co-menu-tab" th:href="@{/charts/weekly/number-ones(type='album')}" th:classappend="${selectedType == 'album'} ? 'active' : ''">Albums</a>
+                    <a class="co-menu-tab" data-keep th:href="@{${songsHref}}" th:classappend="${selectedType == 'song'} ? 'active' : ''">Songs</a>
+                    <a class="co-menu-tab" data-keep th:href="@{${albumsHref}}" th:classappend="${selectedType == 'album'} ? 'active' : ''">Albums</a>
                 </div>
             </nav>
         </div>
 
-        <th:block th:if="${not #lists.isEmpty(runs)}">
-            <div class="n1-filters">
-                <div class="n1-filter-side">
-                    <label class="n1-field">Year
-                        <select id="n1Year"><option value="">All years</option></select>
-                    </label>
-                    <label class="n1-field n1-search">
-                        <span class="n1-sr">Search</span>
-                        <input type="search" id="n1Search" placeholder="Search title or artist" autocomplete="off">
-                    </label>
+        <div class="n1-empty" th:if="${#lists.isEmpty(page.items())}">No #1 chart data available yet.</div>
+
+        <th:block th:unless="${#lists.isEmpty(page.items())}">
+            <nav class="n1-years" id="n1Years" aria-label="Year">
+                <a th:each="tab : ${page.years()}" class="n1-year" data-keep th:href="@{${tab.href()}}"
+                   th:classappend="${tab.year() == year} ? 'is-on' : ''"
+                   th:attr="aria-current=${tab.year() == year ? 'page' : null}"
+                   th:title="|${tab.male()} of ${tab.periods()} ${tab.periods() == 1 ? unit : units} male|">
+                    <span class="co-num" th:text="${tab.year() ?: 'All time'}">2026</span>
+                    <span class="n1-share" aria-hidden="true"><i class="is-male" th:style="|width: ${tab.malePct()}%|"></i><i class="is-female" th:style="|width: ${tab.femalePct()}%|"></i></span>
+                </a>
+            </nav>
+
+            <section class="n1-head" th:with="now=${page.current()}">
+                <div class="n1-heading">
+                    <h2 class="co-num" th:text="${year ?: 'All time'}">2026</h2>
+                    <th:block th:if="${year != null}">
+                        <a class="n1-step" data-keep aria-label="Previous year" th:classappend="${page.previous() == null} ? 'is-off' : ''"
+                           th:href="${page.previous() == null} ? null : @{${page.previous().href()}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>
+                        <a class="n1-step" data-keep aria-label="Next year" th:classappend="${page.next() == null} ? 'is-off' : ''"
+                           th:href="${page.next() == null} ? null : @{${page.next().href()}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+                    </th:block>
+                </div>
+                <p class="n1-summary">
+                    <b class="co-num is-male" th:text="${#numbers.formatInteger(now.male(), 1, 'COMMA')}">48</b> of
+                    <b class="co-num" th:text="${#numbers.formatInteger(now.periods(), 1, 'COMMA')}">50</b> <span th:text="${now.periods() == 1 ? unit : units}">weeks</span> male<th:block th:if="${now.other() > 0}">
+                    (<b class="co-num" th:text="${#numbers.formatInteger(now.other(), 1, 'COMMA')}">4</b> mixed or unknown)</th:block>,
+                    <b class="co-num" th:text="${#numbers.formatInteger(page.items().size(), 1, 'COMMA')}">26</b> different <span th:text="${page.items().size() == 1 ? noun : nouns}">songs</span>,
+                    <b class="co-num" th:text="${#numbers.formatInteger(page.artists().size(), 1, 'COMMA')}">20</b> <span th:text="${page.artists().size() == 1 ? 'artist' : 'artists'}">artists</span>
+                </p>
+                <label class="n1-search">
+                    <span class="n1-sr">Search title or artist</span>
+                    <input type="search" id="n1Search" placeholder="Search title or artist" autocomplete="off">
+                </label>
+            </section>
+
+            <!-- Phones show one list at a time -->
+            <div class="co-menubar n1-panes" role="group" aria-label="List">
+                <button th:if="${year != null}" type="button" class="co-menu-tab" data-pane="periods" th:text="${Units}">Weeks</button>
+                <button type="button" class="co-menu-tab" data-pane="artists">Artists</button>
+                <button type="button" class="co-menu-tab" data-pane="items" th:text="${Noun + 's'}">Songs</button>
+            </div>
+
+            <div class="n1-grid" th:classappend="${year != null} ? 'is-year' : 'is-all'">
+                <section th:if="${year != null}" class="n1-card" data-list="periods">
+                    <div class="n1-card-head">
+                        <h3 th:text="|Every ${unit}|">Every week</h3>
+                        <p>No. counts every different <span th:text="${noun}">song</span> to reach #1. <b class="is-first">Gold</b> marks its first time there.</p>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="sticky-head n1-table is-merged" data-table="periods" data-default="date.desc">
+                            <thead><tr>
+                                <th class="n1-c-period"><button type="button" data-sort="date" th:text="${unit == 'day' ? 'Day' : 'Week of'}">Week of</button></th>
+                                <th th:if="${weekly}" class="n1-c-plays n1-r n1-desk"><button type="button" data-sort="plays">Plays</button></th>
+                                <th class="n1-c-no n1-desk"><button type="button" data-sort="number">No.</button></th>
+                                <th><button type="button" data-sort="title" data-text th:text="${Noun}">Song</button></th>
+                                <th class="n1-c-artist n1-desk"><button type="button" data-sort="artist" data-text>Artist</button></th>
+                                <th class="n1-c-total n1-r"><button type="button" data-sort="total" th:text="|${Units} ${year}|">Weeks 2026</button></th>
+                                <th class="n1-c-total n1-r"><button type="button" data-sort="all" th:text="|${Units} all time|">Weeks all time</button></th>
+                            </tr></thead>
+                            <!-- The same song or artist in consecutive weeks shares one cell; number-ones.js redoes the merging after a sort or search -->
+                            <tbody>
+                                <tr th:each="row : ${page.rows()}" th:with="d=${row.display()}" th:class="${d.gender() == null} ? null : 'is-' + ${d.gender()}"
+                                    th:data-date="${row.date()}" th:data-seq="${row.sequence()}" th:data-item="${row.key()}" th:data-artist-key="${row.artistKey()}"
+                                    th:data-plays="${row.plays()}" th:data-number="${row.number()}" th:data-first="${row.firstTime()} ? 'true' : null"
+                                    th:data-total="${row.total()}" th:data-all="${row.allTimeTotal()}" th:data-title="${d.title()}" th:data-artist="${d.artistName()}">
+                                    <td class="n1-period"><a th:href="@{${row.href()}}" th:text="${row.dateDisplay()}">14/12/2026</a><small th:if="${weekly}" class="n1-phone" th:text="${row.plays() + (row.plays() == 1 ? ' play' : ' plays')}">12 plays</small></td>
+                                    <td th:if="${weekly}" class="n1-c-plays n1-r n1-num n1-desk" th:text="${row.plays()}">12</td>
+                                    <td class="n1-c-no n1-num n1-desk" data-merge="item" th:hidden="${row.itemSpan() == 0}" th:rowspan="${row.itemSpan() > 1 ? row.itemSpan() : null}"><b class="n1-no" th:classappend="${row.goldNumber()} ? 'is-first' : ''" th:text="${row.number()}">1</b></td>
+                                    <td data-merge="item" th:hidden="${row.itemSpan() == 0}" th:rowspan="${row.itemSpan() > 1 ? row.itemSpan() : null}">
+                                        <div class="n1-entry">
+                                            <span class="n1-cover" th:classappend="${placeholder}"><img th:if="${d.coverUrl() != null}" th:src="@{${d.coverUrl()}}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
+                                            <div>
+                                                <a class="n1-name" th:href="${d.link() == null} ? null : @{${d.link()}}" th:text="${d.title()}">Title</a>
+                                                <small class="n1-phone" th:text="${d.artistName()}">Artist</small>
+                                                <small class="n1-phone">No. <b class="n1-no n1-num" th:classappend="${row.goldNumber()} ? 'is-first' : ''" th:text="${row.number()}">1</b></small>
+                                                <span th:if="${row.mostPlayed()}" class="n1-most" th:text="|Most played of ${year}|">Most played of 2026</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="n1-artist n1-desk" data-merge="artist" th:hidden="${row.artistSpan() == 0}" th:rowspan="${row.artistSpan() > 1 ? row.artistSpan() : null}"><a th:href="${d.artistId() == null} ? null : @{/artists/{id}(id=${d.artistId()})}" th:text="${d.artistName()}">Artist</a></td>
+                                    <td class="n1-r n1-num n1-total" data-merge="item" th:hidden="${row.itemSpan() == 0}" th:rowspan="${row.itemSpan() > 1 ? row.itemSpan() : null}"><b th:text="${row.total()}">3</b></td>
+                                    <td class="n1-r n1-num n1-total is-dim" data-merge="item" th:hidden="${row.itemSpan() == 0}" th:rowspan="${row.itemSpan() > 1 ? row.itemSpan() : null}"><b th:text="${row.allTimeTotal()}">3</b></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="n1-no-match" hidden>Nothing matches that search.</p>
+                </section>
+
+                <div class="n1-side">
+                    <section class="n1-card" data-list="artists">
+                        <div class="n1-card-head">
+                            <h3>Artists</h3>
+                            <p class="is-male" th:text="|${#numbers.formatInteger(page.maleArtists(), 1, 'COMMA')} of ${#numbers.formatInteger(page.artists().size(), 1, 'COMMA')} male|">18 of 20 male</p>
+                        </div>
+                        <div class="table-scroll">
+                            <table class="sticky-head n1-table" data-table="artists" data-default="rank.asc">
+                                <thead><tr>
+                                    <th class="n1-c-rank"><button type="button" data-sort="rank" data-asc>#</button></th>
+                                    <th><button type="button" data-sort="artist" data-text>Artist</button></th>
+                                    <th th:if="${year != null}" class="n1-c-total n1-r"><button type="button" data-sort="items" th:text="|#1 ${nouns}|">#1 songs</button></th>
+                                    <th class="n1-c-total n1-r"><button type="button" data-sort="total" th:text="|${Units} ${year ?: 'at #1'}|">Weeks at #1</button></th>
+                                    <th th:if="${year != null}" class="n1-c-total n1-r"><button type="button" data-sort="all" th:text="|${Units} all time|">Weeks all time</button></th>
+                                    <th th:if="${year == null}" class="n1-c-total n1-r"><button type="button" data-sort="items" th:text="|#1 ${nouns}|">#1 songs</button></th>
+                                    <th th:if="${year == null}" class="n1-c-day n1-r"><button type="button" data-sort="first">First #1</button></th>
+                                    <th th:if="${year == null}" class="n1-c-day n1-r"><button type="button" data-sort="last">Latest #1</button></th>
+                                </tr></thead>
+                                <tbody>
+                                    <tr th:each="a : ${page.artists()}" th:class="${a.gender() == null} ? null : 'is-' + ${a.gender()}"
+                                        th:data-rank="${a.rank()}" th:data-artist="${a.name()}" th:data-items="${a.items()}" th:data-total="${a.total()}"
+                                        th:data-all="${a.allTimeTotal()}" th:data-first="${a.firstDate()}" th:data-last="${a.lastDate()}">
+                                        <td class="n1-num n1-rank" th:text="${a.rank()}">1</td>
+                                        <td>
+                                            <div class="n1-entry">
+                                                <span class="n1-photo"><em th:text="${#strings.isEmpty(a.name()) ? '?' : #strings.substring(a.name(), 0, 1)}">A</em><img th:if="${a.artistId() != null}" th:src="@{/artists/{id}/image(id=${a.artistId()},thumbnail=true)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
+                                                <div>
+                                                    <a class="n1-name" th:href="${a.artistId() == null} ? null : @{/artists/{id}(id=${a.artistId()})}" th:text="${a.name()}">Artist</a>
+                                                    <span class="n1-bar" aria-hidden="true"><i th:style="|width: ${a.barPct()}%|"></i></span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td th:if="${year != null}" class="n1-r n1-num" th:text="${a.items()}">2</td>
+                                        <td class="n1-r n1-num n1-total" th:text="${#numbers.formatInteger(a.total(), 1, 'COMMA')}">9</td>
+                                        <td th:if="${year != null}" class="n1-r n1-num n1-total is-dim" th:text="${#numbers.formatInteger(a.allTimeTotal(), 1, 'COMMA')}">20</td>
+                                        <td th:if="${year == null}" class="n1-r n1-num" th:text="${a.items()}">2</td>
+                                        <td th:if="${year == null}" class="n1-r n1-num n1-day" th:text="${a.firstDisplay()}">07/02/2005</td>
+                                        <td th:if="${year == null}" class="n1-r n1-num n1-day" th:text="${a.lastDisplay()}">14/12/2026</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="n1-no-match" hidden>Nothing matches that search.</p>
+                    </section>
+
+                    <section class="n1-card" data-list="items">
+                        <div class="n1-card-head">
+                            <h3 th:text="${Noun + 's'}">Songs</h3>
+                            <p class="is-male" th:text="|${#numbers.formatInteger(page.maleItems(), 1, 'COMMA')} of ${#numbers.formatInteger(page.items().size(), 1, 'COMMA')} male|">24 of 26 male</p>
+                        </div>
+                        <div class="table-scroll">
+                            <table class="sticky-head n1-table" data-table="items" data-default="rank.asc">
+                                <thead><tr>
+                                    <th class="n1-c-rank"><button type="button" data-sort="rank" data-asc>#</button></th>
+                                    <th><button type="button" data-sort="title" data-text th:text="${Noun}">Song</button></th>
+                                    <th th:if="${year == null}" class="n1-c-artist n1-desk"><button type="button" data-sort="artist" data-text>Artist</button></th>
+                                    <th class="n1-c-total n1-r"><button type="button" data-sort="total" th:text="|${Units} ${year ?: 'at #1'}|">Weeks at #1</button></th>
+                                    <th th:if="${year != null}" class="n1-c-total n1-r"><button type="button" data-sort="all" th:text="|${Units} all time|">Weeks all time</button></th>
+                                    <th th:if="${year == null}" class="n1-c-total n1-r"><button type="button" data-sort="plays">Total plays</button></th>
+                                    <th th:if="${year == null}" class="n1-c-day n1-r"><button type="button" data-sort="first">First #1</button></th>
+                                    <th th:if="${year == null}" class="n1-c-day n1-r"><button type="button" data-sort="last">Latest #1</button></th>
+                                </tr></thead>
+                                <tbody>
+                                    <tr th:each="s : ${page.items()}" th:with="d=${s.display()}" th:class="${d.gender() == null} ? null : 'is-' + ${d.gender()}"
+                                        th:data-rank="${s.rank()}" th:data-title="${d.title()}" th:data-artist="${d.artistName()}" th:data-total="${s.total()}"
+                                        th:data-all="${s.allTimeTotal()}" th:data-plays="${s.plays()}" th:data-first="${s.firstDate()}" th:data-last="${s.lastDate()}">
+                                        <td class="n1-num n1-rank" th:text="${s.rank()}">1</td>
+                                        <td>
+                                            <div class="n1-entry">
+                                                <span class="n1-cover" th:classappend="${placeholder}"><img th:if="${d.coverUrl() != null}" th:src="@{${d.coverUrl()}}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>
+                                                <div>
+                                                    <a class="n1-name" th:href="${d.link() == null} ? null : @{${d.link()}}" th:text="${d.title()}">Title</a>
+                                                    <small th:classappend="${year == null} ? 'n1-phone' : ''" th:text="${d.artistName()}">Artist</small>
+                                                    <span class="n1-bar" aria-hidden="true"><i th:style="|width: ${s.barPct()}%|"></i></span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td th:if="${year == null}" class="n1-artist n1-desk"><a th:href="${d.artistId() == null} ? null : @{/artists/{id}(id=${d.artistId()})}" th:text="${d.artistName()}">Artist</a></td>
+                                        <td class="n1-r n1-num n1-total" th:text="${#numbers.formatInteger(s.total(), 1, 'COMMA')}">9</td>
+                                        <td th:if="${year != null}" class="n1-r n1-num n1-total is-dim" th:text="${#numbers.formatInteger(s.allTimeTotal(), 1, 'COMMA')}">20</td>
+                                        <td th:if="${year == null}" class="n1-r n1-num" th:text="${s.plays() == null ? '-' : #numbers.formatInteger(s.plays(), 1, 'COMMA')}">1,204</td>
+                                        <td th:if="${year == null}" class="n1-r n1-num n1-day" th:text="${s.firstDisplay()}">07/02/2005</td>
+                                        <td th:if="${year == null}" class="n1-r n1-num n1-day" th:text="${s.lastDisplay()}">14/12/2026</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="n1-no-match" hidden>Nothing matches that search.</p>
+                    </section>
                 </div>
             </div>
-
-            <div class="table-scroll n1-table-wrap">
-                <table class="sticky-head n1-table">
-                    <thead>
-                        <tr>
-                            <th class="n1-col-cover"><span class="n1-sr">Cover</span></th>
-                            <th><button type="button" data-sort="title">Title</button></th>
-                            <th><button type="button" data-sort="artist">Artist</button></th>
-                            <th><button type="button" data-sort="length" th:text="${chart.unit() == 'day' ? 'Days' : 'Weeks'}">Weeks</button></th>
-                            <th><button type="button" data-sort="start">Start</button></th>
-                            <th><button type="button" data-sort="end">End</button></th>
-                            <th class="n1-num"><button type="button" data-sort="run">Run</button></th>
-                            <th class="n1-num"><button type="button" data-sort="cumulative">Cumul.</button></th>
-                            <th class="n1-num"><button type="button" data-sort="total">Total</button></th>
-                        </tr>
-                    </thead>
-                    <tbody id="n1Rows">
-                        <tr th:each="run : ${runs}" class="n1-row"
-                            th:classappend="${run.display().gender() != null} ? ${'n1-' + run.display().gender()} : ''"
-                            th:attr="data-gender=${run.display().gender()},data-year=${run.year()},data-start=${run.startDate()},data-end=${run.endDate()},data-length=${run.length()},data-run=${run.runNumber()},data-cumulative=${run.cumulative()},data-total=${run.total()},data-title=${run.display().title()},data-artist=${run.display().artistName()}">
-                            <td class="n1-col-cover">
-                                <img th:if="${run.display().coverUrl() != null}" th:src="${run.display().coverUrl()}" alt="" class="n1-cover" loading="lazy"
-                                     th:data-empty="${'n1-cover n1-cover-empty ' + (selectedType == 'album' ? 'cover-ph-album' : 'cover-ph-song')}"
-                                     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: this.dataset.empty}))">
-                                <span th:unless="${run.display().coverUrl() != null}" class="n1-cover n1-cover-empty" th:classappend="${selectedType == 'album'} ? 'cover-ph-album' : 'cover-ph-song'"></span>
-                            </td>
-                            <td class="n1-title">
-                                <a th:if="${run.display().link() != null}" th:href="${run.display().link()}" th:text="${run.display().title()}">Title</a>
-                                <span th:unless="${run.display().link() != null}" th:text="${run.display().title()}">Title</span>
-                            </td>
-                            <td class="n1-artist">
-                                <span class="n1-dot" aria-hidden="true"></span>
-                                <a th:if="${run.display().artistId() != null}" th:href="@{'/artists/' + ${run.display().artistId()}}" th:text="${run.display().artistName()}">Artist</a>
-                                <span th:unless="${run.display().artistId() != null}" th:text="${run.display().artistName()}">Artist</span>
-                            </td>
-                            <td><div class="n1-length"><span class="n1-length-value" th:text="${run.length()}">1</span><span class="n1-ticks" aria-hidden="true"></span></div></td>
-                            <td class="n1-date" th:text="${run.startDisplay()}">01/01/2024</td>
-                            <td class="n1-date n1-date-end" th:text="${run.endDisplay()}">07/01/2024</td>
-                            <td class="n1-num" th:text="${run.runNumber()}">1</td>
-                            <td class="n1-num n1-cumulative" th:text="${run.cumulative()}">1</td>
-                            <td class="n1-num n1-total" th:text="${run.total()}">1</td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div class="n1-empty-filter" id="n1NoMatch" hidden>No runs match these filters.</div>
-            </div>
-            <div class="n1-foot" id="n1Count"></div>
         </th:block>
-
-        <div class="n1-empty" th:if="${#lists.isEmpty(runs)}">No #1 chart data available yet.</div>
     </div>
 </body>
 </html>

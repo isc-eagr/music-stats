@@ -1,6 +1,5 @@
 package library.service;
 
-import library.util.LegacyPlays;
 import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -172,7 +171,6 @@ public class DetailPlaysService {
         chart.put("hours", hoursByYear(from, params));
         chart.put("milestones", milestones(from, params, scope.kind(), total));
         chart.put("releases", releases(scope));
-        chart.put("excludedDay", LegacyPlays.INITIAL_LOAD_DAY);
         return new PlaysTab(total, total - legacy, legacy, years, latest(params, scope), chart);
     }
 
@@ -217,8 +215,7 @@ public class DetailPlaysService {
     private Map<String, long[]> hoursByYear(String from, Object[] params) {
         Map<String, long[]> hours = new TreeMap<>();
         jdbcTemplate.query("SELECT strftime('%Y', p.play_date) AS y, CAST(strftime('%H', p.play_date) AS INTEGER) AS h, COUNT(*) AS n"
-                + from + "AND strftime('%H', p.play_date) IS NOT NULL AND p.play_date NOT LIKE '"
-                + LegacyPlays.INITIAL_LOAD_DAY + "%' GROUP BY 1, 2", (RowCallbackHandler) rs ->
+                + from + "AND strftime('%H', p.play_date) IS NOT NULL GROUP BY 1, 2", (RowCallbackHandler) rs ->
                 hours.computeIfAbsent(rs.getString("y"), y -> new long[24])[rs.getInt("h")] = rs.getLong("n"), params);
         return hours;
     }
@@ -290,32 +287,43 @@ public class DetailPlaysService {
     /** Linked versions add up as one song, shown as this version (so by its gender) on its own page. */
     public Map<Integer, Integer[]> yearRanks(Kind kind, int id, SongVersions versions) {
         Ranking r = ranking(kind);
+        int entry = kind == Kind.SONG ? versions.entryOf(id) : id;
+        // Only the few linked songs are regrouped; artists and albums add up the same plays with or without links
+        String totals = switch (kind) {
+            case SONG -> """
+                    SELECT year, song_id AS id, plays FROM song_plays WHERE song_id NOT IN (SELECT song_id FROM song_entry)
+                    UNION ALL
+                    SELECT sp.year, se.entry_id, SUM(sp.plays)
+                    FROM song_entry se JOIN song_plays sp ON sp.song_id = se.song_id GROUP BY 1, 2""";
+            case ALBUM -> itemTotals("s.album_id");
+            case ARTIST -> itemTotals("s.artist_id");
+        };
         String sql = """
                 WITH {entries}, song_plays AS MATERIALIZED (
                     SELECT strftime('%Y', play_date) AS year, song_id, COUNT(*) AS plays FROM Play GROUP BY year, song_id
-                ), year_song_plays AS MATERIALIZED (
-                    SELECT sp.year, COALESCE(se.entry_id, sp.song_id) AS song_id, SUM(sp.plays) AS plays
-                    FROM song_plays sp LEFT JOIN song_entry se ON se.song_id = sp.song_id GROUP BY 1, 2
-                ), totals AS (
-                    SELECT {key} AS id, {gender} AS gender_id, ysp.year, SUM(ysp.plays) AS plays
-                    FROM {table} {join} JOIN year_song_plays ysp ON ysp.song_id = s.id
-                    GROUP BY {key}, ysp.year
+                ), totals AS MATERIALIZED (
+                    {totals}
+                ), own AS MATERIALIZED (
+                    SELECT t.year, t.id, t.plays, (SELECT {gender} FROM {table} WHERE {key} = ?) AS gender_id
+                    FROM totals t WHERE t.id = ? AND t.year IS NOT NULL
                 )
-                SELECT year, overall_rank, gender_rank FROM (
-                    SELECT id, year,
-                           ROW_NUMBER() OVER (PARTITION BY year ORDER BY plays DESC, {tie}) AS overall_rank,
-                           CASE WHEN gender_id IS NOT NULL
-                                THEN ROW_NUMBER() OVER (PARTITION BY year, gender_id ORDER BY plays DESC, {tie}) END AS gender_rank
-                    FROM totals
-                ) WHERE id = ? AND year IS NOT NULL
-                """.replace("{entries}", versions.seenFrom(id).cte())
-                .replace("{tie}", "CASE WHEN id = " + id + " THEN " + versions.entryOf(id) + " ELSE id END")
-                .replace("{key}", r.key()).replace("{gender}", r.gender())
-                .replace("{table}", r.table()).replace("{join}", r.join());
+                SELECT own.year, 1 + COUNT(t.id) AS overall_rank,
+                       CASE WHEN own.gender_id IS NOT NULL
+                            THEN 1 + COUNT(CASE WHEN item.gender_id = own.gender_id THEN 1 END) END AS gender_rank
+                FROM own LEFT JOIN (totals t JOIN (SELECT {key} AS id, {gender} AS gender_id FROM {table}) item ON item.id = t.id)
+                  ON t.year = own.year AND t.id <> own.id AND t.plays >= own.plays AND (t.plays > own.plays OR t.id < own.id)
+                GROUP BY own.year
+                """.replace("{entries}", versions.cte()).replace("{totals}", totals)
+                .replace("{key}", r.key()).replace("{gender}", r.gender()).replace("{table}", r.table());
         Map<Integer, Integer[]> result = new LinkedHashMap<>();
         jdbcTemplate.query(sql, (RowCallbackHandler) rs -> result.put(Integer.parseInt(rs.getString("year")),
-                new Integer[]{rs.getInt("overall_rank"), (Integer) rs.getObject("gender_rank")}), id);
+                new Integer[]{rs.getInt("overall_rank"), (Integer) rs.getObject("gender_rank")}), id, entry);
         return result;
+    }
+
+    private static String itemTotals(String itemId) {
+        return "SELECT sp.year, " + itemId + " AS id, SUM(sp.plays) AS plays FROM song_plays sp "
+                + "JOIN Song s ON s.id = sp.song_id WHERE " + itemId + " IS NOT NULL GROUP BY 1, 2";
     }
 
     /** Year -> overall rank, the shape the General tab's rank-by-year tiles use. */

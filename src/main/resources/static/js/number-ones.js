@@ -1,176 +1,144 @@
 /*
- * Number Ones page: year and search filters, column sorting and year group rows.
- * Rows are rendered by the server; filters and sort live in the URL.
+ * Number Ones page: search, column sorting, merged cells and the phone list tabs.
+ * Rows are rendered by the server for the picked year; search, sorts and the open list live in the URL and
+ * follow the links to other years.
  */
 (function () {
     const page = document.getElementById('numberOnes');
-    const body = document.getElementById('n1Rows');
-    if (!page || !body) return;
-
-    const MAX_TICKS = 12;
-    const unit = page.dataset.unit || 'week';
-    const rows = Array.from(body.querySelectorAll('tr.n1-row')).map(el => ({
-        el,
-        gender: el.dataset.gender || '',
-        year: el.dataset.year || '',
-        start: el.dataset.start || '',
-        end: el.dataset.end || '',
-        length: Number(el.dataset.length) || 0,
-        run: Number(el.dataset.run) || 0,
-        cumulative: Number(el.dataset.cumulative) || 0,
-        total: Number(el.dataset.total) || 0,
-        title: el.dataset.title || '',
-        artist: el.dataset.artist || '',
-        search: ((el.dataset.title || '') + ' ' + (el.dataset.artist || '')).toLowerCase()
-    }));
-    rows.forEach(row => drawTicks(row));
+    const search = document.getElementById('n1Search');
+    if (!page || !search) return;
 
     const params = new URLSearchParams(location.search);
-    const state = {
-        year: params.get('year') || '',
-        q: params.get('q') || '',
-        sort: params.get('sort') || 'start',
-        dir: params.get('dir') === 'asc' ? 'asc' : 'desc'
-    };
+    const keepLinks = Array.from(page.querySelectorAll('a[data-keep][href]')).map(el => ({ el, href: el.getAttribute('href') }));
+    const paneButtons = Array.from(page.querySelectorAll('[data-pane]'));
+    const cards = Array.from(page.querySelectorAll('[data-list]'));
+    const tables = Array.from(page.querySelectorAll('table[data-table]')).map(readTable);
 
-    const yearSelect = document.getElementById('n1Year');
-    const search = document.getElementById('n1Search');
-    const years = Array.from(new Set(rows.map(row => row.year).filter(Boolean))).sort().reverse();
-    years.forEach(year => yearSelect.add(new Option(year, year)));
-    if (!years.includes(state.year)) state.year = '';
-    yearSelect.value = state.year;
-    search.value = state.q;
+    let list = cards.some(card => card.dataset.list === params.get('list')) ? params.get('list') : cards[0].dataset.list;
+    search.value = params.get('q') || '';
 
-    yearSelect.addEventListener('change', () => {
-        state.year = yearSelect.value;
-        render();
-    });
-    search.addEventListener('input', () => {
-        state.q = search.value.trim();
-        render();
-    });
-    page.querySelectorAll('th [data-sort]').forEach(button => button.addEventListener('click', () => {
-        const key = button.dataset.sort;
-        if (state.sort === key) {
-            state.dir = state.dir === 'desc' ? 'asc' : 'desc';
-        } else {
-            state.sort = key;
-            state.dir = key === 'title' || key === 'artist' ? 'asc' : 'desc';
-        }
-        render();
+    search.addEventListener('input', () => update(tables));
+    paneButtons.forEach(button => button.addEventListener('click', () => {
+        list = button.dataset.pane;
+        update([]);
     }));
+    showActiveYear();
+    update(tables);
 
-    render();
-
-    function drawTicks(row) {
-        const holder = row.el.querySelector('.n1-ticks');
-        if (!holder) return;
-        const count = Math.min(row.length, MAX_TICKS);
-        for (let i = 0; i < count; i++) {
-            const tick = document.createElement('span');
-            tick.className = 'n1-tick';
-            holder.appendChild(tick);
-        }
-        if (row.length > MAX_TICKS) holder.appendChild(document.createTextNode('+' + (row.length - MAX_TICKS)));
+    function readTable(el) {
+        const table = {
+            el,
+            name: el.dataset.table,
+            body: el.tBodies[0],
+            noMatch: el.closest('[data-list]').querySelector('.n1-no-match'),
+            buttons: Array.from(el.querySelectorAll('th [data-sort]')),
+            rows: Array.from(el.tBodies[0].rows).map((row, index) => ({
+                el: row,
+                index,
+                data: row.dataset,
+                search: ((row.dataset.title || '') + ' ' + (row.dataset.artist || '')).toLowerCase()
+            }))
+        };
+        table.sort = parseSort(table, params.get('sort-' + table.name)) || parseSort(table, el.dataset.default);
+        table.buttons.forEach(button => button.addEventListener('click', () => {
+            const key = button.dataset.sort;
+            const ascFirst = 'asc' in button.dataset || 'text' in button.dataset;
+            table.sort = table.sort.key === key ? { key, asc: !table.sort.asc } : { key, asc: ascFirst };
+            update([table]);
+        }));
+        return table;
     }
 
-    function matches(row) {
-        if (state.year && row.year !== state.year) return false;
-        return !state.q || row.search.includes(state.q.toLowerCase());
+    function parseSort(table, value) {
+        const [key, dir] = (value || '').split('.');
+        return table.buttons.some(button => button.dataset.sort === key) ? { key, asc: dir === 'asc' } : null;
     }
 
-    function compare(a, b) {
-        const key = state.sort;
-        const dir = state.dir === 'asc' ? 1 : -1;
-        let result;
-        if (key === 'title' || key === 'artist') {
-            result = a[key].localeCompare(b[key], undefined, { sensitivity: 'base' });
-        } else if (key === 'start' || key === 'end') {
-            result = a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0;
-        } else {
-            result = a[key] - b[key];
-        }
-        if (result !== 0) return result * dir;
-        return a.start < b.start ? 1 : a.start > b.start ? -1 : 0;
-    }
-
-    function render() {
-        const visible = rows.filter(matches).sort(compare);
-        const grouped = state.sort === 'start' || state.sort === 'end';
-        const fragment = document.createDocumentFragment();
-        let currentYear = null;
-        visible.forEach(row => {
-            const year = grouped ? (state.sort === 'end' ? row.end : row.start).slice(0, 4) : null;
-            if (grouped && year !== currentYear) {
-                currentYear = year;
-                fragment.appendChild(yearRow(year, visible.filter(other =>
-                    (state.sort === 'end' ? other.end : other.start).slice(0, 4) === year)));
-            }
-            fragment.appendChild(row.el);
+    function update(changed) {
+        changed.forEach(render);
+        cards.forEach(card => card.classList.toggle('is-open', card.dataset.list === list));
+        paneButtons.forEach(button => {
+            button.classList.toggle('active', button.dataset.pane === list);
+            button.setAttribute('aria-pressed', String(button.dataset.pane === list));
         });
-        body.replaceChildren(fragment);
-
-        document.getElementById('n1NoMatch').hidden = visible.length > 0;
-        document.getElementById('n1Count').textContent = 'Showing ' + visible.length.toLocaleString() + ' of '
-            + rows.length.toLocaleString() + ' runs';
-        updateSortButtons();
         writeUrl();
     }
 
-    function yearRow(year, yearRows) {
-        const male = sum(yearRows, 'male');
-        const female = sum(yearRows, 'female');
-        const all = yearRows.reduce((total, row) => total + row.length, 0);
-        const tr = document.createElement('tr');
-        tr.className = 'n1-year';
-        const td = document.createElement('td');
-        td.colSpan = 9;
-        td.innerHTML = '<div class="n1-year-inner">'
-            + '<span class="n1-year-label"></span>'
-            + '<span class="n1-year-stats"><b class="n1-male-text"></b> male ' + plural(unit, male)
-            + ' &middot; <b class="n1-female-text"></b> female ' + plural(unit, female)
-            + ' &middot; ' + yearRows.length + ' ' + plural('run', yearRows.length) + '</span>'
-            + '<span class="n1-year-bar"><span class="n1-share-male"></span><span class="n1-share-female"></span></span>'
-            + '</div>';
-        td.querySelector('.n1-year-label').textContent = year;
-        const numbers = td.querySelectorAll('.n1-year-stats b');
-        numbers[0].textContent = male;
-        numbers[1].textContent = female;
-        td.querySelector('.n1-year-bar .n1-share-male').style.width = percent(male, all) + '%';
-        td.querySelector('.n1-year-bar .n1-share-female').style.width = percent(female, all) + '%';
-        tr.appendChild(td);
-        return tr;
+    function render(table) {
+        const query = search.value.trim().toLowerCase();
+        const { key, asc } = table.sort;
+        const text = table.buttons.some(button => button.dataset.sort === key && 'text' in button.dataset);
+        const visible = table.rows.filter(row => !query || row.search.includes(query))
+            .sort((a, b) => compare(a.data[key], b.data[key], text) * (asc ? 1 : -1) || a.index - b.index);
+        table.body.replaceChildren(...visible.map(row => row.el));
+        table.noMatch.hidden = visible.length > 0;
+        if (table.name === 'periods') merge(table, visible, key === 'date');
+        table.buttons.forEach(button => {
+            const active = button.dataset.sort === key;
+            button.classList.toggle('is-sorted', active);
+            button.classList.toggle('is-asc', active && asc);
+            button.closest('th').setAttribute('aria-sort', active ? (asc ? 'ascending' : 'descending') : 'none');
+        });
     }
 
-    function updateSortButtons() {
-        page.querySelectorAll('th [data-sort]').forEach(button => {
-            const active = button.dataset.sort === state.sort;
-            button.classList.toggle('sorted', active);
-            button.classList.toggle('asc', active && state.dir === 'asc');
-            button.closest('th').setAttribute('aria-sort', active ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+    function compare(a, b, text) {
+        if (text) return a.localeCompare(b, undefined, { sensitivity: 'base' });
+        if (a && a.includes('-')) return a < b ? -1 : a > b ? 1 : 0; // ISO dates
+        return Number(a === undefined ? -1 : a) - Number(b === undefined ? -1 : b);
+    }
+
+    /* Listed by date, the same item or artist in consecutive periods shares one cell; any other order shows every row */
+    function merge(table, rows, byDate) {
+        table.el.classList.toggle('is-merged', byDate);
+        mergeCells(rows, byDate, 'item', row => row.data.item, block => {
+            const first = block.some(row => 'first' in row.data);
+            block[0].el.querySelectorAll('.n1-no').forEach(number => number.classList.toggle('is-first', first));
+        });
+        mergeCells(rows, byDate, 'artist', row => row.data.artistKey);
+    }
+
+    function mergeCells(rows, byDate, name, keyOf, onBlock) {
+        const blocks = [];
+        rows.forEach((row, i) => {
+            const above = rows[i - 1];
+            const joined = byDate && above && keyOf(above) === keyOf(row)
+                && Math.abs(above.data.seq - row.data.seq) === 1;
+            if (joined) blocks[blocks.length - 1].push(row);
+            else blocks.push([row]);
+        });
+        blocks.forEach(block => {
+            block.forEach((row, i) => row.el.querySelectorAll('[data-merge="' + name + '"]').forEach(cell => {
+                cell.hidden = i > 0;
+                cell.rowSpan = i > 0 ? 1 : block.length;
+            }));
+            if (onBlock) onBlock(block);
         });
     }
 
     function writeUrl() {
-        const next = new URLSearchParams(location.search);
-        const set = (name, value) => value ? next.set(name, value) : next.delete(name);
-        set('year', state.year);
-        set('q', state.q);
-        set('sort', state.sort === 'start' ? '' : state.sort);
-        set('dir', state.sort === 'start' && state.dir === 'desc' ? '' : state.dir);
-        const query = next.toString();
-        history.replaceState(null, '', location.pathname + (query ? '?' + query : ''));
+        const kept = new URLSearchParams();
+        if (search.value.trim()) kept.set('q', search.value.trim());
+        if (list !== cards[0].dataset.list) kept.set('list', list);
+        tables.forEach(table => {
+            const value = table.sort.key + (table.sort.asc ? '.asc' : '.desc');
+            if (value !== table.el.dataset.default) kept.set('sort-' + table.name, value);
+        });
+        const own = new URLSearchParams();
+        ['type', 'year'].forEach(name => {
+            if (params.get(name)) own.set(name, params.get(name));
+        });
+        history.replaceState(null, '', withParams(location.pathname + (own.size ? '?' + own : ''), kept));
+        keepLinks.forEach(link => link.el.setAttribute('href', withParams(link.href, kept)));
     }
 
-    function sum(list, gender) {
-        return list.reduce((total, row) => total + (row.gender === gender ? row.length : 0), 0);
+    function withParams(href, kept) {
+        return kept.size ? href + (href.includes('?') ? '&' : '?') + kept : href;
     }
 
-    function percent(part, whole) {
-        return whole ? 100 * part / whole : 0;
-    }
-
-    function plural(word, count) {
-        return count === 1 ? word : word + 's';
+    /* Phones scroll the years sideways: bring the picked one into view without moving the page */
+    function showActiveYear() {
+        const strip = document.getElementById('n1Years');
+        const active = strip.querySelector('.is-on');
+        if (active) strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
     }
 })();

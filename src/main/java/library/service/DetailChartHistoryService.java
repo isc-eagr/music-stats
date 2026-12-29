@@ -20,10 +20,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -164,68 +162,84 @@ public class DetailChartHistoryService {
     }
 
     /**
-     * Run chart cell: best peak with the weeks (or days) spent there across every entry that reached it,
-     * then how many songs / albums charted and their total time on the chart.
+     * Run chart cell: how many songs / albums charted and their total time on the chart, then how many of them
+     * reached the best peak and the weeks (or days) they spent there together. The page's own item leads with its time.
      */
     private BoardCell runCell(String key, BoardColumn col, String view, List<HitCard> cards, String unit, boolean singleItem) {
         if (cards.isEmpty()) {
             return emptyCell(key, col, view, "Not charted");
         }
         int best = cards.stream().mapToInt(HitCard::peak).min().orElse(0);
-        int atBest = cards.stream().filter(card -> card.peak() == best).mapToInt(card -> intOr(card.atPeak())).sum();
+        List<HitCard> atBest = cards.stream().filter(card -> card.peak() == best).toList();
+        int peakTime = atBest.stream().mapToInt(card -> intOr(card.atPeak())).sum();
         int time = cards.stream().mapToInt(HitCard::total).sum();
-        String shortUnit = "week".equals(unit) ? "wk" : "day";
-        List<BoardStat> stats = new ArrayList<>();
+        BoardStat peakStat = peakTime > 0 ? stat(peakTime, unit) : null;
+        String peakLabel = peakLabel(best, atBest.size(), view, peakTime, unit, singleItem);
         if (singleItem) {
-            stats.add(new BoardStat("", number(time), plural(time, shortUnit) + " on chart"));
-        } else {
-            stats.add(new BoardStat("", number(cards.size()), plural(cards.size(), "songs".equals(view) ? "song" : "album")));
-            stats.add(new BoardStat("", number(time), plural(time, shortUnit)));
+            BoardStat onChart = new BoardStat("", number(time), plural(time, unit) + " on chart");
+            return new BoardCell(key, col.key(), col.tone(), col.key(), view, best, onChart, null, null, peakStat, peakLabel, null);
         }
-        return new BoardCell(key, col.key(), col.tone(), col.key(), view, best, atBest, count(atBest, unit) + " at #" + best, stats, null);
+        return new BoardCell(key, col.key(), col.tone(), col.key(), view, best, stat(cards.size(), itemUnit(view)),
+                stat(time, unit), stat(atBest.size(), itemUnit(view)), peakStat, peakLabel, null);
     }
 
     /**
-     * Seasonal / yearly cell: best placement with how many times it was reached. A single placement names its
-     * period ("Winter 2024", "in 2024"); several count the songs / albums and the periods.
+     * Seasonal / yearly cell: the same counts in seasons / years. A single placement names its
+     * period ("Winter 2024", "2024") instead of counting to one.
      */
     private BoardCell placementCell(String key, BoardColumn col, String view, List<Placement> placements,
                                     boolean seasonal, boolean singleItem) {
         if (placements.isEmpty()) {
             return emptyCell(key, col, view, "Not charted");
         }
+        String unit = seasonal ? "season" : "year";
         int best = placements.stream().mapToInt(Placement::position).min().orElse(0);
-        int atBest = (int) placements.stream().filter(p -> p.position() == best).count();
-        List<BoardStat> stats = new ArrayList<>();
-        if (placements.size() == 1) {
-            stats.add(periodStat(placements.get(0).periodKey(), seasonal));
-        } else {
-            if (!singleItem) {
-                Set<String> items = new HashSet<>();
-                placements.forEach(p -> items.add(p.href() != null ? p.href() : String.valueOf(p.name())));
-                stats.add(new BoardStat("", number(items.size()), plural(items.size(), "songs".equals(view) ? "song" : "album")));
-            }
-            Set<String> periods = new HashSet<>();
-            placements.forEach(p -> periods.add(p.periodKey()));
-            stats.add(new BoardStat("", number(periods.size()), plural(periods.size(), seasonal ? "season" : "year")));
+        List<Placement> atBest = placements.stream().filter(p -> p.position() == best).toList();
+        int peakItems = itemCount(atBest);
+        BoardStat periods = placements.size() == 1
+                ? periodStat(placements.get(0).periodKey(), seasonal)
+                : stat(placements.stream().map(Placement::periodKey).distinct().count(), unit);
+        BoardStat peakStat = stat(atBest.size(), unit);
+        String peakLabel = peakLabel(best, peakItems, view, atBest.size(), unit, singleItem);
+        if (singleItem) {
+            return new BoardCell(key, col.key(), col.tone(), "calendar", view, best, periods, null, null,
+                    placements.size() == 1 ? null : peakStat, peakLabel, null);
         }
-        return new BoardCell(key, col.key(), col.tone(), "calendar", view, best, atBest, count(atBest, "time") + " at #" + best, stats, null);
+        return new BoardCell(key, col.key(), col.tone(), "calendar", view, best, stat(itemCount(placements), itemUnit(view)),
+                periods, stat(peakItems, itemUnit(view)), peakStat, peakLabel, null);
     }
 
-    /** "2024-Winter" reads Winter 2024, "2024" reads in 2024. */
+    /** Different songs / albums among the placements. */
+    private static int itemCount(List<Placement> placements) {
+        return (int) placements.stream().map(p -> p.href() != null ? p.href() : String.valueOf(p.name())).distinct().count();
+    }
+
+    /** "12 songs peaked at #1, 39 weeks there in total"; the page's own item: "Peaked at #1, 9 weeks there in total". */
+    private static String peakLabel(int best, int items, String view, int time, String unit, boolean singleItem) {
+        return (singleItem ? "Peaked" : count(items, itemUnit(view)) + " peaked") + " at #" + best
+                + (time > 0 ? ", " + count(time, unit) + " there in total" : "");
+    }
+
+    private static String itemUnit(String view) {
+        return "songs".equals(view) ? "song" : "album";
+    }
+
+    private static BoardStat stat(long n, String unit) {
+        return new BoardStat("", number(n), plural(n, unit));
+    }
+
+    /** "2024-Winter" reads Winter 2024. */
     private static BoardStat periodStat(String periodKey, boolean seasonal) {
         String[] parts = periodKey == null ? new String[0] : periodKey.split("-");
         if (seasonal && parts.length == 2) {
             return new BoardStat(parts[1], parts[0], "");
         }
-        return new BoardStat(seasonal ? "" : "in", String.valueOf(periodKey), "");
+        return new BoardStat("", String.valueOf(periodKey), "");
     }
 
     private static BoardCell emptyCell(String key, BoardColumn col, String view, String label) {
-        return new BoardCell(key, col.key(), col.tone(), null, view, 0, 0, null, List.of(), label);
+        return new BoardCell(key, col.key(), col.tone(), null, view, 0, null, null, null, null, null, label);
     }
-
-    // ── Spread ──
 
     private static String number(long value) {
         return String.format(java.util.Locale.ENGLISH, "%,d", value);

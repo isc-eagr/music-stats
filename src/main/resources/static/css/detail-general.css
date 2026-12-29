@@ -267,6 +267,15 @@
     padding: 0;
 }
 
+.dt-btn--danger {
+    color: #fca5a5;
+}
+
+.dt-btn--danger:hover {
+    border-color: rgba(248, 113, 113, 0.45);
+    background: rgba(248, 113, 113, 0.12);
+}
+
 .dt-btn--pill {
     height: 34px;
     border-radius: 999px;
@@ -464,6 +473,11 @@
 .dt-profile-actions {
     display: flex;
     gap: 6px;
+}
+
+/* Three buttons still fit beside the title on narrow sidebars */
+.dt-profile-actions .dt-btn:not(.dt-btn--icon) {
+    padding: 0 12px;
 }
 
 .dt-menu {

@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 public class SubGenreService {
@@ -316,131 +315,9 @@ public class SubGenreService {
             CatalogWinningPeriodService.sortByWinningPeriod(subGenres, sortBy, sortDir, SubGenreCardDTO::getName);
         }
 
-        // Fetch top artist/album/song for all subgenres on this page
-        if (!subGenres.isEmpty()) {
-            populateTopItems(subGenres);
-        }
+        TopItems.populate(jdbcTemplate, subGenres, CatalogWinningPeriodService.CatalogAttribute.SUBGENRE);
 
         return subGenres;
-    }
-    
-    /**
-     * Populates the top artist, album, and song for each subgenre in the list.
-     */
-    private void populateTopItems(List<SubGenreCardDTO> subGenres) {
-        List<Integer> subGenreIds = subGenres.stream().map(SubGenreCardDTO::getId).toList();
-        if (subGenreIds.isEmpty()) return;
-
-        String placeholders = String.join(",", subGenreIds.stream().map(id -> "?").toList());
-
-        // Query for top artist per subgenre
-        String topArtistSql =
-            "WITH artist_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) as subgenre_id, " +
-            "        ar.id as artist_id, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) IN (" + placeholders + ") " +
-            "    GROUP BY subgenre_id, ar.id, ar.name, ar.gender_id " +
-            ") " +
-            "SELECT subgenre_id, artist_id, artist_name, gender_id FROM artist_plays WHERE rn = 1";
-
-        List<Object[]> artistResults = jdbcTemplate.query(topArtistSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("subgenre_id"), rs.getInt("artist_id"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            subGenreIds.toArray()
-        );
-
-        // Query for top album per subgenre
-        String topAlbumSql =
-            "WITH album_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) as subgenre_id, " +
-            "        al.id as album_id, " +
-            "        al.name as album_name, " +
-            "        ar.name as artist_name, " +
-            "        ar.gender_id as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE al.id IS NOT NULL AND COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) IN (" + placeholders + ") " +
-            "    GROUP BY subgenre_id, al.id, al.name, ar.name, ar.gender_id " +
-            ") " +
-            "SELECT subgenre_id, album_id, album_name, artist_name, gender_id FROM album_plays WHERE rn = 1";
-
-        List<Object[]> albumResults = jdbcTemplate.query(topAlbumSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("subgenre_id"), rs.getInt("album_id"), rs.getString("album_name"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            subGenreIds.toArray()
-        );
-
-        // Query for top song per subgenre
-        String topSongSql =
-            "WITH song_plays AS ( " +
-            "    SELECT " +
-            "        COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) as subgenre_id, " +
-            "        s.id as song_id, " +
-            "        s.name as song_name, " +
-            "        ar.name as artist_name, " +
-            "        COALESCE(s.override_gender_id, ar.gender_id) as gender_id, " +
-            "        SUM(p.play_count) as play_count, " +
-            "        ROW_NUMBER() OVER (PARTITION BY COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) ORDER BY SUM(p.play_count) DESC) as rn " +
-            "    FROM (SELECT song_id, COUNT(*) AS play_count FROM Play GROUP BY song_id) p " +
-            "    JOIN Song s ON p.song_id = s.id " +
-            "    JOIN Artist ar ON s.artist_id = ar.id " +
-            "    LEFT JOIN Album al ON s.album_id = al.id " +
-            "    WHERE COALESCE(s.override_subgenre_id, COALESCE(al.override_subgenre_id, ar.subgenre_id)) IN (" + placeholders + ") " +
-            "    GROUP BY subgenre_id, s.id, s.name, ar.name, COALESCE(s.override_gender_id, ar.gender_id) " +
-            ") " +
-            "SELECT subgenre_id, song_id, song_name, artist_name, gender_id FROM song_plays WHERE rn = 1";
-
-        List<Object[]> songResults = jdbcTemplate.query(topSongSql, (rs, rowNum) ->
-            new Object[]{rs.getInt("subgenre_id"), rs.getInt("song_id"), rs.getString("song_name"), rs.getString("artist_name"),
-                        rs.getObject("gender_id") != null ? rs.getInt("gender_id") : null},
-            subGenreIds.toArray()
-        );
-
-        Map<Integer, Object[]> artistBySubGenreId = artistResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-        Map<Integer, Object[]> albumBySubGenreId = albumResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-        Map<Integer, Object[]> songBySubGenreId = songResults.stream()
-            .collect(Collectors.toMap(row -> (Integer) row[0], row -> row));
-
-        for (SubGenreCardDTO sg : subGenres) {
-            Object[] artistRow = artistBySubGenreId.get(sg.getId());
-            if (artistRow != null) {
-                sg.setTopArtistId((Integer) artistRow[1]);
-                sg.setTopArtistName((String) artistRow[2]);
-                sg.setTopArtistGenderId((Integer) artistRow[3]);
-            }
-
-            Object[] albumRow = albumBySubGenreId.get(sg.getId());
-            if (albumRow != null) {
-                sg.setTopAlbumId((Integer) albumRow[1]);
-                sg.setTopAlbumName((String) albumRow[2]);
-                sg.setTopAlbumArtistName((String) albumRow[3]);
-                sg.setTopAlbumGenderId((Integer) albumRow[4]);
-            }
-
-            Object[] songRow = songBySubGenreId.get(sg.getId());
-            if (songRow != null) {
-                sg.setTopSongId((Integer) songRow[1]);
-                sg.setTopSongName((String) songRow[2]);
-                sg.setTopSongArtistName((String) songRow[3]);
-                sg.setTopSongGenderId((Integer) songRow[4]);
-            }
-        }
     }
 
     public long countSubGenres(String name, Integer parentGenreId) {

@@ -118,6 +118,8 @@ final class TestDatabaseSupport implements AutoCloseable {
                     organized INTEGER DEFAULT 0,
                     single_cover BLOB,
                     track_number INTEGER,
+                    album_added_date TEXT,
+                    creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """,
@@ -166,9 +168,9 @@ final class TestDatabaseSupport implements AutoCloseable {
                     play_count INTEGER
                 )
                 """,
-                "CREATE TABLE trl_debut (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL)",
-                "CREATE TABLE trl_chart_entry (id INTEGER PRIMARY KEY, debut_id INTEGER NOT NULL, chart_date TEXT NOT NULL, position INTEGER NOT NULL)",
-                "CREATE TABLE vatos_cuntdown_entry (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, chart_date TEXT NOT NULL, position INTEGER NOT NULL, is_close_call INTEGER DEFAULT 0)",
+                "CREATE TABLE trl_debut (id INTEGER PRIMARY KEY, song_title TEXT, artist_name TEXT, retired INTEGER NOT NULL DEFAULT 0, days_on_countdown INTEGER NOT NULL DEFAULT 0, song_id INTEGER)",
+                "CREATE TABLE trl_chart_entry (id INTEGER PRIMARY KEY, debut_id INTEGER, chart_date TEXT NOT NULL, position INTEGER NOT NULL, artist_name TEXT, song_title TEXT)",
+                "CREATE TABLE vatos_cuntdown_entry (id INTEGER PRIMARY KEY, song_id INTEGER, chart_date TEXT NOT NULL, position INTEGER NOT NULL, is_close_call INTEGER DEFAULT 0, artist_name TEXT, song_title TEXT)",
                 """
                 CREATE TABLE billboard_hot100_entry (
                     id INTEGER PRIMARY KEY,
@@ -181,7 +183,31 @@ final class TestDatabaseSupport implements AutoCloseable {
                     song_id INTEGER
                 )
                 """,
-                "CREATE TABLE billboard_hot100_debut (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, debut_week TEXT, peak_position INTEGER, weeks_on_chart INTEGER, weeks_at_peak INTEGER)",
+                """
+                CREATE TABLE billboard_hot100_debut (
+                    id INTEGER PRIMARY KEY,
+                    identity_key TEXT,
+                    matched INTEGER,
+                    song_id INTEGER,
+                    resolved_artist_id INTEGER,
+                    artist_name TEXT,
+                    song_title TEXT,
+                    gender_name TEXT,
+                    debut_week TEXT,
+                    last_week TEXT,
+                    peak_week TEXT,
+                    debut_position INTEGER,
+                    peak_position INTEGER,
+                    weeks_on_chart INTEGER,
+                    weeks_at_peak INTEGER,
+                    weeks_at_top1 INTEGER,
+                    weeks_at_top5 INTEGER,
+                    weeks_at_top10 INTEGER,
+                    weeks_at_top20 INTEGER,
+                    weeks_at_top50 INTEGER,
+                    weeks_at_top100 INTEGER
+                )
+                """,
                 "CREATE TABLE chart_regeneration_pending (period_key TEXT NOT NULL, chart_type TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (period_key, chart_type))",
                 "CREATE TABLE period_chart_review_pending (chart_id INTEGER PRIMARY KEY, created_at TEXT NOT NULL)",
                 "CREATE TABLE saved_filter (page_key TEXT NOT NULL, name TEXT NOT NULL, query TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (page_key, name))",

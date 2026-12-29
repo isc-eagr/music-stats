@@ -82,6 +82,7 @@
                     <section class="dt-card cfg-panel" id="cfgPanel-listens" role="tabpanel" aria-labelledby="cfgTab-listens" data-panel="listens" hidden>
                         <div class="cfg-panel-head">
                             <h2>Album full listens</h2>
+                            <span>Songs added to an album later only count from the day they joined it</span>
                         </div>
                         <div class="cfg-group">
                             <p class="dt-cap">Missing tracks allowed</p>
@@ -111,6 +112,13 @@
                             <div class="cfg-row">
                                 <label for="allowedInterruptingSongs">Unrelated songs allowed</label>
                                 <input id="allowedInterruptingSongs" name="allowedInterruptingSongs" type="number" min="0" max="100" step="1" th:value="${fullListenConfig.allowedInterruptingSongs}">
+                            </div>
+                        </div>
+                        <div class="cfg-group">
+                            <p class="dt-cap">Album comebacks (Timeframes)</p>
+                            <div class="cfg-row">
+                                <label for="albumComebackYears">Years without a full listen</label>
+                                <input id="albumComebackYears" name="albumComebackYears" type="number" min="1" max="50" step="1" th:value="${albumComebackYears}">
                             </div>
                         </div>
                     </section>

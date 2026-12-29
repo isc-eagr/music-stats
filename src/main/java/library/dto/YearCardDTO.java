@@ -5,7 +5,7 @@ package library.dto;
  * Used to display yearly statistics for both listen years (when songs were played)
  * and release years (when songs/albums were released).
  */
-public class YearCardDTO {
+public class YearCardDTO implements TopItemsCard {
     private Integer year;
     private String yearType; // "listen" or "release"
 

@@ -8,7 +8,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.Set;
 
-/** Brings the weekly charts up to date right after a request that writes (import, match, merge, edit). */
+/**
+ * Brings the weekly charts up to date right after a request that writes (import, match, merge, edit), and reports every
+ * request so the full chart check waits until the app is quiet.
+ */
 @Component
 public class WeeklyChartSyncInterceptor implements HandlerInterceptor {
 
@@ -18,6 +21,12 @@ public class WeeklyChartSyncInterceptor implements HandlerInterceptor {
 
     public WeeklyChartSyncInterceptor(WeeklyChartSyncService weeklyChartSyncService) {
         this.weeklyChartSyncService = weeklyChartSyncService;
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        weeklyChartSyncService.noteRequest();
+        return true;
     }
 
     @Override

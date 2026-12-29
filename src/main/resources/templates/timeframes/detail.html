@@ -8,9 +8,9 @@
     <th:block th:replace="~{fragments/navigation :: nav-styles}"></th:block>
     <link rel="stylesheet" th:href="@{/css/detail-general.css(v=15)}">
     <link rel="stylesheet" th:href="@{/css/detail-plays.css(v=3)}">
-    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=26)}">
-    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=5)}">
-    <link rel="stylesheet" th:href="@{/css/timeframe-detail.css(v=15)}">
+    <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=28)}">
+    <link rel="stylesheet" th:href="@{/css/top-lists.css(v=7)}">
+    <link rel="stylesheet" th:href="@{/css/timeframe-detail.css(v=18)}">
     <script defer th:src="@{/js/timeframe-detail.js(v=7)}"></script>
     <script defer th:src="@{/js/mix-table.js(v=2)}"></script>
     <script defer th:src="@{/js/top-lists.js(v=2)}"></script>
@@ -72,7 +72,6 @@
         <div class="cd-head">
             <p class="dt-cap" th:text="'Across the ' + ${#strings.toLowerCase(d.period.typeLabel())}">Across the year</p>
             <div class="cd-head-r">
-                <span class="cd-legend"><i class="is-m"></i>Male<i class="is-f"></i>Female</span>
                 <div class="cd-toggle" role="group" aria-label="Measure">
                     <button th:each="m : ${d.measures()}" type="button" th:classappend="${m.id == 'plays'} ? 'is-on'"
                             th:attr="aria-pressed=${m.id == 'plays'},data-tf-measure=${m.id}" th:text="${m.label}">Plays</button>
@@ -237,68 +236,32 @@
     <!-- Top of the period: mixed lists, bar color = gender -->
     <section th:replace="~{fragments/top-lists :: tops('Top of ' + ${d.name}, ${d.topNote}, ${d.chart}, ${d.tops})}"></section>
 
-    <!-- Number ones: most played album and song per month (years) or week (months and seasons), yearly chart #1s per year (decades) -->
-    <section th:if="${!#lists.isEmpty(d.numberOnes)}" class="dt-card cd-card tf-n1"
-             th:with="decade=${d.period.type == 'decades'},week=${d.period.type == 'months' or d.period.type == 'seasons'}">
-        <div class="cd-head">
-            <p class="dt-cap" th:text="'Number ones by ' + (${decade} ? 'year' : (${week} ? 'week' : 'month'))">Number ones by month</p>
-            <span th:if="${d.numberOnesNote != null}" class="cd-head-note" th:text="${d.numberOnesNote}">8 of 12 song #1s male</span>
-        </div>
-        <div class="tf-n1-row">
-            <div th:each="o : ${d.numberOnes}" class="tf-n1-col">
-                <div class="tf-n1-lbl">
-                    <a th:href="@{${o.href}}" th:text="${o.label}">Jan</a>
-                    <small th:if="${o.plays != null}" class="tf-n1-p dt-num" th:text="${o.plays}">174 plays</small>
-                    <a th:if="${o.chartHref != null}" class="tf-n1-chart" th:href="@{${o.chartHref}}"
-                       th:text="${o.draft} ? 'Chart (draft)' : 'Chart'" th:title="'Yearly chart ' + ${o.label}">Chart</a>
-                </div>
-                <th:block th:replace="~{fragments/detail-sections :: n1(${o.album}, 'Album', ${decade} ? 'No album chart' : 'No album plays')}"></th:block>
-                <th:block th:replace="~{fragments/detail-sections :: n1(${o.song}, 'Song', ${decade} ? 'No song chart' : 'No plays')}"></th:block>
-                <div th:if="${decade}" class="tf-n1-ref">
-                    <p>Most played</p>
-                    <th:block th:replace="~{:: n1ref(${o.playsAlbum}, ${o.album})}"></th:block>
-                    <th:block th:replace="~{:: n1ref(${o.playsSong}, ${o.song})}"></th:block>
-                </div>
-            </div>
-        </div>
-        <p class="cd-note" th:if="${decade}">Covers = each year's chart #1 album and song, with its plays that year. Most played = the year's top by plays, for reference.</p>
-        <p class="cd-note" th:if="${week}" th:text="'Each week counts only its days inside ' + ${d.name} + ', so the first and last can be short.'">Each week counts only its days inside November 2026.</p>
-    </section>
+    <!-- Number ones: a season (years) or year (decades) shows its chart #1s next to its most played. The weekly chart goes by
+         plays, so a week (months and seasons) has one set of covers for both; months have no chart, only their most played. -->
+    <th:block th:if="${!#lists.isEmpty(d.seasonOnes)}">
+        <section th:replace="~{:: ones('Number ones by season', ${d.seasonOnes}, ${d.seasonOnesNote}, 'Seasonal', ${'Covers = #1 album and song on each seasonal chart, with its plays that season. Most played = top by plays in the season, for reference. Winter starts in December of the year before.'})}"></section>
+    </th:block>
+    <th:block th:if="${!#lists.isEmpty(d.numberOnes)}" th:switch="${d.period.type}">
+        <th:block th:case="'years'"><section th:replace="~{:: ones('Most played by month', ${d.numberOnes}, ${d.numberOnesNote}, null, null)}"></section></th:block>
+        <th:block th:case="'decades'"><section th:replace="~{:: ones('Number ones by year', ${d.numberOnes}, ${d.numberOnesNote}, 'Yearly', ${'Covers = #1 album and song on each yearly chart, with its plays that year. Most played = top by plays in the year, for reference.'})}"></section></th:block>
+        <th:block th:case="*"><section th:replace="~{:: ones('Number ones by week (most played)', ${d.numberOnes}, ${d.numberOnesNote}, null, ${'The most played album and song of each full week, so they are also the #1s of its weekly chart. The first and last week count their days outside ' + d.name + ' too.'})}"></section></th:block>
+    </th:block>
 
-    <!-- New vs known: plays of artists first played in the period, of new songs by known artists and of known songs -->
-    <section th:if="${d.newVsKnown != null}" class="dt-card cd-card tf-nk" th:with="nk=${d.newVsKnown},dense=${#lists.size(d.newVsKnown.slices) > 16}">
+    <!-- New vs known: the period's plays by whether the artist or the song was still new on the day of the play -->
+    <section th:if="${!#lists.isEmpty(d.newVsKnown)}" class="dt-card cd-card tf-nk">
         <div class="cd-head">
             <p class="dt-cap">New vs known</p>
-            <span class="cd-head-note" th:text="'new = first ever play inside ' + ${d.name}">new = first ever play inside 2026</span>
+            <span class="cd-head-note">share of plays · as of the day of each play</span>
         </div>
-        <div class="tf-nk-rows">
-            <th:block th:each="r, it : ${nk.rows}">
-                <span class="tf-nk-rl" th:classappend="${it.first} ? 'is-now'" th:text="${r.label}">2026</span>
-                <div class="tf-nk-bar" th:classappend="${it.first} ? 'is-now'">
-                    <span th:each="p : ${r.parts}" th:class="'dt-num is-' + ${p.kind}" th:style="|flex-grow: ${p.pct}|" th:title="${p.title}"
-                          th:text="${p.pct >= 6} ? ${p.share} : ''">10.23%</span>
-                </div>
-            </th:block>
+        <div class="tf-nk-bar">
+            <span th:each="p : ${d.newVsKnown}" th:class="'dt-num is-' + ${p.kind}" th:style="|flex-grow: ${p.pct}|" th:title="${p.title}"
+                  th:text="${p.share}">10.23%</span>
         </div>
-        <div class="tf-nk-kinds">
-            <div th:each="k : ${nk.kinds}" class="cd-tile tf-nk-kind">
-                <span class="tf-nk-l"><i th:class="'is-' + ${k.id}"></i><span th:text="${k.label}">New artists</span></span>
-                <p class="tf-nk-v"><b class="dt-num" th:text="${k.plays}">2,047</b> <span th:text="'plays · ' + ${k.share}">plays · 10.23%</span></p>
-                <small th:if="${k.male != null}" class="cd-male" th:text="${k.male}">1,893 male · 92.48%</small>
-                <small th:text="${k.counts}">166 songs · 87 artists</small>
-                <a th:each="x : ${k.top}" class="tf-cb tf-nk-a" th:href="@{${x.href}}">
-                    <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span th:text="${x.name}">Benja Valencia</span></span>
-                    <b class="dt-num tf-r" th:text="${x.plays}">803</b>
-                </a>
-            </div>
-        </div>
-        <p class="cd-sub tf-gap" th:text="${nk.sliceCaption}">Month by month · share that was new music</p>
-        <div class="tf-nk-cols" th:classappend="${dense} ? 'is-dense'" th:style="|grid-template-columns: repeat(${#lists.size(nk.slices)}, minmax(0, 1fr))|">
-            <th:block th:each="s : ${nk.slices}">
-                <a th:if="${s.href != null}" class="tf-nk-col" th:href="@{${s.href}}" th:title="${s.title}" th:insert="~{:: nkcol(${s})}"></a>
-                <div th:if="${s.href == null}" class="tf-nk-col" th:title="${s.title}" th:insert="~{:: nkcol(${s})}"></div>
-            </th:block>
-        </div>
+        <p class="cd-note tf-nk-key">
+            <span><i class="is-artists"></i>New artists: first play in the last 2 years</span>
+            <span><i class="is-songs"></i>New songs, artists you knew: released in the last 2 years or first play in the last year</span>
+            <span><i class="is-known"></i>Songs you knew</span>
+        </p>
     </section>
 
     <!-- Discoveries: first-ever plays inside the period -->
@@ -335,20 +298,10 @@
         <p class="cd-note" th:if="${d.discoveries.showSince}">Split bar = plays inside the period (solid) vs every play after it (light). Orange = faded right after.</p>
     </section>
 
-    <div class="tf-two" th:if="${!#lists.isEmpty(d.comebacks) or !#lists.isEmpty(d.farewells)}">
-        <section th:if="${!#lists.isEmpty(d.comebacks)}" class="dt-card cd-card tf-back">
-            <div class="cd-head">
-                <p class="dt-cap">Comebacks</p>
-                <span class="cd-head-note" th:text="${d.comebackNote}">back after a year or more away</span>
-            </div>
-            <div class="cd-scroll">
-                <a th:each="x : ${d.comebacks}" class="tf-cb" th:href="@{${x.href}}">
-                    <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span><span th:text="${x.name}">Sky</span><small th:text="${x.sub}">last 07/02/2020</small></span></span>
-                    <span class="tf-gap-l"><i th:style="|width: ${x.gapPx}px|"></i><span th:text="${x.gap}">4.0 yrs</span></span>
-                    <b class="dt-num tf-r" th:text="${x.plays}" th:title="'Plays in ' + ${d.name}">67</b>
-                </a>
-            </div>
-        </section>
+    <div class="tf-two" th:if="${!#lists.isEmpty(d.comebacks.rows) or !#lists.isEmpty(d.albumComebacks.rows) or !#lists.isEmpty(d.songComebacks.rows) or !#lists.isEmpty(d.farewells)}">
+        <th:block th:replace="~{:: comebacks('Artist comebacks', ${d.comebacks}, ${d.name})}"></th:block>
+        <th:block th:replace="~{:: comebacks('Album comebacks', ${d.albumComebacks}, ${d.name})}"></th:block>
+        <th:block th:replace="~{:: comebacks('Song comebacks', ${d.songComebacks}, ${d.name})}"></th:block>
         <section th:if="${!#lists.isEmpty(d.farewells)}" class="dt-card cd-card tf-bye">
             <div class="cd-head">
                 <p class="dt-cap">Farewells</p>
@@ -400,17 +353,52 @@
             <small class="dt-num tf-pm" th:text="${#strings.isEmpty(v.maleCount)} ? '' : ${v.maleCount} + (${dense} ? '' : ' male')">1,510 male</small>
         </div>
     </th:block>
-    <th:block th:fragment="nkcol(s)">
-        <span class="tf-nk-stack"><i th:each="p : ${s.parts}" th:class="'is-' + ${p.kind}" th:style="|flex-grow: ${p.pct}|"></i></span>
-        <b class="dt-num"><th:block th:if="${s.share != null}"><th:block th:text="${#strings.substringBefore(s.share, '.')} + '.'">71.</th:block><wbr><th:block th:text="${#strings.substringAfter(s.share, '.')} + '%'">23%</th:block></th:block><th:block th:if="${s.share == null}">–</th:block></b>
-        <span th:text="${s.label}">Jan</span>
-    </th:block>
     <th:block th:fragment="n1ref(x, main)">
         <a th:if="${x != null}" class="tf-n1-mini" th:href="@{${x.href}}" th:title="${x.name} + ' · ' + ${x.artist} + ' · ' + ${x.plays} + ' plays'">
             <span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span>
-            <span><span th:text="${main != null and main.id == x.id} ? 'Same as chart' : ${x.name}">Provenza</span><small class="dt-num" th:text="${x.plays} + ' plays'">96 plays</small></span>
+            <span><span th:text="${main != null and main.id == x.id} ? 'Same as chart' : ${x.name}">Provenza</span><small class="dt-num" th:text="${x.plays} + (${x.plays == '1'} ? ' play' : ' plays')">96 plays</small></span>
         </a>
     </th:block>
+    <!-- "01-Apr-2013 to 07-Apr-2013" breaks between its dates, never inside one; any other label is one piece -->
+    <th:block th:fragment="dates(text)"><th:block th:if="${#strings.contains(text, ' to ')}"><span th:text="${#strings.substringBefore(text, ' to ')} + ' to'">01-Apr-2013 to</span> <span th:text="${#strings.substringAfter(text, ' to ')}">07-Apr-2013</span></th:block><span th:unless="${#strings.contains(text, ' to ')}" th:text="${text}"></span></th:block>
+    <!-- One Number ones strip: chart = Seasonal / Yearly, null when the covers are the most played -->
+    <section th:fragment="ones(title, list, note, chart, foot)" class="dt-card cd-card tf-n1">
+        <div class="cd-head">
+            <p class="dt-cap" th:text="${title}">Number ones by week</p>
+            <span th:if="${note != null}" class="cd-head-note" th:text="${note}">8 of 12 song #1s male</span>
+        </div>
+        <div class="tf-n1-row">
+            <div th:each="o : ${list}" class="tf-n1-col">
+                <div class="tf-n1-lbl">
+                    <a th:href="@{${o.href}}" th:insert="~{:: dates(${o.label})}"></a>
+                    <small th:if="${o.plays != null}" class="tf-n1-p dt-num" th:text="${o.plays}">360 plays</small>
+                    <a th:if="${o.chartHref != null}" class="tf-n1-chart" th:href="@{${o.chartHref}}"
+                       th:text="${o.draft} ? 'Chart (draft)' : 'Chart'" th:title="${chart} + ' chart ' + ${o.label}">Chart</a>
+                </div>
+                <th:block th:replace="~{fragments/detail-sections :: n1(${o.album}, 'Album', ${chart != null} ? 'No album chart' : 'No album plays')}"></th:block>
+                <th:block th:replace="~{fragments/detail-sections :: n1(${o.song}, 'Song', ${chart != null} ? 'No song chart' : 'No plays')}"></th:block>
+                <div th:if="${chart != null}" class="tf-n1-ref">
+                    <p>Most played</p>
+                    <th:block th:replace="~{:: n1ref(${o.playsAlbum}, ${o.album})}"></th:block>
+                    <th:block th:replace="~{:: n1ref(${o.playsSong}, ${o.song})}"></th:block>
+                </div>
+            </div>
+        </div>
+        <p class="cd-note" th:if="${foot != null}" th:text="${foot}">Covers = #1 on each chart. Most played = the top by plays.</p>
+    </section>
+    <section th:fragment="comebacks(title, c, period)" th:if="${!#lists.isEmpty(c.rows)}" class="dt-card cd-card tf-back">
+        <div class="cd-head">
+            <p class="dt-cap" th:text="${title}">Artist comebacks</p>
+            <span class="cd-head-note" th:text="${c.note}">12 back after 3+ years away · 9 male</span>
+        </div>
+        <div class="cd-scroll">
+            <a th:each="x : ${c.rows}" class="tf-cb" th:href="@{${x.href}}" th:title="${x.name}">
+                <span class="tf-nm"><span th:replace="~{fragments/top-lists :: thumb(${x.img}, ${x.name}, ${x.gender})}"></span><span><span th:text="${x.name}">Sky</span><small th:text="${x.sub}">last 07/02/2020</small></span></span>
+                <span class="tf-gap-l"><i th:style="|width: ${x.gapPx}px|"></i><span th:text="${x.gap}">4.0 yrs</span></span>
+                <b class="dt-num tf-r" th:text="${x.plays}" th:title="'Plays in ' + ${period}">67</b>
+            </a>
+        </div>
+    </section>
     <th:block th:fragment="session(s)">
         <span class="cd-dim dt-num" th:text="${s.range}">11:27 – 13:54</span>
         <span class="tf-ss-bar"><i th:style="|width: ${s.barPct}%|"></i></span>

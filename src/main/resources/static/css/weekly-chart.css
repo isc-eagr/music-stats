@@ -6,6 +6,9 @@
    summary tiles, chart-run panel). Prefix: wk-
    ========================================================================== */
 
+/* The "Jump to" pill selects, shared with the timeframe lists */
+@import url('jump-to.css');
+
 .wk-page {
     padding-bottom: 40px;
 }
@@ -189,38 +192,9 @@
     50% { opacity: 0.3; }
 }
 
-.wk-jump {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
 /* Jump to sits under the date, inside the period header */
 .wk-week .wk-jump {
     margin-top: 8px;
-}
-
-.wk-jump select {
-    min-width: 0;
-    min-height: 36px;
-    padding: 0 30px 0 12px;
-    border: 1px solid var(--co-line);
-    border-radius: 999px;
-    background: var(--co-fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px;
-    color: #f4f4f5;
-    font-size: 13px;
-    font-weight: 600;
-    appearance: none;
-    -webkit-appearance: none;
-}
-
-.wk-jump select:hover {
-    border-color: #3f3f46;
-}
-
-.wk-jump select:focus {
-    border-color: #3f3f46;
-    box-shadow: 0 0 0 3px rgba(190, 242, 100, 0.12);
 }
 
 /* ── Summary strip: #1 entry + male share ── */

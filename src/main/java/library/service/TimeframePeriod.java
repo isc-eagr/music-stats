@@ -92,6 +92,16 @@ public record TimeframePeriod(String type, String key, LocalDate from, LocalDate
         };
     }
 
+    /**
+     * The period of {@code type} holding the date picked on a list's "Jump to": a day past the month's end means its
+     * last day, and a date still to come means {@code today}.
+     */
+    public static TimeframePeriod picked(String type, int year, int month, int day, LocalDate today) {
+        YearMonth ym = YearMonth.of(year, month);
+        LocalDate date = ym.atDay(Math.min(day, ym.lengthOfMonth()));
+        return of(type, date.isAfter(today) ? today : date);
+    }
+
     static LocalDate firstMonday(int year) {
         return LocalDate.of(year, 1, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
     }

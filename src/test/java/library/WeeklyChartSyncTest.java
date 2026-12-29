@@ -15,10 +15,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
@@ -269,6 +272,28 @@ class WeeklyChartSyncTest {
             assertThat(chartService.getSongWeeklyChartStats(version).getTotalWeeks()).isEqualTo(3);
             assertThat(chartService.getSongChartRun(version, "2024-W30").getWeeks()).hasSize(3).allMatch(week -> Integer.valueOf(1).equals(week.getPosition()));
         }
+    }
+
+    @Test
+    void fullCheckWaitsForAQuietAppAndRunsOnceADay() {
+        Instant start = Instant.now();
+        sync.noteRequest();
+        assertThat(sync.runFullCheckWhenQuiet(start.plus(Duration.ofMinutes(5)))).isFalse();
+
+        Instant quiet = start.plus(Duration.ofMinutes(11));
+        assertThat(sync.runFullCheckWhenQuiet(quiet)).isTrue();
+        assertThat(sync.syncAllCharts()).isZero();
+        assertThat(sync.runFullCheckWhenQuiet(quiet.plus(Duration.ofHours(23)))).isFalse();
+        assertThat(sync.runFullCheckWhenQuiet(quiet.plus(Duration.ofHours(25)))).isTrue();
+    }
+
+    @Test
+    void fullCheckRunsADayLateWhenTheAppIsNeverQuiet() {
+        // A request still to come keeps the app busy the whole time
+        Instant start = Instant.now();
+        ReflectionTestUtils.setField(sync, "lastRequest", start.plus(Duration.ofDays(3)));
+        assertThat(sync.runFullCheckWhenQuiet(start.plus(Duration.ofHours(23)))).isFalse();
+        assertThat(sync.runFullCheckWhenQuiet(start.plus(Duration.ofHours(25)))).isTrue();
     }
 
     @Test

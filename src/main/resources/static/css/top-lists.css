@@ -93,9 +93,10 @@
 .tf-n1-it.is-empty .tf-im { opacity: 0.5; }
 .tf-n1-it.is-empty small::after { content: "\00a0"; display: block; font-size: 12px; margin-top: 2px; }   /* the missing name's line */
 .tf-n1-k { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9ca3af; }
-/* A week's plays sit under its dates, which can span two months */
-.tf-n1-lbl:has(.tf-n1-p) { flex-wrap: wrap; gap: 0; }
-.tf-n1-p { flex: 0 0 100%; font-size: 11px; font-weight: 500; color: #9ca3af; }
+/* A week is two dates: it breaks between them, never inside one */
+.tf-n1-lbl a span { white-space: nowrap; }
+.tf-n1-lbl:has(.tf-n1-p) { flex-direction: column; gap: 0; }
+.tf-n1-p { font-size: 11px; font-weight: 500; color: #9ca3af; }
 
 /* Larger image on hover: one floating box for the page, sized to the image's own proportions and placed beside the
    thumbnail by js/top-lists.js, so it shows the whole picture uncropped. */

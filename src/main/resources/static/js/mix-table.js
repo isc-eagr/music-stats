@@ -1,6 +1,6 @@
 /* The Mix card (fragments/detail-sections :: mix) on the catalog and timeframe detail pages: one panel per catalog,
-   Plays / Time / All keeps one measure's columns or every column (the card's data-show, read by the CSS) and lights
-   up the hero box of the measure shown, and every
+   the Show buttons keep one measure's columns, every column or only the shares (the card's data-show, read by the CSS)
+   and light up the hero box of the measure shown, and every
    header sorts its table, numbers by data-v (largest first on the first click), names A to Z first. */
 (function () {
     'use strict';

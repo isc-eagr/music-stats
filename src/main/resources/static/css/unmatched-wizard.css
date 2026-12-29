@@ -495,7 +495,12 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.uw-fb[hidden] { display: none; }
+
 .uw-fb:focus-within { border-color: var(--uw-tintb); }
+
+/* Date fields: beat the app-wide flatpickr input rule (global.css), which uses !important */
+.unmatched-modal .uw-fb input.flatpickr-input { background: rgba(0, 0, 0, 0.35) !important; }
 
 .uw-fb-l {
     display: block;

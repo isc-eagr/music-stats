@@ -21,7 +21,7 @@ public class ConsistencyRankService {
     public enum Catalog {
         ARTISTS("s.artist_id", "JOIN Artist ar ON ar.id = st.id", "ar.gender_id"),
         ALBUMS("s.album_id", "JOIN Album item ON item.id = st.id JOIN Artist ar ON ar.id = item.artist_id", "ar.gender_id"),
-        SONGS("COALESCE(se.entry_id, s.id)", "JOIN Song item ON item.id = CASE WHEN st.id = :entry THEN :id ELSE st.id END JOIN Artist ar ON ar.id = item.artist_id",
+        SONGS("s.id", "JOIN Song item ON item.id = CASE WHEN st.id = :entry THEN :id ELSE st.id END JOIN Artist ar ON ar.id = item.artist_id",
                 "COALESCE(item.override_gender_id, ar.gender_id)");
 
         private final String key;
@@ -84,20 +84,15 @@ public class ConsistencyRankService {
                  .append(",\n           CASE WHEN ").append(catalog.genderId).append(" IS NOT NULL THEN ROW_NUMBER() OVER (PARTITION BY ")
                  .append(catalog.genderId).append(" ORDER BY ").append(order).append(") END AS ").append(period[1]).append("_grank");
         }
+        // Linked songs are the only ones counted across versions, so everything else skips that step
+        boolean linked = catalog == Catalog.SONGS && !versions.entryBySong().isEmpty();
+        String stats = linked
+                ? stats(catalog.key, "", "AND s.id NOT IN (SELECT song_id FROM song_entry)") + "\nUNION ALL\n"
+                        + stats("se.entry_id", "JOIN song_entry se ON se.song_id = s.id", "")
+                : stats(catalog.key, "", "");
         return """
             WITH %5$s, stats AS MATERIALIZED (
-                SELECT %1$s AS id,
-                       COUNT(DISTINCT DATE(p.play_date)) AS d,
-                       COUNT(DISTINCT strftime('%%Y-%%W', p.play_date)) AS w,
-                       COUNT(DISTINCT strftime('%%Y-%%m', p.play_date)) AS m,
-                       COUNT(DISTINCT strftime('%%Y', p.play_date)) AS y,
-                       MIN(p.play_date) AS first_play,
-                       COUNT(*) AS plays
-                FROM Play p
-                JOIN Song s ON s.id = p.song_id
-                LEFT JOIN song_entry se ON se.song_id = s.id
-                WHERE %1$s IS NOT NULL AND p.play_date IS NOT NULL
-                GROUP BY %1$s
+                %1$s
             ), ranked AS (
                 SELECT st.id, %3$s AS gender_id%4$s
                 FROM stats st
@@ -107,6 +102,23 @@ public class ConsistencyRankService {
             FROM ranked
             LEFT JOIN Gender g ON g.id = ranked.gender_id
             WHERE ranked.id = ?
-            """.formatted(catalog.key, catalog.artistJoin, catalog.genderId, ranks, versions.cte());
+            """.formatted(stats, catalog.artistJoin, catalog.genderId, ranks, versions.cte());
+    }
+
+    /** Periods with plays, first play and plays per item. */
+    private static String stats(String key, String join, String condition) {
+        return """
+            SELECT %1$s AS id,
+                   COUNT(DISTINCT DATE(p.play_date)) AS d,
+                   COUNT(DISTINCT strftime('%%Y-%%W', p.play_date)) AS w,
+                   COUNT(DISTINCT strftime('%%Y-%%m', p.play_date)) AS m,
+                   COUNT(DISTINCT strftime('%%Y', p.play_date)) AS y,
+                   MIN(p.play_date) AS first_play,
+                   COUNT(*) AS plays
+            FROM Play p
+            JOIN Song s ON s.id = p.song_id
+            %2$s
+            WHERE %1$s IS NOT NULL AND p.play_date IS NOT NULL %3$s
+            GROUP BY %1$s""".formatted(key, join, condition);
     }
 }

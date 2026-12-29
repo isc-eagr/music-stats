@@ -6,6 +6,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -30,7 +34,7 @@ class AutomationIntervalSecondsTest {
     }
 
     private AppConfigService newConfigService() {
-        AppConfigService service = new AppConfigService(jdbc, false, "vatito", "", 600, 20, 0, 23);
+        AppConfigService service = new AppConfigService(jdbc, false, "vatito", 600, 20, 0, 23);
         service.initialize();
         return service;
     }
@@ -61,6 +65,23 @@ class AutomationIntervalSecondsTest {
         assertThat(saved.intervalSeconds()).isEqualTo(45);
         assertThat(saved.intervalInMinutes()).isFalse();
         assertThat(saved.intervalDisplayValue()).isEqualTo(45);
+    }
+
+    @Test
+    void apiKeyComesOnlyFromTheConfigPageAndSurvivesARestart() throws Exception {
+        AppConfigService service = newConfigService();
+        AppConfigService.AutomationConfig current = service.getAutomationConfig();
+        assertThat(current.apiKey()).isEmpty();
+
+        service.updateAutomationConfig(new AppConfigService.AutomationConfig(
+                current.enabled(), current.account(), "key-from-config-page", current.intervalSeconds(),
+                current.importLogLimit(), current.startHour(), current.endHour()));
+        assertThat(newConfigService().getAutomationConfig().apiKey()).isEqualTo("key-from-config-page");
+
+        // The repo is public, so the settings files must not carry a key
+        for (String file : List.of("application.properties", "application-dev.properties")) {
+            assertThat(Files.readString(Path.of("src/main/resources", file))).doesNotContainPattern("(?i)api-?key\\s*=");
+        }
     }
 
     @Test

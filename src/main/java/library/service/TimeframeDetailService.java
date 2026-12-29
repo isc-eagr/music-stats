@@ -10,11 +10,11 @@ import library.service.CatalogDetailService.Rhythm;
 import library.service.CatalogDetailService.Stream;
 import library.service.TopLists.TopColumn;
 import library.util.CoverUrls;
-import library.util.LegacyPlays;
 import library.util.MeasureColors;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
@@ -37,13 +37,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * Detail page of a timeframe (day, week, month, season, year, decade). Same layout as the catalog detail pages,
  * with sections that only make sense for a period: who won each slice, streaks, sessions and runs, new vs known, discoveries,
- * comebacks and farewells. Each section adapts its step and thresholds to the period type.
+ * comebacks and farewells. Each section adapts its step to the period type.
  */
 @Service
 public class TimeframeDetailService {
@@ -54,6 +58,8 @@ public class TimeframeDetailService {
     static final int RUN_MIN = 8;
     private static final int TOP_SIZE = 50;
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    /** Dates of the Number ones weeks: 01-Apr-2013. */
+    private static final DateTimeFormatter DAY_MONTH_NAME = DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
     private static final Map<String, List<String>> STEPS = Map.of(
             "decades", List.of("years"), "years", List.of("months", "weeks"), "seasons", List.of("weeks"),
@@ -62,8 +68,8 @@ public class TimeframeDetailService {
             "decades", List.of("years", "months", "weeks"), "years", List.of("months", "weeks", "days"),
             "seasons", List.of("months", "weeks", "days"), "months", List.of("weeks", "days"),
             "weeks", List.of("days", "sessions"), "days", List.of("sessions", "hours"));
-    private static final Map<String, Integer> COMEBACK_DAYS = Map.of(
-            "decades", 730, "years", 365, "seasons", 182, "months", 182, "weeks", 90, "days", 90);
+    /** An artist or song played again after at least this many years without a play is a comeback, on every period type (albums: Config page). */
+    private static final int COMEBACK_YEARS = 3;
     /** The Mix tabs (Release years follow them) and the river's breakdowns, in this order. */
     private static final List<Dimension> MIX_DIMS = List.of(Dimension.GENRE, Dimension.LANGUAGE, Dimension.ETHNICITY, Dimension.COUNTRY);
     /** The river gives the period's most played values a band each; the rest is folded into Other. */
@@ -106,15 +112,16 @@ public class TimeframeDetailService {
      */
     public record Discoveries(String note, boolean showSince, List<Discovery> artists, List<Discovery> songs, long[] newBy) {}
     public record Comeback(String name, String gender, String sub, String gap, int gapPx, String plays, String href, String img) {}
+    /** The longest absences first, up to the list size; {@code note} counts every comeback of the period. */
+    public record Comebacks(String note, List<Comeback> rows) {}
     public record Farewell(String name, String gender, String sub, String lifetime, String href, String img) {}
     public record DateBar(String label, int height, int malePct, boolean self, String href, String title) {}
     /** A #1 artist ({@code artist} null), album or song: {@code gender} is m / f / o, {@code plays} its plays in the slice. */
     public record Leader(int id, String name, String artist, String plays, String gender, String href, String img) {}
     /**
-     * One slice of the Number ones strip. On a year: a month and its most played album and song. On a month or season: a
-     * week (only its days inside the period) and the same, with the {@code plays} it had. On a decade: a year,
-     * its yearly chart #1s ({@code album} / {@code song}, null when not charted) and its most played album and song
-     * for reference ({@code playsAlbum} / {@code playsSong}).
+     * One slice of a Number ones strip. A month or week: {@code album} / {@code song} are its most played, and a week also
+     * has all its {@code plays} (the weekly chart goes by plays, so they are its #1s too). A season or year: its seasonal /
+     * yearly chart #1s, null when not charted, with its most played in {@code playsAlbum} / {@code playsSong}.
      */
     public record NumberOne(String label, String href, String plays, String chartHref, boolean draft, Leader album, Leader song,
                             Leader playsAlbum, Leader playsSong) {}
@@ -134,8 +141,9 @@ public class TimeframeDetailService {
                          List<Standing> standing, List<HeroBar> bars, List<MixTab> mix, String mixCompare,
                          List<River> rivers, List<Tally> tallies, List<Step> steps, List<Segment> sessionStrip,
                          Streaks streaks, Sessions sessions, String topNote, ChartLink chart, List<TopColumn> tops,
-                         List<NumberOne> numberOnes, String numberOnesNote, NewVsKnown.Card newVsKnown, Discoveries discoveries, List<Comeback> comebacks,
-                         String comebackNote, List<Farewell> farewells,
+                         List<NumberOne> numberOnes, String numberOnesNote,
+                         List<NumberOne> seasonOnes, String seasonOnesNote, List<NewVsKnown.Part> newVsKnown, Discoveries discoveries, Comebacks comebacks,
+                         Comebacks albumComebacks, Comebacks songComebacks, List<Farewell> farewells,
                          String peersCaption, String peersNote, List<PeerRow> byPlays, List<PeerRow> byMale, List<DateBar> sameDate,
                          Rhythm rhythm, boolean showWeek, boolean showMonth, long plays, boolean inProgress) {
         /** The measures of the Across card and Mix over time, as The Mix names them. */
@@ -144,10 +152,22 @@ public class TimeframeDetailService {
         }
     }
 
+    /**
+     * Album comebacks are worked out while the rest of the page is built, so the page does not wait for them (SQLite WAL
+     * allows concurrent readers). A single shared connection (tests, benchmark tools) does one thing after the other.
+     */
+    private static final ExecutorService ALBUM_COMEBACK_EXECUTOR = Executors.newFixedThreadPool(2, task -> {
+        Thread thread = new Thread(task, "album-comebacks");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final JdbcTemplate jdbcTemplate;
+    private final Executor albumComebackExecutor;
 
     public TimeframeDetailService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+        this.albumComebackExecutor = jdbcTemplate.getDataSource() instanceof SingleConnectionDataSource ? Runnable::run : ALBUM_COMEBACK_EXECUTOR;
     }
 
     private AppConfigService appConfigService;
@@ -158,6 +178,14 @@ public class TimeframeDetailService {
         this.appConfigService = appConfigService;
     }
 
+    private AlbumFullListenCalculator fullListenCalculator;
+
+    /** Optional like the config: without both there are no album comebacks. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFullListenCalculator(AlbumFullListenCalculator fullListenCalculator) {
+        this.fullListenCalculator = fullListenCalculator;
+    }
+
     /** "Combine linked songs" on: a linked group counts as one song, as on the Songs list. */
     private boolean combineLinkedSongs() {
         return appConfigService != null && appConfigService.isCombineLinkedSongsEnabled();
@@ -165,7 +193,7 @@ public class TimeframeDetailService {
 
     /** One play with what every section needs; {@code edge} plays (the hours around the period) only extend sessions. */
     private record P(LocalDateTime at, int song, int artist, Integer album, long len, int gender, int artistGender,
-                     Map<Dimension, String> keys, String released, boolean edge) {
+                     Map<Dimension, String> keys, String released, boolean remix, boolean edge) {
         LocalDate day() {
             return at.toLocalDate();
         }
@@ -190,8 +218,9 @@ public class TimeframeDetailService {
         LocalDate last = inProgress ? today : period.to();
         long elapsed = ChronoUnit.DAYS.between(period.from(), last) + 1;
 
-        List<P> all = plays(period);
+        List<P> all = plays(period.from(), period.to());
         List<P> rows = all.stream().filter(p -> !p.edge).toList();
+        CompletableFuture<Comebacks> albumComebacks = CompletableFuture.supplyAsync(() -> albumComebacks(period, rows), albumComebackExecutor);
         Map<LocalDate, long[]> daily = daily();
         Map<Dimension, Map<String, String>> names = lookupNames();
         Map<Integer, Integer> genderIds = genderIds();
@@ -290,13 +319,13 @@ public class TimeframeDetailService {
         List<TopColumn> tops = tops(rows, artistNames, links);
         String topNote = TopLists.maleNote(tops.get(0));
         List<NumberOne> numberOnes = numberOnes(period, rows, last);
+        List<NumberOne> seasonOnes = "years".equals(type) ? seasonOnes(period, rows, last) : List.of();
 
-        String firstStep = STEPS.get(type).get(0);
-        NewVsKnown.Card newVsKnown = rows.isEmpty() ? null : newVsKnown(period, rows, firstStep, slices(period, firstStep, last), compName,
-                comparison, before, songKey, artistNames);
+        List<NewVsKnown.Part> newVsKnown = newVsKnown(rows, songKey);
 
         Discoveries discoveries = discoveries(period, rows, life, inside, artistNames, inProgress);
-        List<Comeback> comebacks = comebacks(period, life, inside, firstInside, artistNames);
+        Comebacks comebacks = artistComebacks(period, life, inside, firstInside, artistNames);
+        Comebacks songComebacks = songComebacks(period, rows, songKey);
         List<Farewell> farewells = inProgress ? List.of() : farewells(period, life, artistNames, today);
 
         // Peers of the same type (same season for seasons) from the daily totals
@@ -350,18 +379,20 @@ public class TimeframeDetailService {
         return Optional.of(new Detail(period, period.name(), eyebrow, sub, theme, capitalize(type), prevLink, nextLink,
                 partOf(period), "days".equals(type) ? "Same date" : "Contains", contains(period, daily, today),
                 standing, bars, mix, "vs " + compName, rivers, tallies, steps, strip, streaks, sessionCard, topNote, chartLink(period), tops,
-                numberOnes, numberOnesNote(numberOnes), newVsKnown, discoveries, comebacks, comebackNote(type), farewells, peersCaption,
-                peersNote, trim(byPlays), trim(byMale), sameDate, rhythm, showWeek, showMonth, plays, inProgress));
+                numberOnes, numberOnesNote(numberOnes, "years".equals(type)), seasonOnes, numberOnesNote(seasonOnes, false), newVsKnown, discoveries, comebacks, albumComebacks.join(), songComebacks, farewells,
+                peersCaption, peersNote, trim(byPlays), trim(byMale), sameDate, rhythm, showWeek, showMonth, plays, inProgress));
     }
 
     // ── Data ──
 
-    private List<P> plays(TimeframePeriod period) {
+    /** The plays between two days (inclusive), plus the {@code edge} ones around them. */
+    private List<P> plays(LocalDate from, LocalDate to) {
         String keys = String.join(", ", java.util.Arrays.stream(Dimension.values()).map(d -> d.songExpr + " AS k_" + d.param).toList());
-        LocalDateTime start = period.from().atStartOfDay(), end = period.to().plusDays(1).atStartOfDay();
+        LocalDateTime start = from.atStartOfDay(), end = to.plusDays(1).atStartOfDay();
         LocalDateTime headFrom = start.minusHours(6), tailTo = end.plusHours(6);
         return jdbcTemplate.query("SELECT p.play_date AS d, s.id AS sid, s.artist_id AS aid, s.album_id AS alid,"
-                + " COALESCE(s.length_seconds, 0) AS len, gn.name AS gname, ag.name AS agname, " + CatalogFilters.RELEASE_EXPR + " AS released, " + keys
+                + " COALESCE(s.length_seconds, 0) AS len, gn.name AS gname, ag.name AS agname, " + CatalogFilters.RELEASE_EXPR + " AS released,"
+                + " s.name IS NULL OR LOWER(s.name) LIKE '%remix%' AS remix, " + keys
                 + " FROM Play p JOIN Song s ON s.id = p.song_id JOIN Artist ar ON ar.id = s.artist_id"
                 + " LEFT JOIN Album al ON al.id = s.album_id"
                 + " LEFT JOIN Gender gn ON gn.id = COALESCE(s.override_gender_id, ar.gender_id)"
@@ -374,11 +405,11 @@ public class TimeframeDetailService {
                     Integer albumId = rs.wasNull() ? null : album;
                     boolean edge = at.isBefore(start) || !at.isBefore(end);
                     return new P(at, rs.getInt("sid"), rs.getInt("aid"), albumId, rs.getLong("len"),
-                            CatalogDetailService.bucket(rs.getString("gname")), CatalogDetailService.bucket(rs.getString("agname")), k, rs.getString("released"), edge);
+                            CatalogDetailService.bucket(rs.getString("gname")), CatalogDetailService.bucket(rs.getString("agname")), k, rs.getString("released"), rs.getBoolean("remix"), edge);
                 }, sqlTime(headFrom), sqlTime(tailTo));
     }
 
-    /** Plays, male plays, female plays and seconds per day, over every play ever (the initial load day left out). */
+    /** Plays, male plays, female plays and seconds per day, over every play ever. */
     private Map<LocalDate, long[]> daily() {
         Map<LocalDate, long[]> out = new TreeMap<>();
         jdbcTemplate.query("SELECT SUBSTR(p.play_date, 1, 10) AS d, gn.name AS gname, COUNT(*) AS n,"
@@ -386,7 +417,7 @@ public class TimeframeDetailService {
                 + " JOIN Artist ar ON ar.id = s.artist_id LEFT JOIN Gender gn ON gn.id = COALESCE(s.override_gender_id, ar.gender_id)"
                 + " WHERE p.play_date IS NOT NULL GROUP BY 1, 2", (RowCallbackHandler) rs -> {
                     String d = rs.getString("d");
-                    if (d == null || d.length() < 10 || d.equals(LegacyPlays.INITIAL_LOAD_DAY)) return;
+                    if (d == null || d.length() < 10) return;
                     LocalDate day;
                     try {
                         day = LocalDate.parse(d);
@@ -885,7 +916,6 @@ public class TimeframeDetailService {
         List<Session> out = new ArrayList<>();
         List<P> current = new ArrayList<>();
         for (P p : all) {
-            if (p.at.toLocalDate().toString().equals(LegacyPlays.INITIAL_LOAD_DAY)) continue;
             if (!current.isEmpty() && ChronoUnit.MINUTES.between(current.get(current.size() - 1).at, p.at) > SESSION_GAP_MINUTES) {
                 close(current, period, out);
                 current = new ArrayList<>();
@@ -1009,8 +1039,8 @@ public class TimeframeDetailService {
     // ── Number ones ──
 
     /**
-     * The #1 album and song of each month of a year (each week of a month or season) by plays, or of each year of a decade by its yearly chart, with the
-     * most played album and song of that year for reference. Other period types have no strip.
+     * The most played album and song of each month of a year or each whole week of a month or season, or the yearly chart
+     * #1s of each year of a decade next to its most played. Other period types have no strip.
      */
     private List<NumberOne> numberOnes(TimeframePeriod period, List<P> rows, LocalDate last) {
         String step = switch (period.type()) {
@@ -1020,7 +1050,41 @@ public class TimeframeDetailService {
             default -> null;
         };
         if (step == null) return List.of();
-        boolean decade = "decades".equals(period.type());
+        List<TimeframePeriod> children = period.children(step).stream().filter(c -> !c.from().isAfter(last)).toList();
+        return numberOnes(period, step, children, withDaysAround(period, rows, children));
+    }
+
+    /**
+     * The seasonal chart #1s of the seasons a year names, with the most played of each; empty without any chart.
+     */
+    private List<NumberOne> seasonOnes(TimeframePeriod year, List<P> rows, LocalDate last) {
+        // The year's own December opens the next year's Winter
+        List<TimeframePeriod> seasons = year.children("seasons").stream()
+                .filter(c -> year.contains(c.to()) && !c.from().isAfter(last)).toList();
+        List<NumberOne> out = numberOnes(year, "seasons", seasons, withDaysAround(year, rows, seasons));
+        return out.stream().allMatch(o -> o.chartHref() == null) ? List.of() : out;
+    }
+
+    /** The period's plays plus those of the days its first and last slice have outside it (a cut week, Winter's December). */
+    private List<P> withDaysAround(TimeframePeriod period, List<P> rows, List<TimeframePeriod> slices) {
+        if (slices.isEmpty()) return rows;
+        LocalDate from = slices.get(0).from(), to = slices.get(slices.size() - 1).to();
+        List<P> out = new ArrayList<>();
+        if (from.isBefore(period.from())) plays(from, period.from().minusDays(1)).stream().filter(p -> !p.edge).forEach(out::add);
+        out.addAll(rows);
+        if (to.isAfter(period.to())) plays(period.to().plusDays(1), to).stream().filter(p -> !p.edge).forEach(out::add);
+        return out;
+    }
+
+    private List<NumberOne> numberOnes(TimeframePeriod period, String step, List<TimeframePeriod> children, List<P> rows) {
+        // The chart each step has; months have none
+        String chartType = switch (step) {
+            case "weeks" -> "weekly";
+            case "seasons" -> "seasonal";
+            case "years" -> "yearly";
+            default -> null;
+        };
+        boolean week = "weeks".equals(step);
 
         // Plays per slice; rows come in play order and ties keep the first played, as in the Top of lists. A linked
         // group counts as one song with "Combine linked songs" on, shown as its most played version in that slice.
@@ -1036,7 +1100,6 @@ public class TimeframeDetailService {
             songPlays.computeIfAbsent(k, x -> new LinkedHashMap<>()).computeIfAbsent(songKey.applyAsInt(p.song), x -> new LinkedHashMap<>())
                     .merge(p.song, 1L, Long::sum);
         }
-        List<TimeframePeriod> children = period.children(step).stream().filter(c -> !c.from().isAfter(last)).toList();
         Map<String, long[]> topAlbum = new HashMap<>(), topSong = new HashMap<>();
         for (TimeframePeriod c : children) {
             long[] album = best(albumPlays.getOrDefault(c.key(), Map.of()));
@@ -1049,14 +1112,14 @@ public class TimeframeDetailService {
             if (song != null) topSong.put(c.key(), song);
         }
 
-        // Yearly chart #1s of a decade: {id, plays that year, finalized}, the lowest entry id on a shared #1. Plays come
-        // from the year itself, since hand-made yearly charts store none (a linked group counts all its versions).
+        // Chart #1s: {id, plays, finalized}, the lowest entry id on a shared #1. Plays come from the slice itself, since
+        // hand-made seasonal and yearly charts store none (a linked group counts all its versions).
         Map<String, long[]> chartAlbum = new HashMap<>(), chartSong = new HashMap<>();
-        if (decade && !children.isEmpty()) {
+        if (chartType != null && !children.isEmpty()) {
             String keys = children.stream().map(c -> "'" + c.key() + "'").collect(Collectors.joining(","));
             jdbcTemplate.query("SELECT ch.chart_type AS t, ch.period_key AS k, ch.is_finalized AS fin, e.song_id AS sid,"
                     + " e.album_id AS alid FROM Chart ch JOIN ChartEntry e ON e.chart_id = ch.id AND e.position = 1"
-                    + " WHERE ch.period_type = 'yearly' AND ch.period_key IN (" + keys + ") ORDER BY e.id", (RowCallbackHandler) rs -> {
+                    + " WHERE ch.period_type = '" + chartType + "' AND ch.period_key IN (" + keys + ") ORDER BY e.id", (RowCallbackHandler) rs -> {
                         boolean album = "album".equals(rs.getString("t"));
                         int id = rs.getInt(album ? "alid" : "sid");
                         if (rs.wasNull()) return;
@@ -1068,6 +1131,14 @@ public class TimeframeDetailService {
                     });
         }
 
+        // The chart #1 is also the most played when it has as many plays: the chart breaks ties its own way and may show
+        // another version of a linked song
+        chartAlbum.forEach((k, v) -> topAlbum.computeIfPresent(k, (x, top) ->
+                albumPlays.get(k).getOrDefault((int) v[0], 0L) == top[1] ? new long[]{v[0], top[1]} : top));
+        chartSong.forEach((k, v) -> topSong.computeIfPresent(k, (x, top) ->
+                songPlays.get(k).getOrDefault(songKey.applyAsInt((int) v[0]), Map.of()).values().stream().mapToLong(Long::longValue).sum() == top[1]
+                        ? new long[]{v[0], top[1]} : top));
+
         Set<Integer> albumIds = new HashSet<>(), songIds = new HashSet<>();
         for (Map<String, long[]> m : List.of(topAlbum, chartAlbum)) m.values().forEach(v -> albumIds.add((int) v[0]));
         for (Map<String, long[]> m : List.of(topSong, chartSong)) m.values().forEach(v -> songIds.add((int) v[0]));
@@ -1077,29 +1148,19 @@ public class TimeframeDetailService {
         for (TimeframePeriod c : children) {
             Leader album = leader(topAlbum.get(c.key()), albums, "/albums/");
             Leader song = leader(topSong.get(c.key()), songs, "/songs/");
-            if (!decade) {
-                boolean week = "weeks".equals(step);
-                out.add(new NumberOne(week ? daysInside(c, period) : c.shortName(period.type()), c.href(),
-                        week ? fmt(slicePlays.getOrDefault(c.key(), 0L)) + (slicePlays.getOrDefault(c.key(), 0L) == 1 ? " play" : " plays") : null,
-                        null, false, album, song, null, null));
+            if (week || chartType == null) {
+                long n = slicePlays.getOrDefault(c.key(), 0L);
+                out.add(new NumberOne(week ? c.from().format(DAY_MONTH_NAME) + " to " + c.to().format(DAY_MONTH_NAME) : c.shortName(period.type()),
+                        c.href(), week ? fmt(n) + (n == 1 ? " play" : " plays") : null, null, false, album, song, null, null));
                 continue;
             }
             long[] ca = chartAlbum.get(c.key()), cs = chartSong.get(c.key());
             boolean charted = ca != null || cs != null;
-            boolean draft = charted && ((ca != null && ca[2] == 0) || (cs != null && cs[2] == 0));
-            out.add(new NumberOne(c.shortName(period.type()), c.href(), null, charted ? "/charts/yearly/" + c.key() : null, draft,
+            boolean draft = (ca != null && ca[2] == 0) || (cs != null && cs[2] == 0);
+            out.add(new NumberOne(c.shortName(period.type()), c.href(), null, charted ? "/charts/" + chartType + "/" + c.key() : null, draft,
                     leader(ca, albums, "/albums/"), leader(cs, songs, "/songs/"), album, song));
         }
         return out;
-    }
-
-    /** The days of a week that fall inside the period: "02 to 08/11", "30/11 to 06/12", or one date. */
-    private static String daysInside(TimeframePeriod week, TimeframePeriod period) {
-        LocalDate from = week.from().isBefore(period.from()) ? period.from() : week.from();
-        LocalDate to = week.to().isAfter(period.to()) ? period.to() : week.to();
-        DateTimeFormatter dm = DateTimeFormatter.ofPattern("dd/MM");
-        if (from.equals(to)) return from.format(dm);
-        return from.format(from.getMonth() == to.getMonth() ? DateTimeFormatter.ofPattern("dd") : dm) + " to " + to.format(dm);
     }
 
     /** {id, plays} of the most played id; the first one wins a tie. */
@@ -1132,13 +1193,13 @@ public class TimeframeDetailService {
         return new Leader(id, i[0], i[1], fmt(top[1]), i[2], hrefBase + id, img);
     }
 
-    /** "8 of 12 song #1s male · 9 of 12 album #1s male", over the main leaders of each slice. */
-    private static String numberOnesNote(List<NumberOne> ones) {
+    /** "8 of 12 song #1s male · 9 of 12 album #1s male" over the chart #1s, "8 of 12 top songs male" when they go by plays. */
+    private static String numberOnesNote(List<NumberOne> ones, boolean byPlays) {
         List<String> parts = new ArrayList<>();
         for (String kind : List.of("song", "album")) {
             List<Leader> leaders = ones.stream().map(o -> "song".equals(kind) ? o.song() : o.album()).filter(java.util.Objects::nonNull).toList();
             long male = leaders.stream().filter(l -> "m".equals(l.gender())).count();
-            if (!leaders.isEmpty()) parts.add(male + " of " + leaders.size() + " " + kind + " #1s male");
+            if (!leaders.isEmpty()) parts.add(male + " of " + leaders.size() + (byPlays ? " top " + kind + "s male" : " " + kind + " #1s male"));
         }
         return parts.isEmpty() ? null : String.join(" · ", parts);
     }
@@ -1146,38 +1207,26 @@ public class TimeframeDetailService {
     // ── New vs known ──
 
     /**
-     * The period's plays (and the comparison period's) by what was new then: the artist, only the song, or neither. A
-     * linked group is one song with "Combine linked songs" on, first played when its first version was.
+     * The period's plays by what was new on their day: the artist, only the song, or neither. A linked group is one song
+     * with "Combine linked songs" on, first played when its first version was; release dates stay per version.
      */
-    private NewVsKnown.Card newVsKnown(TimeframePeriod period, List<P> rows, String step, List<String[]> slices, String compName,
-                                       TimeframePeriod comparison, List<MixUnit> before, java.util.function.IntUnaryOperator songKey,
-                                       Map<Integer, Object[]> artistNames) {
-        Map<Integer, String> firstSong = new HashMap<>(), firstArtist = new HashMap<>();
-        jdbcTemplate.query("SELECT f.song_id AS sid, s.artist_id AS aid, f.at FROM (SELECT song_id, MIN(play_date) AS at FROM Play"
-                + " WHERE song_id IS NOT NULL GROUP BY song_id) f JOIN Song s ON s.id = f.song_id", (RowCallbackHandler) rs -> {
+    private List<NewVsKnown.Part> newVsKnown(List<P> rows, java.util.function.IntUnaryOperator songKey) {
+        Map<Integer, String> firstSong = new HashMap<>(), firstArtist = new HashMap<>(), released = new HashMap<>();
+        java.util.function.BinaryOperator<String> earliest = (a, b) -> a.compareTo(b) <= 0 ? a : b;
+        jdbcTemplate.query("SELECT f.song_id AS sid, s.artist_id AS aid, f.at, DATE(COALESCE(s.release_date, al.release_date)) AS released"
+                + " FROM (SELECT song_id, MIN(play_date) AS at FROM Play WHERE song_id IS NOT NULL GROUP BY song_id) f"
+                + " JOIN Song s ON s.id = f.song_id LEFT JOIN Album al ON al.id = s.album_id", (RowCallbackHandler) rs -> {
                     String at = rs.getString("at");
                     if (at == null) return;
-                    java.util.function.BinaryOperator<String> earliest = (a, b) -> a.compareTo(b) <= 0 ? a : b;
                     firstSong.merge(songKey.applyAsInt(rs.getInt("sid")), at, earliest);
                     firstArtist.merge(rs.getInt("aid"), at, earliest);
+                    released.put(rs.getInt("sid"), rs.getString("released"));
                 });
-        int[] sliceOf = sliceIndex(rows, slices, step);
-        List<NewVsKnown.Item> items = new ArrayList<>(), then = new ArrayList<>();
-        String from = period.from().toString(), compFrom = comparison.from().toString();
-        for (int i = 0; i < rows.size(); i++) {
-            P p = rows.get(i);
-            int song = songKey.applyAsInt(p.song);
-            items.add(new NewVsKnown.Item(NewVsKnown.kind(from, firstSong.get(song), firstArtist.get(p.artist)), sliceOf[i], p.artist, song, 1, p.gender));
+        long[] plays = new long[3];
+        for (P p : rows) {
+            plays[NewVsKnown.kind(p.day(), firstSong.get(songKey.applyAsInt(p.song)), firstArtist.get(p.artist), released.get(p.song))]++;
         }
-        for (MixUnit u : before) {
-            then.add(new NewVsKnown.Item(NewVsKnown.kind(compFrom, firstSong.get(u.song()), firstArtist.get(u.artist())), -1, u.artist(), u.song(),
-                    u.plays(), u.gender()));
-        }
-        return NewVsKnown.card(period.name(), items, compName, then, step,
-                slices.stream().map(s -> new NewVsKnown.SliceInfo(s[1], s[3], s[2])).toList(), id -> {
-                    Object[] info = artistNames.getOrDefault(id, new Object[]{"Unknown", -1});
-                    return new Leader(id, String.valueOf(info[0]), null, null, genderCode((int) info[1]), "/artists/" + id, image("/artists/" + id));
-                });
+        return NewVsKnown.parts(plays);
     }
 
     // ── Discoveries, comebacks, farewells ──
@@ -1228,38 +1277,120 @@ public class TimeframeDetailService {
         return new Discoveries(note, !inProgress, artists.size() > TOP_SIZE ? artists.subList(0, TOP_SIZE) : artists, songs, newBy);
     }
 
-    private static List<Comeback> comebacks(TimeframePeriod period, Map<Integer, String[]> life, Map<Integer, Long> inside,
-                                            Map<Integer, LocalDateTime> firstInside, Map<Integer, Object[]> names) {
-        int threshold = COMEBACK_DAYS.get(period.type());
-        boolean oneDay = "days".equals(period.type());
-        List<Object[]> found = new ArrayList<>();
+    /**
+     * Something played in the period: its last play before it, its first play inside, plays inside and gender bucket.
+     * An album goes by its full listens instead of its plays.
+     */
+    private record Return(int id, LocalDateTime before, LocalDateTime back, long plays, int gender) {
+        boolean isComeback(int years) {
+            return !before.toLocalDate().plusYears(years).isAfter(back.toLocalDate());
+        }
+
+        long gap() {
+            return ChronoUnit.DAYS.between(before.toLocalDate(), back.toLocalDate());
+        }
+    }
+
+    private static Comebacks artistComebacks(TimeframePeriod period, Map<Integer, String[]> life, Map<Integer, Long> inside,
+                                             Map<Integer, LocalDateTime> firstInside, Map<Integer, Object[]> names) {
+        List<Return> returns = new ArrayList<>();
         for (var e : life.entrySet()) {
             String prev = e.getValue()[3];
             LocalDateTime back = firstInside.get(e.getKey());
             if (prev == null || back == null) continue;
-            LocalDateTime before = parse(prev);
-            long gap = ChronoUnit.DAYS.between(before.toLocalDate(), back.toLocalDate());
-            if (gap >= threshold) found.add(new Object[]{e.getKey(), before, back, gap});
+            returns.add(new Return(e.getKey(), parse(prev), back, inside.getOrDefault(e.getKey(), 0L),
+                    (int) names.getOrDefault(e.getKey(), new Object[]{"Unknown", -1})[1]));
         }
-        found.sort(Comparator.comparingLong(o -> -(long) o[3]));
-        long maxGap = found.isEmpty() ? 1 : (long) found.get(0)[3];
-        List<Comeback> out = new ArrayList<>();
-        for (Object[] o : found.subList(0, Math.min(30, found.size()))) {
-            int id = (int) o[0];
-            Object[] info = names.getOrDefault(id, new Object[]{"Unknown", -1});
-            LocalDateTime before = (LocalDateTime) o[1], back = (LocalDateTime) o[2];
-            long gap = (long) o[3];
-            out.add(new Comeback(String.valueOf(info[0]), genderCode((int) info[1]),
-                    "last " + before.toLocalDate().format(DMY) + " → back " + back.toLocalDate().format(DMY) + (oneDay ? " · " + back.format(HM) : ""),
-                    gapLabel(gap), (int) Math.max(4, Math.round(gap * 60.0 / maxGap)), fmt(inside.getOrDefault(id, 0L)),
-                    "/artists/" + id, image("/artists/" + id)));
-        }
-        return out;
+        return comebacks(period, returns, COMEBACK_YEARS, "away", "/artists/", ids -> id -> String.valueOf(names.getOrDefault(id, new Object[]{"Unknown"})[0]),
+                id -> image("/artists/" + id));
     }
 
-    private static String comebackNote(String type) {
-        int days = COMEBACK_DAYS.get(type);
-        return "back after " + (days >= 730 ? "2+ years" : days >= 365 ? "a year or more" : days >= 182 ? "6+ months" : "90+ days") + " away";
+    /**
+     * Albums heard in full after the configured years without a full listen, whatever was played of them in between: from
+     * the last full listen before the period to the first one inside it, as artists and songs go by their plays.
+     */
+    private Comebacks albumComebacks(TimeframePeriod period, List<P> rows) {
+        if (fullListenCalculator == null || appConfigService == null) return new Comebacks(null, List.of());
+        Map<Integer, Long> inside = new HashMap<>();
+        Map<Integer, Integer> genders = new HashMap<>();
+        for (P p : rows) {
+            if (p.album == null) continue;
+            inside.merge(p.album, 1L, Long::sum);
+            genders.put(p.album, p.artistGender);
+        }
+        int years = appConfigService.getAlbumComebackYears();
+        List<Return> returns = new ArrayList<>();
+        List<AlbumFullListenCalculator.PeriodPlay> plays = rows.stream()
+                .map(p -> new AlbumFullListenCalculator.PeriodPlay(p.song, p.album, p.remix)).toList();
+        fullListenCalculator.comebackListenTimes(plays, period.from(), period.to(), years).forEach((album, times) -> {
+            LocalDateTime before = null;
+            for (String time : times) {
+                LocalDateTime at = parse(time);
+                if (at.toLocalDate().isBefore(period.from())) {
+                    before = at;
+                    continue;
+                }
+                if (before != null) returns.add(new Return(album, before, at, inside.get(album), genders.get(album)));
+                break;
+            }
+        });
+        return comebacks(period, returns, years, "without a full listen", "/albums/", ids -> {
+            Map<Integer, String[]> info = itemInfo("Album", ids);
+            return id -> info.containsKey(id) ? info.get(id)[0] + " · " + info.get(id)[1] : "Unknown";
+        }, CoverUrls::album);
+    }
+
+    /**
+     * A linked group is one song with "Combine linked songs" on: away only while no version was played, and shown as the
+     * version that brought it back.
+     */
+    private Comebacks songComebacks(TimeframePeriod period, List<P> rows, java.util.function.IntUnaryOperator songKey) {
+        Map<Integer, P> firstInside = new HashMap<>();
+        Map<Integer, Long> inside = new HashMap<>();
+        for (P p : rows) {
+            int k = songKey.applyAsInt(p.song);
+            firstInside.putIfAbsent(k, p);
+            inside.merge(k, 1L, Long::sum);
+        }
+        Map<Integer, String> lastBefore = new HashMap<>();
+        jdbcTemplate.query("SELECT song_id AS sid, MAX(play_date) AS prev FROM Play WHERE song_id IS NOT NULL AND play_date < ? GROUP BY song_id",
+                (RowCallbackHandler) rs -> {
+                    int k = songKey.applyAsInt(rs.getInt("sid"));
+                    if (firstInside.containsKey(k)) lastBefore.merge(k, rs.getString("prev"), (a, b) -> a.compareTo(b) >= 0 ? a : b);
+                }, period.from().toString());
+        List<Return> returns = new ArrayList<>();
+        lastBefore.forEach((k, prev) -> {
+            P first = firstInside.get(k);
+            returns.add(new Return(first.song, parse(prev), first.at, inside.get(k), first.gender));
+        });
+        return comebacks(period, returns, COMEBACK_YEARS, "away", "/songs/", ids -> {
+            Map<Integer, String[]> info = itemInfo("Song", ids);
+            return id -> info.containsKey(id) ? info.get(id)[0] + " · " + info.get(id)[1] : "Unknown";
+        }, CoverUrls::songCover);
+    }
+
+    /** {@code absence} says what was missing ("away"); {@code names} gets the listed ids and gives back the name of each. */
+    private static Comebacks comebacks(TimeframePeriod period, List<Return> returns, int years, String absence, String hrefBase,
+                                       Function<Set<Integer>, Function<Integer, String>> names, Function<Integer, String> image) {
+        boolean oneDay = "days".equals(period.type());
+        List<Return> found = returns.stream().filter(r -> r.isComeback(years))
+                .sorted(Comparator.comparingLong(Return::gap).reversed().thenComparing(Return::plays, Comparator.reverseOrder())
+                        .thenComparing(Return::id)).toList();
+        if (found.isEmpty()) return new Comebacks(null, List.of());
+        List<Return> listed = found.subList(0, Math.min(TOP_SIZE, found.size()));
+        Function<Integer, String> name = names.apply(listed.stream().map(Return::id).collect(Collectors.toSet()));
+        long maxGap = found.get(0).gap();
+        List<Comeback> out = new ArrayList<>();
+        for (Return r : listed) {
+            out.add(new Comeback(name.apply(r.id), genderCode(r.gender),
+                    "last " + r.before.toLocalDate().format(DMY) + " → back " + r.back.toLocalDate().format(DMY) + (oneDay ? " · " + r.back.format(HM) : ""),
+                    String.format(Locale.US, "%.1f yrs", r.gap() / 365.25), (int) Math.max(4, Math.round(r.gap() * 60.0 / maxGap)), fmt(r.plays),
+                    hrefBase + r.id, image.apply(r.id)));
+        }
+        String note = fmt(found.size()) + " back after " + years + (years == 1 ? "+ year " : "+ years ") + absence + " · "
+                + fmt(found.stream().filter(r -> r.gender == 0).count()) + " male"
+                + (found.size() > listed.size() ? " · longest " + listed.size() + " shown" : "");
+        return new Comebacks(note, out);
     }
 
     private static List<Farewell> farewells(TimeframePeriod period, Map<Integer, String[]> life, Map<Integer, Object[]> names, LocalDate today) {
@@ -1472,17 +1603,12 @@ public class TimeframeDetailService {
 
     private static Rhythm rhythm(List<P> rows) {
         long[] hours = new long[24], week = new long[7], months = new long[12];
-        long excluded = 0;
         for (P p : rows) {
-            if (p.day().toString().equals(LegacyPlays.INITIAL_LOAD_DAY)) {
-                excluded++;
-                continue;
-            }
             hours[p.at.getHour()]++;
             week[p.at.getDayOfWeek().getValue() - 1]++;
             months[p.at.getMonthValue() - 1]++;
         }
-        return CatalogDetailService.rhythm(hours, week, months, excluded);
+        return CatalogDetailService.rhythm(hours, week, months);
     }
 
     // ── Helpers ──
@@ -1517,12 +1643,6 @@ public class TimeframeDetailService {
     static String duration(long minutes) {
         if (minutes < 60) return minutes + "m";
         return minutes / 60 + "h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + "m");
-    }
-
-    static String gapLabel(long days) {
-        if (days >= 365) return String.format(Locale.US, "%.1f yrs", days / 365.25);
-        if (days >= 60) return Math.round(days / 30.44) + " mo";
-        return days + " days";
     }
 
     /** Time tile value: minutes under an hour, whole hours with separators above. */

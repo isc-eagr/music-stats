@@ -280,7 +280,7 @@ class DetailPlaysServiceTest {
             String self = type.substring(0, type.length() - 1);
             assertThat(template).contains("fragments/detail-plays-tab :: tab(${playsTab}")
                     .contains("fragments/detail-plays-history :: history(${plays}")
-                    .contains("detail-plays.css(v=3)").contains("detail-plays-tab.js(v=4)")
+                    .contains("detail-plays.css(v=3)").contains("detail-plays-tab.js(v=5)")
                     .contains("view='table',highlight=${" + self + ".id}")
                     .doesNotContain("view='table')}")
                     .doesNotContain("playsByYearChart").doesNotContain("chartjs-plugin-annotation")

@@ -235,11 +235,14 @@
 
 .chh-board-scroll {
     overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+    padding-bottom: 6px;
 }
 
 .chh-board-grid {
     display: grid;
-    grid-template-columns: 104px repeat(var(--chh-board-cols, 4), minmax(170px, 1fr));
+    grid-template-columns: 84px repeat(var(--chh-board-cols, 4), minmax(192px, 1fr));
     gap: 8px 10px;
     align-items: center;
 }
@@ -269,14 +272,14 @@
     cursor: pointer;
     color: #f2f2f4;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px 10px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    container-type: inline-size;
     min-width: 0;
-    min-height: 58px;
+    height: 100%;
     box-sizing: border-box;
-    padding: 12px;
+    padding: 9px 12px;
     border-radius: 12px;
     border: 1px solid var(--ad-hair);
     background: rgba(255, 255, 255, 0.02);
@@ -292,38 +295,82 @@
     background: rgba(var(--chh-tone-rgb), 0.13);
 }
 
-.chh-board-peak {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.chh-board-peak .chh-num {
-    font-size: 28px;
-}
-
-/* The ×n badge takes the chart's colour (Hot 100 cyan, Cuntdown salmon, TRL gold), gold at #1 */
-.chh-board-cell .chh-times:not(.is-one) {
-    color: var(--chh-tone-text);
-    background: rgba(var(--chh-tone-rgb), 0.16);
-    border-color: rgba(var(--chh-tone-rgb), 0.3);
-}
-
-.chh-board-meta {
-    font-size: 12.5px;
-    color: var(--chh-muted);
+/* The big count: songs / albums charted, or the item's own time on the chart */
+.chh-board-lead {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--chh-soft);
     white-space: nowrap;
 }
 
-.chh-board-meta b {
+.chh-board-lead b {
     font-family: var(--chh-num);
-    font-size: 14px;
-    color: #f2f2f4;
+    font-size: 24px;
+    line-height: 1;
+    color: #fff;
+}
+
+.chh-board-line,
+.chh-board-peak {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+}
+
+.chh-board-line {
+    column-gap: 4px;
+}
+
+.chh-board-total,
+.chh-board-at {
+    font-size: 12.5px;
+    color: var(--chh-soft);
+    white-space: nowrap;
+}
+
+.chh-board-at b {
+    color: #fff;
+}
+
+/* Best peak, in the chart's colour (Hot 100 cyan, Cuntdown salmon, TRL gold), gold at #1 */
+.chh-board-pos {
+    padding: 2px 7px;
+    border-radius: 7px;
+    font-family: var(--chh-num);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--chh-tone-text);
+    background: rgba(var(--chh-tone-rgb), 0.16);
+    border: 1px solid rgba(var(--chh-tone-rgb), 0.3);
+}
+
+.chh-board-pos.is-one {
+    color: #fcd34d;
+    background: rgba(251, 191, 36, 0.14);
+    border-color: rgba(251, 191, 36, 0.4);
+}
+
+/* Boxes with room to spare: "Peak" before the position and a bigger count */
+.chh-board-word {
+    display: none;
+}
+
+@container (min-width: 200px) {
+    .chh-board-word {
+        display: inline;
+    }
+
+    .chh-board-lead b {
+        font-size: 28px;
+    }
 }
 
 .chh-board-empty {
     display: flex;
     align-items: center;
+    height: 100%;
     min-height: 58px;
     box-sizing: border-box;
     padding: 12px;
@@ -1192,14 +1239,6 @@ a.chh-period-item[href]:hover {
 
     .chh-board {
         padding: 8px 12px 12px;
-    }
-
-    .chh-board-grid {
-        grid-template-columns: 84px repeat(var(--chh-board-cols, 4), minmax(150px, 1fr));
-    }
-
-    .chh-board-peak .chh-num {
-        font-size: 24px;
     }
 
     .chh-grid {

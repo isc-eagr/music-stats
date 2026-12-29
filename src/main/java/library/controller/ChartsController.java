@@ -584,6 +584,7 @@ public class ChartsController {
                 chart.map(Chart::getPeriodStartDate).orElse(null), chart.map(Chart::getPeriodEndDate).orElse(null)).get(id);
         String year = periodKey.length() >= 4 ? periodKey.substring(0, 4) : periodKey;
         Map<String, Object> result = new HashMap<>();
+        result.put("releaseDate", stats.releaseDate());
         result.put("plays", stats.plays());
         result.put("weeklyPeak", stats.weeklyPeak());
         result.put("weeklyWeeks", stats.weeklyWeeks());

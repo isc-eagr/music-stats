@@ -1,5 +1,6 @@
 package library.controller;
 
+import library.service.ChartAutoLinkService;
 import library.service.ChartOverviewService;
 import library.service.PcService;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +16,11 @@ import java.util.Map;
 public class PcController {
 
     private final PcService pcService;
+    private final ChartAutoLinkService autoLinkService;
 
-    public PcController(PcService pcService) {
+    public PcController(PcService pcService, ChartAutoLinkService autoLinkService) {
         this.pcService = pcService;
+        this.autoLinkService = autoLinkService;
     }
 
     @PostMapping("/merge")
@@ -30,12 +33,18 @@ public class PcController {
         return ResponseEntity.ok(pcService.mergeEntries(sourceArtist, sourceSong, targetArtist, targetSong));
     }
 
-    /** Auto-match unlinked PC rows to songs in the library by exact name. */
+    /** The matches the Auto-link tool found for unlinked Cuntdown songs, for the user to review. */
+    @GetMapping("/auto-link")
+    @ResponseBody
+    public List<ChartAutoLinkService.AutoLink> findAutoLinks() {
+        return autoLinkService.findCuntdownLinks();
+    }
+
+    /** Saves the reviewed matches with these keys. */
     @PostMapping("/auto-link")
     @ResponseBody
-    public ResponseEntity<Map<String, Object>> autoLink() {
-        int linked = pcService.autoLinkExactMatches();
-        return ResponseEntity.ok(Map.of("ok", true, "linked", linked));
+    public ResponseEntity<Map<String, Object>> autoLink(@RequestBody List<String> keys) {
+        return ResponseEntity.ok(Map.of("ok", true, "linked", autoLinkService.linkCuntdown(keys)));
     }
 
     @PostMapping("/normalize-case")

@@ -8,7 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/playground.css}">
     <th:block th:if="${view == 'reigns'}">
         <link rel="stylesheet" th:href="@{/css/detail-general.css(v=12)}">
-        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=26)}">
+        <link rel="stylesheet" th:href="@{/css/catalog-detail.css(v=28)}">
         <link rel="stylesheet" th:href="@{/css/reigns.css(v=9)}">
         <script defer th:src="@{/js/detail-sort.js(v=2)}"></script>
     </th:block>
@@ -162,7 +162,6 @@
                 </select>
             </label>
         </div>
-        <p id="history-definition" class="playground-note"></p>
         <p id="history-peak" class="history-peak" hidden></p>
         <p id="history-status" role="status" aria-live="polite">Loading history...</p>
         <button id="history-retry" type="button" hidden>Retry</button>
@@ -183,9 +182,9 @@
     </section>
 </main>
 <script th:if="${view == 'activity'}" src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" defer></script>
-<script th:if="${view == 'activity'}" th:src="@{/js/share-chart-core.js(v=3)}" defer></script>
+<script th:if="${view == 'activity'}" th:src="@{/js/share-chart-core.js(v=4)}" defer></script>
 <script th:if="${view == 'activity'}" th:src="@{/js/measure-colors.js}" defer></script>
-<script th:if="${view == 'activity'}" th:src="@{/js/breakdown-history.js(v=3)}" defer></script>
+<script th:if="${view == 'activity'}" th:src="@{/js/breakdown-history.js(v=4)}" defer></script>
 <script>
     document.querySelectorAll('.heatmap-panel').forEach(panel => {
         const detail = panel.querySelector('.heatmap-detail');

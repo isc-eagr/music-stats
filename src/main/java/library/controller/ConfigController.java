@@ -40,6 +40,7 @@ public class ConfigController {
         model.addAttribute("saved", saved);
         model.addAttribute("automationConfig", appConfigService.getAutomationConfig());
         model.addAttribute("fullListenConfig", appConfigService.getAlbumFullListenConfig());
+        model.addAttribute("albumComebackYears", appConfigService.getAlbumComebackYears());
         model.addAttribute("pageSizeConfig", appConfigService.getPageSizeConfig());
         model.addAttribute("combineLinkedSongs", appConfigService.isCombineLinkedSongsEnabled());
         model.addAttribute("automationImportState", automationStateService.getImportPageState());
@@ -83,6 +84,7 @@ public class ConfigController {
             @RequestParam int allowedMissingUpTo20Tracks,
             @RequestParam int allowedMissingOver20Tracks,
             @RequestParam int allowedInterruptingSongs,
+            @RequestParam int albumComebackYears,
             @RequestParam int artistsListPageSize,
             @RequestParam int albumsListPageSize,
             @RequestParam int songsListPageSize,
@@ -112,6 +114,7 @@ public class ConfigController {
                 allowedMissingOver20Tracks,
                 allowedInterruptingSongs
         ));
+        appConfigService.updateAlbumComebackYears(albumComebackYears);
 
         appConfigService.updatePageSizeConfig(new AppConfigService.PageSizeConfig(
                 artistsListPageSize,

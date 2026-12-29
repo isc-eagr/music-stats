@@ -1,6 +1,7 @@
 package library.controller;
 
 import library.dto.TrlChartEntryGroupDTO;
+import library.service.ChartAutoLinkService;
 import library.service.ChartOverviewService;
 import library.service.TrlService;
 import org.springframework.http.ResponseEntity;
@@ -16,9 +17,11 @@ import java.util.Map;
 public class TrlController {
 
     private final TrlService trlService;
+    private final ChartAutoLinkService autoLinkService;
 
-    public TrlController(TrlService trlService) {
+    public TrlController(TrlService trlService, ChartAutoLinkService autoLinkService) {
         this.trlService = trlService;
+        this.autoLinkService = autoLinkService;
     }
 
     /** Link a TRL entry to a song in the library. */
@@ -87,12 +90,18 @@ public class TrlController {
         return ResponseEntity.ok(Map.of("ok", true));
     }
 
-    /** Auto-link all debuts that have an exact match in chart entries. */
+    /** The matches the Auto-link tool found for unlinked TRL chart entries and songs, for the user to review. */
+    @GetMapping("/auto-link")
+    @ResponseBody
+    public List<ChartAutoLinkService.AutoLink> findAutoLinks() {
+        return autoLinkService.findTrlLinks();
+    }
+
+    /** Saves the reviewed matches with these keys. */
     @PostMapping("/auto-link")
     @ResponseBody
-    public ResponseEntity<Map<String, Object>> autoLink() {
-        int linked = trlService.autoLinkExactMatches();
-        return ResponseEntity.ok(Map.of("ok", true, "linked", linked));
+    public ResponseEntity<Map<String, Object>> autoLink(@RequestBody List<String> keys) {
+        return ResponseEntity.ok(Map.of("ok", true, "linked", autoLinkService.linkTrl(keys)));
     }
 
     // ---- TRL Recaps page ----

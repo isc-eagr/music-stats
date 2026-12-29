@@ -255,7 +255,21 @@
                 header.setAttribute('aria-expanded', String(expanded));
                 content.classList.toggle('expanded', expanded);
             }
-            header.addEventListener('click', () => expand(header.getAttribute('aria-expanded') !== 'true'));
+            header.addEventListener('click', () => {
+                const open = header.getAttribute('aria-expanded') !== 'true';
+                expand(open);
+                // Straight to the values once this click finishes: a click outside an options list closes it
+                if (open) setTimeout(() => {
+                    const control = Array.from(content.querySelectorAll('.chip-select-display, input[type="number"]'))
+                        .find(element => element.getClientRects().length);
+                    if (control?.matches('input')) { control.focus(); return; }
+                    // Without room for the options and the footer below, bring the filter to the top of the panel
+                    // (after opening: near the panel's end, the open list is what leaves room to scroll)
+                    const isTight = control && window.innerHeight - control.getBoundingClientRect().bottom < 380;
+                    control?.click();
+                    if (isTight) item.scrollIntoView();
+                }, 0);
+            });
             expand(applied);
             if (applied) {
                 const appliedValue = type === 'artist'

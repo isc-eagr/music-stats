@@ -304,15 +304,7 @@ public class TrlService {
         String canonArtist = (String) lib.get("artist_name");
         String canonSong   = (String) lib.get("song_name");
 
-        // Update chart entries linked to this debut to use canonical names
-        jdbcTemplate.update(
-            "UPDATE trl_chart_entry SET artist_name = ?, song_title = ? WHERE debut_id = ?",
-            canonArtist, canonSong, trlId);
-
-        // Update debut: canonical names + song_id
-        jdbcTemplate.update(
-            "UPDATE trl_debut SET song_id = ?, artist_name = ?, song_title = ? WHERE id = ?",
-            songId, canonArtist, canonSong, trlId);
+        linkToLibrary(trlId, songId, canonArtist, canonSong);
 
         TrlDebut updatedRow = getAllDebuts().stream()
             .filter(debut -> trlId.equals(debut.getId()))
@@ -325,6 +317,16 @@ public class TrlService {
         result.put("canonSong", canonSong);
         result.put("row", updatedRow);
         return result;
+    }
+
+    /** Links a TRL debut to a library song; the debut and its chart entries take the library names. */
+    void linkToLibrary(Integer trlId, Integer songId, String artist, String song) {
+        jdbcTemplate.update(
+            "UPDATE trl_chart_entry SET artist_name = ?, song_title = ? WHERE debut_id = ?",
+            artist, song, trlId);
+        jdbcTemplate.update(
+            "UPDATE trl_debut SET song_id = ?, artist_name = ?, song_title = ? WHERE id = ?",
+            songId, artist, song, trlId);
     }
 
     /** Retroactively normalize all already-linked trl_debut rows and their chart entries. */
@@ -425,29 +427,6 @@ public class TrlService {
             "UPDATE trl_chart_entry SET debut_id = NULL WHERE debut_id = ?",
             trlId
         );
-    }
-
-    /**
-     * Auto-link all trl_debut rows that have an exact case-insensitive match in trl_chart_entry
-     * AND whose chart_artist_name is still NULL (not yet explicitly linked).
-     * Returns the number of debuts linked.
-     */
-    public int autoLinkExactMatches() {
-        String sql =
-            "UPDATE trl_chart_entry " +
-            "SET debut_id = ( " +
-            "    SELECT t.id FROM trl_debut t " +
-            "    WHERE LOWER(TRIM(t.artist_name)) = LOWER(TRIM(trl_chart_entry.artist_name)) " +
-            "      AND LOWER(TRIM(t.song_title))  = LOWER(TRIM(trl_chart_entry.song_title)) " +
-            "    LIMIT 1 " +
-            ") " +
-            "WHERE debut_id IS NULL " +
-            "  AND EXISTS ( " +
-            "    SELECT 1 FROM trl_debut t " +
-            "    WHERE LOWER(TRIM(t.artist_name)) = LOWER(TRIM(trl_chart_entry.artist_name)) " +
-            "      AND LOWER(TRIM(t.song_title))  = LOWER(TRIM(trl_chart_entry.song_title)) " +
-            ")";
-        return jdbcTemplate.update(sql);
     }
 
     /** Get all distinct chart_dates available for the recap date picker. */

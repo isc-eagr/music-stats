@@ -22,7 +22,7 @@ public class DetailPathBenchmark {
             var jdbc = new TimedJdbc(source);
             jdbc.execute("PRAGMA query_only=ON");
             jdbc.execute("PRAGMA busy_timeout=10000");
-            var config = new AppConfigService(jdbc, false, "", "", 10, 20, 7, 23);
+            var config = new AppConfigService(jdbc, false, "", 10, 20, 7, 23);
             var lookup = new LookupRepository(jdbc);
             var library = new iTunesLibraryService();
             var itunes = new ItunesService(jdbc, library);

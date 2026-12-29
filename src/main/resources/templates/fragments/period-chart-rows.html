@@ -2,9 +2,11 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <!--
   Seasonal / Yearly chart page pieces (charts/period-chart.html). One column set for every table:
-  [drag handle] position, cover, name + artist, plays in the period, weekly-chart peak and weeks,
+  [drag handle] position, cover, name + artist, release date, plays in the period, weekly-chart peak and weeks,
   then the cross-chart chips, [edit buttons]. The bracketed columns only show while a chart is a draft.
   Seasonal tables: Yearly + Other seasons. Yearly tables: Seasons (plus any other year it made).
+  Phones have no room for the release date column, so it shows under the artist there. Drafts on phones also hide
+  the weeks and the chips, so the names and the edit buttons fit (period-chart.css).
   period-chart.js builds rows the editor adds with the same cells.
 -->
 <body>
@@ -15,9 +17,10 @@
         <th class="wk-c-pos" th:attr="data-sort=${editing ? null : 'number'}">#</th>
         <th class="wk-c-cover" aria-label="Cover"></th>
         <th class="wk-c-name" th:attr="data-sort=${editing ? null : 'text'}" th:text="${kind == 'album' ? 'Album' : 'Song'}">Song</th>
+        <th class="pd-c-date wk-desk" th:attr="data-sort=${editing ? null : 'number'}">Released</th>
         <th class="wk-c-num" th:attr="data-sort=${editing ? null : 'number'}">Plays</th>
-        <th class="wk-c-peak" th:attr="data-sort=${editing ? null : 'number'}" title="Best position on the Weekly chart">Weekly peak</th>
-        <th class="wk-c-num" th:attr="data-sort=${editing ? null : 'number'}" title="Weeks on the Weekly chart"><span class="wk-desk">Weekly wks</span><span class="wk-mob">Wks</span></th>
+        <th class="wk-c-peak" th:attr="data-sort=${editing ? null : 'number'}" title="Best position on the Weekly chart"><span class="wk-desk">Weekly peak</span><span class="wk-mob">Peak</span></th>
+        <th class="wk-c-num pd-c-weeks" th:attr="data-sort=${editing ? null : 'number'}" title="Weeks on the Weekly chart"><span class="wk-desk">Weekly wks</span><span class="wk-mob">Wks</span></th>
         <th:block th:if="${seasonal}">
             <th class="pd-c-chips">Yearly</th>
             <th class="pd-c-chips wk-desk">Other seasons</th>
@@ -27,8 +30,12 @@
     </tr>
 </thead>
 
-<!-- Plays, weekly run and chips: the same cells for songs and albums -->
+<!-- Release date, plays, weekly run and chips: the same cells for songs and albums -->
 <th:block th:fragment="stats(s, seasonal, year)">
+    <td class="pd-c-date wk-desk" th:attr="data-sort-val=${s != null ? s.releaseSort() : 0}">
+        <span th:if="${s != null and s.releaseDate() != null}" th:text="${s.releaseDate()}">13/03/1994</span>
+        <span th:unless="${s != null and s.releaseDate() != null}" class="ct-dim">-</span>
+    </td>
     <td class="wk-c-num" th:attr="data-sort-val=${s != null ? s.plays() : 0}">
         <span class="wk-plays" th:text="${s != null ? #numbers.formatInteger(s.plays(), 1, 'COMMA') : '0'}">0</span>
     </td>
@@ -36,7 +43,7 @@
         <span th:if="${s != null and s.weeklyPeak() != null}" class="co-pk" th:classappend="${s.weeklyBand()}" th:text="${'#' + s.weeklyPeak()}">#1</span>
         <span th:unless="${s != null and s.weeklyPeak() != null}" class="ct-dim">-</span>
     </td>
-    <td class="wk-c-num" th:attr="data-sort-val=${s != null ? s.weeklyWeeks() : 0}" th:text="${s != null and s.weeklyWeeks() > 0 ? s.weeklyWeeks() : '-'}">0</td>
+    <td class="wk-c-num pd-c-weeks" th:attr="data-sort-val=${s != null ? s.weeklyWeeks() : 0}" th:text="${s != null and s.weeklyWeeks() > 0 ? s.weeklyWeeks() : '-'}">0</td>
     <th:block th:if="${seasonal}">
         <td class="pd-c-chips">
             <span class="pd-chips">
@@ -94,6 +101,7 @@
     <td class="wk-c-name" th:attr="data-sort-val=${entry.songName}">
         <a class="wk-name" th:href="@{/songs/{id}(id=${entry.songId})}" th:text="${entry.songName}">Song</a>
         <a class="wk-artist" th:href="@{/artists/{id}(id=${entry.artistId})}" th:text="${entry.artistName}">Artist</a>
+        <span class="wk-mob pd-date-mini" th:text="${s != null ? s.releaseDate() : null}">13/03/1994</span>
     </td>
     <th:block th:replace="~{fragments/period-chart-rows :: stats(${s}, ${seasonal}, ${year})}"></th:block>
     <th:block th:replace="~{fragments/period-chart-rows :: edit(${editing})}"></th:block>
@@ -111,6 +119,7 @@
     <td class="wk-c-name" th:attr="data-sort-val=${entry.albumName}">
         <a class="wk-name" th:href="@{/albums/{id}(id=${entry.albumId})}" th:text="${entry.albumName}">Album</a>
         <a class="wk-artist" th:href="@{/artists/{id}(id=${entry.artistId})}" th:text="${entry.artistName}">Artist</a>
+        <span class="wk-mob pd-date-mini" th:text="${s != null ? s.releaseDate() : null}">13/03/1994</span>
     </td>
     <th:block th:replace="~{fragments/period-chart-rows :: stats(${s}, ${seasonal}, ${year})}"></th:block>
     <th:block th:replace="~{fragments/period-chart-rows :: edit(${editing})}"></th:block>

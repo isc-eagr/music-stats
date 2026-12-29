@@ -129,6 +129,13 @@ With Combine linked songs on, all versions count as one song; with it off each s
 - `SongVersions` (which entry each version counts for) and `LinkedSongSql.sameSong` are the shared SQL pieces. Deleting plays or a song only looks at that version's own plays.
 - Still per version on purpose: Hot 100, TRL and Cuntdown on the song page, and the seasonal / yearly editors.
 
+### Album full listens (tracklists that grow)
+Each full listen is judged against the tracklist the album had that day (`AlbumFullListenCalculator`), so songs added by a deluxe edition or reissue do not undo earlier listens.
+- A song joins its album on `Song.album_added_date` ("Added to album" on the song page), or on its own release date when that is later than the album's, and never later than its first play. No such date = there from day one.
+- An added date on or before the album's release date means "from day one", even if the song has a later release date of its own.
+- An old tracklist never needs more songs than today's one does. Moving a song to another album clears its date.
+- Album comebacks on the timeframe pages: a full listen after N years without one (Config page, Full listens, default 5). `comebackListenTimes` must find the same listens as the full pass without reading every play, and runs while the rest of the page is built, so it adds no wait.
+
 ### Date/Timezone Handling
 Play dates from Last.fm are converted from UTC to Mexico City timezone. See Play.setPlayDate() for pattern parsing logic.
 dd/MM/yyyy format is used throughout the application. mm/dd/yyyy should be avoided everywhere.
@@ -195,7 +202,7 @@ Prefer JdbcTemplate over JPQL for:
 - Do not start, stop or restart the live application (port 8080, live DB). The user will handle this. The dev instance (port 8081, dev DB) is the only one agents may start and stop.
 
 ## Known data issues
-- 13/02/2005 is the robertlover initial Last.fm load: about 9,600 plays stacked into a few minutes, with no real listen dates. Date-based stats leave that day out through `LegacyPlays.INITIAL_LOAD_DAY`: the "When you listen" cards on the detail Plays tab and the Library page, timeframe detail pages, and the home page birthdays. When that day's play dates are repaired, remove the exclusion so the day counts again.
+- The robertlover initial Last.fm load (9,592 plays stacked on 13/02/2005 at 04:20-05:00) was spread over 16/04/2004 to 12/02/2005 on 25/12/2026. Those dates are estimates, not real listen dates: Vato's Cuntdown runs (first play on the debut day or the day before, more plays for higher positions, weekly play counts ranked like the cuntdown week, and a tail of plays after each run that fades like the real 2005-06 plays, so a retired big song tops the weekly chart in 7 of the 44 weeks) plus the developer's memory of that year. 351 of those plays, from songs that clearly came later, sit after 13/02/2005 near their first real plays or their cuntdown run. 13/02/2005 counts as a normal day again (77 real plays). Undo log: `C:/Music Stats DB/feb2005-redate-undo_2026-12-25.csv`.
 - Other days with many plays stacked in the same minute (12/02/2016, 26/09/2017, etc.) still have approximate dates pending a fix. Sept/Dec 2014, Chris Brown on 05/04/2015 and the 01/01/2010 load were already re-dated; undo logs are in `C:/Music Stats DB/`.
 - The 774 plays of the 01/01/2010 load were spread over 27/11/2009 to 11/01/2010 on 11/11/2026. Those dates are estimates (release dates, before/after listening trend, album play-throughs, and the developer's memory of when albums arrived), not real listen dates.
 

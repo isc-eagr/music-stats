@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,13 +23,17 @@ import java.util.function.Function;
  *
  * <p>Database triggers queue the weeks a play or album change touches in chart_regeneration_pending, whichever code
  * path (or script) made the change. The queue is worked off after every request that writes and once a minute; a week
- * still in progress waits there until it ends. A daily pass compares every week as a safety net.
+ * still in progress waits there until it ends. Once a day, while nobody is using the app, a full pass compares every
+ * week as a safety net.
  */
 @Service
 public class WeeklyChartSyncService {
 
     private static final Logger logger = LoggerFactory.getLogger(WeeklyChartSyncService.class);
     private static final List<String> CHART_TYPES = List.of("song", "album");
+    private static final Duration FULL_CHECK_EVERY = Duration.ofDays(1);
+    /** The full check slows pages down for several seconds, so it waits for a break this long, up to a day. */
+    private static final Duration QUIET_TIME = Duration.ofMinutes(10);
 
     /** Also in db_consolidated.sql. A changed body needs a new trigger name, since existing triggers are kept. */
     static final List<String> TRIGGERS = List.of(
@@ -55,6 +61,8 @@ public class WeeklyChartSyncService {
     private final ChartService chartService;
     private final OverviewCacheService overviewCacheService;
     private final TransactionTemplate transactionTemplate;
+    private volatile Instant lastRequest = Instant.now();
+    private Instant nextFullCheck = lastRequest;
 
     public WeeklyChartSyncService(JdbcTemplate jdbcTemplate, ChartService chartService,
                                   OverviewCacheService overviewCacheService, PlatformTransactionManager transactionManager) {
@@ -119,8 +127,28 @@ public class WeeklyChartSyncService {
         return changed;
     }
 
+    /** Someone is using the app, so the full check waits. */
+    public void noteRequest() {
+        lastRequest = Instant.now();
+    }
+
+    @Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
+    public void runFullCheckWhenQuiet() {
+        runFullCheckWhenQuiet(Instant.now());
+    }
+
+    /** Runs the full check when it is due and the app is quiet, or a day late when it never is. */
+    public boolean runFullCheckWhenQuiet(Instant now) {
+        boolean quiet = !now.isBefore(lastRequest.plus(QUIET_TIME));
+        if (now.isBefore(nextFullCheck) || (!quiet && now.isBefore(nextFullCheck.plus(FULL_CHECK_EVERY)))) {
+            return false;
+        }
+        nextFullCheck = now.plus(FULL_CHECK_EVERY);
+        syncAllCharts();
+        return true;
+    }
+
     /** Safety net for changes the triggers cannot see: compares every ended week with its plays and fixes the odd ones. */
-    @Scheduled(initialDelay = 30, fixedDelay = 24 * 60 * 60, timeUnit = TimeUnit.SECONDS)
     public int syncAllCharts() {
         List<String> periodKeys = jdbcTemplate.queryForList("""
             SELECT DISTINCT %s AS period_key FROM Play WHERE song_id IS NOT NULL AND play_date IS NOT NULL

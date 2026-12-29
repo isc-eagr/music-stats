@@ -23,8 +23,6 @@ public class TopPlayedTimelineService {
 
     private static final DateTimeFormatter DB_DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter DISPLAY_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    // Only display snapshots that were active on or after this date
-    private static final LocalDate DISPLAY_CUTOFF = LocalDate.of(2005, 2, 14);
 
     public TopPlayedTimelineService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -227,7 +225,7 @@ public class TopPlayedTimelineService {
                 ));
             }
 
-            return filterByCutoff(snapshots);
+            return snapshots;
         });
     }
 
@@ -296,79 +294,6 @@ public class TopPlayedTimelineService {
             if (!a.get(i).equals(b.get(i))) return false;
         }
         return true;
-    }
-
-    /**
-     * Filter snapshots to those active (end date) on or after cutoff.
-     * A snapshot that started before the cutoff but ended after is still included.
-     */
-    private List<TopPlayedSnapshotDTO> filterByCutoff(List<TopPlayedSnapshotDTO> snapshots) {
-        List<TopPlayedSnapshotDTO> result = new ArrayList<>();
-        int newRank = 1;
-        for (TopPlayedSnapshotDTO snapshot : snapshots) {
-            try {
-                LocalDate endDate = "Present".equals(snapshot.getEndDate())
-                        ? LocalDate.now()
-                        : LocalDate.parse(snapshot.getEndDate(), DISPLAY_DATE_FMT);
-                if (!endDate.isBefore(DISPLAY_CUTOFF)) {
-                    snapshot.setRank(newRank++);
-                    result.add(snapshot);
-                }
-            } catch (Exception e) {
-                // skip unparseable
-            }
-        }
-
-        normalizeVisibleMovements(result);
-
-        return result;
-    }
-
-    /**
-     * Movement for UI is based on the visible (post-cutoff) timeline.
-     * This ensures an item's first visible appearance is always NEW.
-     */
-    private void normalizeVisibleMovements(List<TopPlayedSnapshotDTO> visibleSnapshots) {
-        Set<Integer> seenInVisibleTimeline = new HashSet<>();
-        Map<Integer, Integer> previousPositions = Collections.emptyMap();
-
-        for (TopPlayedSnapshotDTO snapshot : visibleSnapshots) {
-            if (snapshot.getItems() == null) {
-                previousPositions = Collections.emptyMap();
-                continue;
-            }
-
-            Map<Integer, Integer> currentPositions = new HashMap<>();
-
-            for (TopPlayedSnapshotItemDTO item : snapshot.getItems()) {
-                if (item == null || item.getItemId() == null) {
-                    continue;
-                }
-
-                Integer itemId = item.getItemId();
-                int currentPos = item.getPosition();
-                String movement = null;
-
-                if (!seenInVisibleTimeline.contains(itemId)) {
-                    movement = "NEW";
-                } else {
-                    Integer oldPos = previousPositions.get(itemId);
-                    if (oldPos == null) {
-                        movement = "CLIMBED";
-                    } else if (oldPos > currentPos) {
-                        movement = "CLIMBED";
-                    } else if (oldPos < currentPos) {
-                        movement = "DROPPED";
-                    }
-                }
-
-                item.setMovement(movement);
-                currentPositions.put(itemId, currentPos);
-            }
-
-            seenInVisibleTimeline.addAll(currentPositions.keySet());
-            previousPositions = currentPositions;
-        }
     }
 
     private Integer getNullableInt(java.sql.ResultSet rs, String columnLabel) throws SQLException {

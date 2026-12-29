@@ -38,7 +38,7 @@ class BirthdayServiceTest {
                 INSERT INTO Artist VALUES (1, 'Gone', 2, '1998-10-30', '2018-06-18'), (2, 'Soon', 2, '1990-11-02', NULL),
                     (3, 'Past', 2, '1980-10-25', NULL), (4, 'Her', 1, '1990-10-30', NULL), (5, 'Unplayed', 2, '1990-10-31', NULL),
                     (6, 'Partial', 2, '1990', NULL), (7, 'Far', 2, '1990-06-01', NULL), (8, 'Leap', 2, '1992-02-29', NULL),
-                    (9, 'BulkOnly', 2, '1990-10-30', NULL), (10, 'Other', 3, '1990-10-30', NULL)""");
+                    (9, 'OnlyFeb2005', 2, '1990-06-20', NULL), (10, 'Other', 3, '1990-10-30', NULL)""");
         jdbc.execute("INSERT INTO Song VALUES (1, 1), (2, 2), (3, 3), (4, 4), (6, 6), (7, 7), (8, 8), (9, 9), (10, 10)");
         jdbc.execute("""
                 INSERT INTO Play (play_date, song_id) VALUES ('2024-01-01 10:00', 1), ('2024-01-01 10:00', 2), ('2024-01-02 10:00', 2),
@@ -54,7 +54,7 @@ class BirthdayServiceTest {
     @Test
     void todaysBirthdaysAndTheStripAroundThem() {
         Birthdays birthdays = on("2026-10-30");
-        // Men and women only; no plays (or only on the excluded bulk-load day), other genders and partial birth dates are left out
+        // Men and women only; no plays, other genders and partial birth dates are left out
         assertThat(birthdays.today()).extracting(Birthday::name, Birthday::gender, Birthday::ageText, Birthday::when, Birthday::day, Birthday::playsLabel, Birthday::href)
                 .containsExactly(tuple("Gone", "male", "would have turned 28", "Today", "30/10", "1", "/artists/1"),
                         tuple("Her", "female", "turns 36 today", "Today", "30/10", "1", "/artists/4"));
@@ -75,6 +75,11 @@ class BirthdayServiceTest {
         assertThat(summer.around()).isEmpty();
         assertThat(summer.next()).extracting(Birthday::name, Birthday::when).containsExactly("Past", "In 102 days");
         assertThat(summer.isEmpty()).isFalse();
+    }
+
+    @Test
+    void playsFrom13February2005Count() {
+        assertThat(on("2026-06-20").today()).extracting(Birthday::name, Birthday::playsLabel).containsExactly(tuple("OnlyFeb2005", "1"));
     }
 
     @Test

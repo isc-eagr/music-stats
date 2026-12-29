@@ -63,7 +63,7 @@ class ImportPageStateTest {
 
     @Test
     void latestSyncCheckComesFromTheNewestRunThatComparedCounts() {
-        AppConfigService configService = new AppConfigService(jdbc, false, "vatito", "", 600, 20, 0, 23);
+        AppConfigService configService = new AppConfigService(jdbc, false, "vatito", 600, 20, 0, 23);
         configService.initialize();
         PlayAutomationStateService stateService = new PlayAutomationStateService(jdbc, configService);
         stateService.initializeStateTable();
@@ -86,7 +86,7 @@ class ImportPageStateTest {
 
     @Test
     void successesAndErrorsEachGetTheirOwnLatestRows() {
-        AppConfigService configService = new AppConfigService(jdbc, false, "vatito", "", 600, 20, 0, 23);
+        AppConfigService configService = new AppConfigService(jdbc, false, "vatito", 600, 20, 0, 23);
         configService.initialize();
         PlayAutomationStateService stateService = new PlayAutomationStateService(jdbc, configService);
         stateService.initializeStateTable();

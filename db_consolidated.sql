@@ -143,6 +143,8 @@ CREATE TABLE IF NOT EXISTS Song (
     creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     update_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     track_number INTEGER,
+    -- When the song joined its album, only for songs added after the album came out (NULL = see AlbumFullListenCalculator)
+    album_added_date DATE,
     FOREIGN KEY (artist_id) REFERENCES Artist(id) ON DELETE CASCADE,
     FOREIGN KEY (album_id) REFERENCES Album(id) ON DELETE SET NULL,
     FOREIGN KEY (override_genre_id) REFERENCES Genre(id) ON DELETE SET NULL,

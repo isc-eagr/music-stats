@@ -18,7 +18,7 @@
     <!-- Flatpickr Date Picker -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script th:src="@{/js/list-utils.js(v=4)}"></script>
+    <script th:src="@{/js/list-utils.js(v=5)}"></script>
     <script th:src="@{/js/song-creation.js}"></script>
     <script th:src="@{/js/graphs.js}"></script>
 </head>
@@ -2886,6 +2886,11 @@
                     </div>
                     
                     <div class="form-group">
+                        <label for="createAlbumAddedDateSong">Added to Album (if later)</label>
+                        <input type="text" autocomplete="off" id="createAlbumAddedDateSong" name="albumAddedDate" placeholder="dd/MM/yyyy">
+                    </div>
+                    
+                    <div class="form-group">
                         <label class="inline-checkbox-label">
                             <input type="checkbox" autocomplete="off" id="createIsSingle" name="isSingle">
                             Is Single
@@ -2978,15 +2983,17 @@
     <th:block th:replace="~{fragments/playlist-generator-modal :: playlist-generator-modal}"></th:block>
     
     <script>
-        // Initialize flatpickr for create song modal release date
+        // Initialize flatpickr for the create song modal dates
         document.addEventListener('DOMContentLoaded', function() {
-            const createReleaseDateInput = document.getElementById('createReleaseDateSong');
-            if (createReleaseDateInput) {
-                flatpickr(createReleaseDateInput, {
-                    dateFormat: 'd/m/Y',
-                    allowInput: true
-                });
-            }
+            ['createReleaseDateSong', 'createAlbumAddedDateSong'].forEach(id => {
+                const dateInput = document.getElementById(id);
+                if (dateInput) {
+                    flatpickr(dateInput, {
+                        dateFormat: 'd/m/Y',
+                        allowInput: true
+                    });
+                }
+            });
         });
         
         /**

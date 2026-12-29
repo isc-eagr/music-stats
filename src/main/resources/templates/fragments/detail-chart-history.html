@@ -15,10 +15,11 @@
     <th:block th:unless="${view.isEmpty()}">
 
         <!--/* Overview scoreboard: charts across, songs / albums down; a cell opens its chart's section on that kind.
-               Best peak with the time spent there (#1 ×6), then the counts on the same line. */-->
+               First line: songs / albums charted and their time on the chart; second: the best peak with how many
+               reached it and their time there. */-->
         <section class="chh-card chh-board" aria-label="Charts" th:with="first=${view.board().first()}">
             <div class="chh-board-scroll">
-                <div class="chh-board-grid" role="group" aria-label="Best peak per chart"
+                <div class="chh-board-grid" role="group" aria-label="Songs and albums per chart"
                      th:style="${'--chh-board-cols:' + view.board().columns().size()}">
                     <span class="chh-board-corner" aria-hidden="true"></span>
                     <span th:each="col : ${view.board().columns()}" class="chh-board-ch" th:classappend="${'chh-tone-' + col.tone()}">
@@ -30,12 +31,14 @@
                             <button th:if="${cell.isCharted()}" type="button" class="chh-board-cell"
                                     th:classappend="${'chh-tone-' + cell.tone() + (cell.key() == first.key() ? ' is-active' : '')}"
                                     th:attr="data-chh-key=${cell.key()},data-chh-chart=${cell.chart()},data-chh-target=${cell.target()},data-chh-row=${cell.view()},aria-pressed=${cell.key() == first.key()}">
-                                <span class="chh-board-peak">
-                                    <span class="chh-num" th:classappend="${cell.isNumberOne()} ? 'is-one'" th:text="'#' + ${cell.bestPeak()}">#1</span>
-                                    <span th:if="${cell.bestCount() > 0}" class="chh-times" th:classappend="${cell.isNumberOne()} ? 'is-one'"
-                                          th:title="${cell.bestLabel()}" th:text="'×' + ${cell.bestCount()}">×6</span>
+                                <span class="chh-board-line">
+                                    <span class="chh-board-lead"><th:block th:replace="~{fragments/detail-chart-history :: boardStat(${cell.headline()})}"></th:block></span>
+                                    <span th:if="${cell.total() != null}" class="chh-board-total">· <th:block th:replace="~{fragments/detail-chart-history :: boardStat(${cell.total()})}"></th:block></span>
                                 </span>
-                                <span class="chh-board-meta"><th:block th:each="stat, st : ${cell.stats()}"><th:block th:unless="${st.first}"> · </th:block><th:block th:if="${!#strings.isEmpty(stat.before())}" th:text="${stat.before() + ' '}">Winter </th:block><b th:text="${stat.value()}">12</b><th:block th:if="${!#strings.isEmpty(stat.after())}" th:text="${' ' + stat.after()}"> wks</th:block></th:block></span>
+                                <span class="chh-board-peak" th:title="${cell.peakLabel()}">
+                                    <span class="chh-board-pos" th:classappend="${cell.isNumberOne()} ? 'is-one'"><span class="chh-board-word">Peak </span><th:block th:text="'#' + ${cell.bestPeak()}">#1</th:block></span>
+                                    <span class="chh-board-at"><th:block th:if="${cell.peakItems() != null}"><th:block th:replace="~{fragments/detail-chart-history :: boardStat(${cell.peakItems()})}"></th:block></th:block><th:block th:if="${cell.peakItems() != null and cell.peakTime() != null}"> · </th:block><th:block th:if="${cell.peakTime() != null}"><th:block th:replace="~{fragments/detail-chart-history :: boardStat(${cell.peakTime()})}"></th:block></th:block></span>
+                                </span>
                             </button>
                             <span th:unless="${cell.isCharted()}" class="chh-board-empty" th:text="${cell.emptyLabel()}">Not charted</span>
                         </th:block>
@@ -199,6 +202,9 @@
         </span>
     </div>
 </article>
+
+<!--/* One scoreboard count, its value in bold: "104 songs", "Winter 2024". */-->
+<th:block th:fragment="boardStat(stat)"><th:block th:if="${!#strings.isEmpty(stat.before())}" th:text="${stat.before() + ' '}">Winter </th:block><b th:text="${stat.value()}">12</b><th:block th:if="${!#strings.isEmpty(stat.after())}" th:text="${' ' + stat.after()}"> weeks</th:block></th:block>
 
 </body>
 </html>

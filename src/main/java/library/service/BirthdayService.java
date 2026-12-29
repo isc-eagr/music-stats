@@ -1,6 +1,5 @@
 package library.service;
 
-import library.util.LegacyPlays;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -38,7 +37,7 @@ public class BirthdayService {
         this.clock = clock;
     }
 
-    /** Only men and women with a full birth date and at least one play count (the 13/02/2005 bulk load is left out). */
+    /** Only men and women with a full birth date and at least one play count. */
     public Birthdays getBirthdays() {
         LocalDate today = LocalDate.now(clock);
         List<Birthday> all = new ArrayList<>();
@@ -48,7 +47,6 @@ public class BirthdayService {
                 JOIN Song s ON s.artist_id = ar.id
                 JOIN Play p ON p.song_id = s.id
                 WHERE ar.gender_id IN (?, ?) AND ar.birth_date IS NOT NULL AND p.play_date IS NOT NULL
-                  AND p.play_date NOT LIKE ?
                 GROUP BY ar.id, ar.name, ar.gender_id, ar.birth_date, ar.death_date""", rs -> {
             LocalDate born = parseDay(rs.getString("birth_date"));
             if (born == null || born.isAfter(today)) return;
@@ -67,7 +65,7 @@ public class BirthdayService {
             if (!upcoming.isAfter(today)) upcoming = birthdayIn(born, today.getYear() + 1);
             all.add(birthday(id, rs.getString("name"), gender, born, deceased, rs.getLong("plays"), nearest, today));
             all.add(birthday(id, rs.getString("name"), gender, born, deceased, rs.getLong("plays"), upcoming, today));
-        }, FEMALE, MALE, LegacyPlays.INITIAL_LOAD_DAY + "%");
+        }, FEMALE, MALE);
         Comparator<Birthday> byDay = Comparator.comparingLong(Birthday::daysAway).thenComparing(Comparator.comparingLong(Birthday::plays).reversed())
                 .thenComparing(Birthday::name);
         List<Birthday> todays = all.stream().filter(b -> b.daysAway() == 0).distinct().sorted(byDay).toList();

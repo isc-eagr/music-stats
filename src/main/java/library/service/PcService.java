@@ -688,45 +688,6 @@ public class PcService {
         return updatedRows;
     }
 
-    /**
-     * Auto-match unlinked rows to songs in the library
-     * using exact case-insensitive artist + title comparison.
-     * Returns number of rows linked.
-     */
-    public int autoLinkExactMatches() {
-        String sql =
-            "UPDATE vatos_cuntdown_entry " +
-            "SET song_id = ( " +
-            "        SELECT s.id FROM Song s " +
-            "        JOIN Artist a ON a.id = s.artist_id " +
-            "        WHERE LOWER(TRIM(a.name)) = LOWER(TRIM(vatos_cuntdown_entry.artist_name)) " +
-            "          AND LOWER(TRIM(s.name)) = LOWER(TRIM(vatos_cuntdown_entry.song_title)) " +
-            "        LIMIT 1 " +
-            "    ), " +
-            "    artist_name = COALESCE(( " +
-            "        SELECT a.name FROM Song s " +
-            "        JOIN Artist a ON a.id = s.artist_id " +
-            "        WHERE LOWER(TRIM(a.name)) = LOWER(TRIM(vatos_cuntdown_entry.artist_name)) " +
-            "          AND LOWER(TRIM(s.name)) = LOWER(TRIM(vatos_cuntdown_entry.song_title)) " +
-            "        LIMIT 1 " +
-            "    ), artist_name), " +
-            "    song_title = COALESCE(( " +
-            "        SELECT s.name FROM Song s " +
-            "        JOIN Artist a ON a.id = s.artist_id " +
-            "        WHERE LOWER(TRIM(a.name)) = LOWER(TRIM(vatos_cuntdown_entry.artist_name)) " +
-            "          AND LOWER(TRIM(s.name)) = LOWER(TRIM(vatos_cuntdown_entry.song_title)) " +
-            "        LIMIT 1 " +
-            "    ), song_title) " +
-            "WHERE song_id IS NULL " +
-            "  AND 1 = ( " +
-            "    SELECT COUNT(*) FROM Song s " +
-            "    JOIN Artist a ON a.id = s.artist_id " +
-            "    WHERE LOWER(TRIM(a.name)) = LOWER(TRIM(vatos_cuntdown_entry.artist_name)) " +
-            "      AND LOWER(TRIM(s.name)) = LOWER(TRIM(vatos_cuntdown_entry.song_title)) " +
-            "  )";
-        return jdbcTemplate.update(sql);
-    }
-
     public List<String> getAvailableChartDates() {
         return jdbcTemplate.queryForList(
             "SELECT DISTINCT chart_date FROM vatos_cuntdown_entry ORDER BY chart_date ASC",

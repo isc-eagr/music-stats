@@ -9,8 +9,10 @@ import library.util.ChartAggregationUtils;
 import library.util.ChartRowAttributes;
 import library.util.StringNormalizer;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -321,6 +323,16 @@ public class BillboardHot100Service {
         return result;
     }
 
+    /** Links unlinked chart songs in one go: library song id, chart artist and chart title of each. */
+    @Transactional
+    public void linkSongs(List<Object[]> links) {
+        jdbcTemplate.batchUpdate(
+            "UPDATE billboard_hot100_entry SET song_id = ? WHERE song_id IS NULL AND artist_name = ? AND song_title = ?",
+            links
+        );
+        rebuildDebutTable();
+    }
+
     public Map<String, Object> getStatsBySongId(Integer songId) {
         if (songId == null || !tableExists()) {
             return null;
@@ -610,12 +622,12 @@ public class BillboardHot100Service {
         }
     }
 
+    /** Runs inside the current transaction when there is one, so links and runs are saved together. */
     private void rebuildDebutTable() {
-        try (Connection connection = dataSource.getConnection()) {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
             BillboardHot100ImportSupport.rebuildDebutTable(connection);
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to rebuild Billboard Hot 100 debut rows", e);
-        }
+            return null;
+        });
     }
 
     private final class AlbumOverviewAccumulator {

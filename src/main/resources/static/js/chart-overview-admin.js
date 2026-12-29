@@ -1,6 +1,6 @@
 /*
  * Chart Overview admin tools: link chart entries to library songs (Hot 100, TRL, Vato's Cuntdown),
- * link / unlink TRL chart entries, merge Cuntdown spellings, auto-link, normalize, Hot 100 import.
+ * link / unlink TRL chart entries, merge Cuntdown spellings, review and save auto-links, normalize, Hot 100 import.
  * Every change refreshes the rows in place through window.chartOverview.refresh().
  */
 (function () {
@@ -26,7 +26,10 @@
 
     function post(url, params) {
         const options = { method: 'POST' };
-        if (params) {
+        if (Array.isArray(params)) {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(params);
+        } else if (params) {
             options.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
             options.body = new URLSearchParams(params).toString();
         }
@@ -145,6 +148,81 @@
         });
     }
 
+    // ------------------------------------------------------------------ auto-link
+
+    const AUTO_LINK_URL = '/misc/' + ({ hot100: 'billboard-hot-100', trl: 'trl' }[chart] || 'vatos-cuntdown') + '/auto-link';
+    const autoModal = document.getElementById('coAutoLinkModal');
+    const autoBody = document.getElementById('coAutoLinkBody');
+    const autoAll = document.getElementById('coAutoLinkAll');
+    const autoGo = document.getElementById('coAutoLinkGo');
+
+    function findAutoLinks(button) {
+        const label = button.textContent;
+        button.disabled = true;
+        button.textContent = 'Looking for matches...';
+        fetch(AUTO_LINK_URL).then(response => {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        }).then(links => {
+            if (links.length) openAutoLinks(links);
+            else toast('warning', 'No new matches found');
+        }).catch(error => toast('error', 'Could not finish: ' + error.message)).finally(() => {
+            button.disabled = false;
+            button.textContent = label;
+        });
+    }
+
+    function openAutoLinks(links) {
+        const esc = api().esc;
+        const song = (title, artist) => '<td><span class="co-name">' + esc(title) + '</span><span class="co-sub">' + esc(artist) + '</span></td>';
+        autoBody.innerHTML = links.map(link => '<tr>'
+            + '<td><input type="checkbox" checked data-key="' + esc(link.key) + '" aria-label="' + esc('Link ' + link.title) + '"></td>'
+            + song(link.title, link.artist)
+            + song(link.matchedTitle, link.matchedArtist)
+            + (chart === 'trl' ? '<td>' + esc(link.target) + '</td>' : '')
+            + '<td' + (link.loose ? ' class="co-auto-link-check"' : '') + '>' + (link.loose ? 'Similar, check' : 'Same') + '</td>'
+            + '<td class="co-num">' + link.appearances + '</td></tr>').join('');
+        paintAutoLinks();
+        autoModal.hidden = false;
+        autoBody.closest('.co-auto-link-list').scrollTop = 0;
+        autoGo.focus();
+    }
+
+    function tickedAutoLinks() {
+        return [...autoBody.querySelectorAll('input:checked')].map(box => box.dataset.key);
+    }
+
+    function paintAutoLinks() {
+        const ticked = tickedAutoLinks().length;
+        autoAll.checked = ticked === autoBody.rows.length;
+        autoAll.indeterminate = ticked > 0 && !autoAll.checked;
+        autoGo.disabled = !ticked;
+        autoGo.textContent = 'Link ' + ticked + (ticked === 1 ? ' song' : ' songs');
+    }
+
+    function closeAutoLinks() {
+        autoModal.hidden = true;
+        autoBody.innerHTML = '';
+    }
+
+    if (autoModal) {
+        autoBody.addEventListener('change', paintAutoLinks);
+        autoAll.addEventListener('change', () => {
+            autoBody.querySelectorAll('input').forEach(box => { box.checked = autoAll.checked; });
+            paintAutoLinks();
+        });
+        autoGo.addEventListener('click', () => {
+            const keys = tickedAutoLinks();
+            closeAutoLinks();
+            showBusy('Linking songs', 'Saving the links and updating the page.');
+            refreshAfter(post(AUTO_LINK_URL, keys), data => 'Linked ' + data.linked + (data.linked === 1 ? ' song' : ' songs')).finally(hideBusy);
+        });
+        autoModal.querySelectorAll('[data-co-close]').forEach(button => button.addEventListener('click', closeAutoLinks));
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !autoModal.hidden) closeAutoLinks();
+        });
+    }
+
     // ------------------------------------------------------------------ merge (Vato's Cuntdown)
 
     const merge = { on: false, source: null, targets: [] };
@@ -212,7 +290,7 @@
         });
     }
 
-    /** Blocks the page with a spinner so a long action shows it is running; the page reload afterwards clears it. */
+    /** Blocks the page with a spinner so a long action shows it is running, until hideBusy or a page reload. */
     function showBusy(title, hint) {
         const busy = document.getElementById('coBusy');
         if (!busy) return;
@@ -221,11 +299,13 @@
         busy.hidden = false;
     }
 
+    function hideBusy() {
+        document.getElementById('coBusy').hidden = true;
+    }
+
     function runImport(button) {
         button.disabled = true;
         button.textContent = 'Refreshing...';
-        const menu = button.closest('details');
-        if (menu) menu.open = false;
         showBusy('Refreshing Hot 100', 'Downloading the new Billboard charts. The page reloads when it finishes.');
         post('/misc/billboard-hot-100/import').then(data => {
             const message = data.ok
@@ -252,8 +332,7 @@
             switch (action.dataset.coAction) {
                 case 'import': runImport(action); break;
                 case 'auto-link':
-                    actionButton(action, 'Linking...', () => post(chart === 'trl' ? '/misc/trl/auto-link' : '/misc/vatos-cuntdown/auto-link'),
-                        data => 'Auto-linked ' + (data.linked || 0) + ' entries');
+                    findAutoLinks(action);
                     break;
                 case 'normalize-linked':
                     actionButton(action, 'Normalizing...', () => post('/misc/trl/normalize-linked'), data => 'Normalized ' + (data.updated || 0) + ' linked entries');

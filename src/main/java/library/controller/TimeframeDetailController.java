@@ -1,12 +1,17 @@
 package library.controller;
 
 import library.service.TimeframeDetailService;
+import library.service.TimeframePeriod;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.time.DateTimeException;
+import java.time.LocalDate;
 
 /**
  * Timeframe detail pages: /days/2025-03-21, /weeks/2025-W11, /months/2025-03, /seasons/2025-Winter, /years/2024,
@@ -49,6 +54,18 @@ public class TimeframeDetailController {
     @GetMapping("/decades/{key}")
     public String decade(@PathVariable String key, Model model) {
         return render("decades", key, model);
+    }
+
+    /** "Jump to" on the Days, Weeks, Months and Seasons lists: opens the page of the picked period. */
+    @GetMapping("/timeframes/jump")
+    public String jump(@RequestParam String type, @RequestParam int year, @RequestParam(defaultValue = "1") int month,
+                       @RequestParam(defaultValue = "1") int day) {
+        try {
+            TimeframePeriod period = TimeframePeriod.picked(type, year, month, day, LocalDate.now());
+            return "redirect:/" + period.type() + "/" + period.key();
+        } catch (DateTimeException | IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Timeframe not found");
+        }
     }
 
     private String render(String type, String key, Model model) {

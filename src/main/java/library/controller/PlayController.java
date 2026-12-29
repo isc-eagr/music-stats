@@ -55,7 +55,6 @@ public class PlayController {
         model.addAttribute("accounts", accounts);
         model.addAttribute("csvDefaultAccount", csvDefaultAccount(accounts, automationAccount));
         model.addAttribute("automationConfig", automationConfig);
-        model.addAttribute("defaultLastfmApiKey", automationConfig.apiKey());
         model.addAttribute("automationAccount", automationAccount);
         model.addAttribute("hasAutomationAccount", hasAutomationAccount);
         if (hasAutomationAccount) {
@@ -252,7 +251,7 @@ public class PlayController {
      *   artistId (or null), newArtistName, newArtistGenderId, newArtistLanguageId, 
      *   newArtistGenreId, newArtistSubgenreId, newArtistEthnicityId, newArtistCountry,
      *   albumId (or null), newAlbumName, newAlbumReleaseDate,
-    *   songName, songReleaseDate, songLengthSeconds, songTrackNumber
+    *   songName, songReleaseDate, songAlbumAddedDate, songLengthSeconds, songTrackNumber
      * }
      */
     @PostMapping("/api/create-and-assign")
@@ -389,6 +388,9 @@ public class PlayController {
             if (songReleaseDate != null && !songReleaseDate.isBlank()) {
                 songData.put("releaseDate", songReleaseDate);
             }
+            if (request.get("songAlbumAddedDate") instanceof String songAlbumAddedDate && !songAlbumAddedDate.isBlank()) {
+                songData.put("albumAddedDate", songAlbumAddedDate);
+            }
             if (songLengthSeconds != null) {
                 songData.put("lengthSeconds", songLengthSeconds);
             }
@@ -435,17 +437,17 @@ public class PlayController {
     
     /**
      * API endpoint to fetch recent plays from Last.fm API.
-     * Fetches plays newer than the max lastfm_id for the given account.
+     * Fetches plays newer than the max lastfm_id for the given account, with the API key saved on the Config page.
      * 
      * POST /plays/api/fetch-lastfm
-     * Body: { "account": "vatito", "apiKey": "..." }
+     * Body: { "account": "vatito" }
      */
     @PostMapping("/api/fetch-lastfm")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> fetchFromLastfm(@RequestBody Map<String, Object> request) {
         try {
             String account = (String) request.get("account");
-            String apiKey = (String) request.get("apiKey");
+            String apiKey = appConfigService.getAutomationConfig().apiKey();
             
             if (account == null || account.isBlank()) {
                 return ResponseEntity.badRequest().body(Map.of(
@@ -457,7 +459,7 @@ public class PlayController {
             if (apiKey == null || apiKey.isBlank()) {
                 return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
-                    "error", "API key is required"
+                    "error", "No Last.fm API key is set. Add it on the Config page."
                 ));
             }
             

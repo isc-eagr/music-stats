@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 /**
  * Extra columns and the summary strip of the Seasonal / Yearly chart page (charts/period-chart.html),
  * for both the finalized view and the draft editor:
- * plays inside the period, the item's best run on the Weekly chart, and every other seasonal or
+ * release date, plays inside the period, the item's best run on the Weekly chart, and every other seasonal or
  * yearly chart it made. Songs use their own ids, albums theirs.
  */
 @Service
@@ -54,8 +54,15 @@ public class PeriodChartService {
         }
     }
 
-    public record ItemStats(int plays, Integer weeklyPeak, int weeklyWeeks, List<Appearance> yearly, List<Appearance> seasons) {
-        static final ItemStats EMPTY = new ItemStats(0, null, 0, List.of(), List.of());
+    /** {@code releaseDate} is dd/MM/yyyy (a song without its own date uses its album's), or null. */
+    public record ItemStats(String releaseDate, int plays, Integer weeklyPeak, int weeklyWeeks, List<Appearance> yearly, List<Appearance> seasons) {
+        static final ItemStats EMPTY = new ItemStats(null, 0, null, 0, List.of(), List.of());
+
+        /** yyyyMMdd as a number so the column sorts by date; 0 without a release date. */
+        public int releaseSort() {
+            return releaseDate == null ? 0
+                    : Integer.parseInt(releaseDate.substring(6) + releaseDate.substring(3, 5) + releaseDate.substring(0, 2));
+        }
 
         /** The best seasonal placement (lowest position, earliest on ties), or null. */
         public Appearance bestSeason() {
@@ -106,6 +113,13 @@ public class PeriodChartService {
         String idCol = album ? "album_id" : "song_id";
         String in = ids.stream().map(id -> "?").collect(Collectors.joining(","));
 
+        Map<Integer, String> releases = new HashMap<>();
+        jdbcTemplate.query(album
+                        ? "SELECT id, release_date FROM Album WHERE id IN (" + in + ")"
+                        : "SELECT s.id, COALESCE(s.release_date, al.release_date) AS release_date FROM Song s "
+                          + "LEFT JOIN Album al ON al.id = s.album_id WHERE s.id IN (" + in + ")",
+                rs -> { releases.put(rs.getInt("id"), releaseDate(rs.getString("release_date"))); }, ids.toArray());
+
         Map<Integer, Integer> plays = new HashMap<>();
         if (startDate != null && endDate != null) {
             String playSql = album
@@ -143,7 +157,7 @@ public class PeriodChartService {
         for (Integer id : ids) {
             int[] run = weekly.get(id);
             List<Appearance> all = appearances.getOrDefault(id, List.of());
-            out.put(id, new ItemStats(plays.getOrDefault(id, 0),
+            out.put(id, new ItemStats(releases.get(id), plays.getOrDefault(id, 0),
                     run == null ? null : run[0], run == null ? 0 : run[1],
                     all.stream().filter(a -> !a.seasonal()).toList(),
                     all.stream().filter(Appearance::seasonal).toList()));
@@ -197,6 +211,12 @@ public class PeriodChartService {
         } catch (RuntimeException e) {
             return isoDate;
         }
+    }
+
+    /** The release date as dd/MM/yyyy, or null when it is missing or not a full date. */
+    private static String releaseDate(String isoDate) {
+        String shown = displayDate(isoDate);
+        return shown != null && shown.matches("\\d{2}/\\d{2}/\\d{4}") ? shown : null;
     }
 
     private static List<Object> prepend(Object first, List<Integer> ids) {

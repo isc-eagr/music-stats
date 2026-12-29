@@ -270,6 +270,36 @@ class CatalogRowTemplateTest {
         assertThat(render("timeframes/list", "#tableView", model).select("[data-col=chart]")).isEmpty();
     }
 
+    @Test
+    void longTimeframeListsGetAJumpToPickerShapedByThePeriod() {
+        Map<String, Object> model = model("plays");
+        model.put("timeframes", List.of());
+        model.put("startIndex", 1);
+        model.put("currentPage", 0);
+        model.put("totalPages", 0);
+        model.put("jumpYears", List.of("2025", "2026"));
+        Map<String, List<String>> selects = Map.of(
+                "days", List.of("day", "month", "year"), "weeks", List.of("day", "month", "year"),
+                "months", List.of("month", "year"), "seasons", List.of("month", "year"));
+
+        selects.forEach((type, names) -> {
+            model.put("periodType", type);
+            Element form = render("timeframes/list", "#timeframeJump", model).selectFirst("form#timeframeJump");
+            assertThat(form.attr("action")).isEqualTo("/timeframes/jump");
+            assertThat(form.selectFirst("input[name=type]").val()).isEqualTo(type);
+            assertThat(form.select("select").eachAttr("name")).containsExactlyElementsOf(names);
+            assertThat(form.select("select[name=year] option").eachText()).containsExactly("Year", "2025", "2026");
+        });
+        model.put("periodType", "seasons");
+        assertThat(render("timeframes/list", "#timeframeJump", model).select("select[name=month] option").eachText())
+                .containsExactly("Season", "Winter", "Spring", "Summer", "Fall");
+
+        // Years and decades are short enough to scroll
+        model.remove("jumpYears");
+        model.put("periodType", "years");
+        assertThat(render("timeframes/list", "#timeframeJump", model).select("form")).isEmpty();
+    }
+
     private static void assertNoEmoji(Element row) {
         String html = row.outerHtml();
         OLD_EMOJIS.forEach(emoji -> assertThat(html).doesNotContain(emoji));

@@ -34,6 +34,7 @@ public class SongMergeService {
             new FieldDef("album", "Album", "album_id", Kind.ALBUM),
             new FieldDef("trackNumber", "Track number", "track_number", Kind.TEXT),
             new FieldDef("releaseDate", "Release date", "release_date", Kind.DATE),
+            new FieldDef("albumAddedDate", "Added to album", "album_added_date", Kind.DATE),
             new FieldDef("length", "Length", "length_seconds", Kind.LENGTH),
             new FieldDef("single", "Single", "is_single", Kind.FLAG),
             new FieldDef("organized", "Organized", "organized", Kind.FLAG),

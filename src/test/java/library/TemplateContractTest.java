@@ -4,14 +4,19 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
+import org.thymeleaf.spring6.util.SpringStandardExpressionUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -217,6 +222,16 @@ class TemplateContractTest {
     }
 
     @Test
+    void chartOverviewAutoLinkShowsTheMatchesBeforeSavingThem() throws IOException {
+        assertThat(parse("charts/chart-overview.html").select("#coAutoLinkModal table.sticky-head #coAutoLinkAll")).hasSize(1);
+        String admin = Files.readString(Path.of("src/main/resources/static/js/chart-overview-admin.js"), StandardCharsets.UTF_8);
+        assertThat(functionBody(admin, "function findAutoLinks", "function openAutoLinks"))
+                .contains("fetch(AUTO_LINK_URL)")
+                .doesNotContain("post(");
+        assertThat(admin).contains("refreshAfter(post(AUTO_LINK_URL, keys)");
+    }
+
+    @Test
     void chartOverviewLinkModalDoesNotCloseAfterTextSelectionDragLeavesDialog() throws IOException {
         String admin = Files.readString(Path.of("src/main/resources/static/js/chart-overview-admin.js"), StandardCharsets.UTF_8);
         assertThat(admin)
@@ -275,15 +290,15 @@ class TemplateContractTest {
         String fragment = read("fragments/saved-filters.html");
         assertThat(fragment)
                 .contains("data-saved-filter-widget")
-                .contains("saved-filter-select")
-                .contains("saved-filter-save")
-                .contains("saved-filter-apply")
-                .contains("saved-filter-delete");
+                .contains("saved-filter-list")
+                .contains("saved-filter-save");
 
         String listUtils = Files.readString(Path.of("src/main/resources/static/js/list-utils.js"), StandardCharsets.UTF_8);
         assertThat(listUtils)
                 .contains("/api/saved-filters")
                 .contains("function initSavedFilters()")
+                // Each saved filter is a link, so one click applies it
+                .contains("link.href = window.location.pathname + (filter.query ? '?' + filter.query : '');")
                 .contains("initSavedFilters();");
     }
 
@@ -308,13 +323,9 @@ class TemplateContractTest {
         Element savedPanel = saved.selectFirst(".saved-filters > .saved-filters-panel");
         assertThat(savedPanel).describedAs("saved filters popover").isNotNull();
         assertThat(savedPanel.hasAttr("hidden")).describedAs("popover starts closed").isTrue();
-        assertThat(saved.select(".saved-filters-panel > .saved-filter-group")).hasSize(2);
-        for (String action : List.of("saved-filter-apply", "saved-filter-delete", "saved-filter-save")) {
-            Element button = saved.selectFirst("button." + action);
-            assertThat(button).describedAs(action).isNotNull();
-            assertThat(button.hasClass("saved-filter-icon-btn")).describedAs(action).isTrue();
-            assertThat(button.attr("aria-label")).describedAs(action).isNotBlank();
-        }
+        assertThat(saved.select(".saved-filters-panel > ul.saved-filter-list")).hasSize(1);
+        assertThat(saved.select(".saved-filters-panel select")).describedAs("no pick-then-apply step").isEmpty();
+        assertThat(saved.select(".saved-filter-group > button.saved-filter-icon-btn.saved-filter-save[aria-label]")).hasSize(1);
 
         Document artists = parse("artists/list.html");
         Element scope = artists.selectFirst(".page-nav-row > #viewToggle + .page-nav-spacer + .scope-toggles");
@@ -520,7 +531,10 @@ class TemplateContractTest {
                     .describedAs("field box for " + field).hasSize(1);
         }
         assertThat(sidebar.select("#btnFetchExternal")).hasSize(1);
-        assertThat(sidebar.select("#deleteBtn")).hasSize(1);
+        // Fetch, Edit and (only without plays) Delete are plain buttons, not a menu
+        assertThat(sidebar.select("#profileMenu, #profileMenuBtn")).isEmpty();
+        assertThat(sidebar.select(".dt-profile-actions > button")).hasSize(3);
+        assertThat(sidebar.selectFirst("#deleteBtn").attr("th:if")).isEqualTo("${artistOwnPlayCount == 0}");
         assertThat(detailHtml).contains("function enterEditMode()")
                 .contains("function updateProfileDirtyState()")
                 .contains("saveForm.requestSubmit()");
@@ -590,6 +604,7 @@ class TemplateContractTest {
         assertThat(listUtils)
                 .contains("window.toggleFilters = function()")
                 .contains("window.toggleFilterItem = function(header)")
+                .contains("window.setTimeout(() => openFilterItemValues(filterItem), 0)")
                 .contains("function refreshFilterPanelState()");
         assertThat(read("fragments/navigation.html")).contains("@{/css/catalog-filters.css");
 
@@ -793,6 +808,31 @@ class TemplateContractTest {
             assertThat(chips).describedAs(path + " rank chips must open a list page in Table view")
                     .allSatisfy(line -> assertThat(line).containsPattern("@\\{/(artists|albums|songs)\\(").contains("view='table'"));
         }
+    }
+
+    /** Thymeleaf refuses static calls, bean calls and anything named "param" in these attributes, and the page fails to open. */
+    @Test
+    void restrictedTemplateAttributesMakeNoStaticBeanOrParamAccess() throws IOException {
+        Pattern attribute = Pattern.compile("th:(attr|attrappend|attrprepend|utext|replace|insert|on[a-z]+|data-[\\w-]+|aria-[\\w-]+|href|src|action)"
+                + "=(?:\"([^\"]*)\"|'([^']*)')");
+        Pattern expression = Pattern.compile("[$*]\\{[^}]*}");
+        List<String> blocked = new ArrayList<>();
+        try (Stream<Path> paths = Files.walk(TEMPLATES)) {
+            for (Path path : paths.filter(file -> file.toString().endsWith(".html")).toList()) {
+                Matcher attributes = attribute.matcher(Files.readString(path, StandardCharsets.UTF_8));
+                while (attributes.find()) {
+                    String value = attributes.group(2) != null ? attributes.group(2) : attributes.group(3);
+                    // Values inside a link, @{...}, are escaped and therefore allowed; so is any text in quotes
+                    if (Set.of("href", "src", "action").contains(attributes.group(1)) && value.strip().startsWith("@{")) {
+                        continue;
+                    }
+                    expression.matcher(value).results().map(MatchResult::group)
+                            .filter(found -> SpringStandardExpressionUtils.containsExternalAccess(found.replaceAll("'[^']*'", "''")))
+                            .forEach(found -> blocked.add(path + ": " + found));
+                }
+            }
+        }
+        assertThat(blocked).isEmpty();
     }
 
     @Test
