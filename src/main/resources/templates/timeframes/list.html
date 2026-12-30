@@ -799,6 +799,12 @@
         <div id="tableView"
              th:attr="data-current-page=${currentPage},data-total-pages=${totalPages}">
             <div th:replace="~{fragments/catalog-list-table :: table-toolbar(true)}"></div>
+            <!-- Shown only while the New vs known column is -->
+            <div class="color-key nk-key">
+                <span title="First play in the last 2 years, as of the day of each play"><i class="is-artists"></i>New artists</span>
+                <span title="Released in the last 2 years or first play in the last year, as of the day of each play"><i class="is-songs"></i>New songs, artists you knew</span>
+                <span><i class="is-known"></i>Songs you knew</span>
+            </div>
             <div class="table-scroll catalog-list-table-container" id="topTimeframesTableContainer">
                 <table class="sticky-head catalog-list-table" id="catalogListTable"
                        th:with="chartCol=${periodType == 'weeks' or periodType == 'seasons' or periodType == 'years'}">
@@ -827,6 +833,7 @@
                             <th:block th:if="${periodType != 'days'}">
                                 <th th:replace="~{fragments/catalog-list-table :: col-th('maledays', 'maledays', 'Male Days', 'Male Days', 'numeric-cell', 'desc')}"></th>
                             </th:block>
+                            <th th:replace="~{fragments/catalog-list-table :: col-th('newknown', null, 'New vs known', 'New vs Known', 'nk-col', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('wgender', null, 'Top gender', 'Winning Gender', '', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('wgenre', null, 'Top genre', 'Winning Genre', '', null)}"></th>
                             <th th:replace="~{fragments/catalog-list-table :: col-th('wethnicity', null, 'Top ethnicity', 'Winning Ethnicity', '', null)}"></th>
@@ -836,7 +843,7 @@
                     </thead>
                     <tbody>
                         <tr th:if="${#lists.isEmpty(timeframes)}" class="no-data">
-                            <td th:colspan="${(periodType != 'days' ? 23 : 22) + (chartCol ? 1 : 0)}">No timeframes found</td>
+                            <td th:colspan="${(periodType != 'days' ? 24 : 23) + (chartCol ? 1 : 0)}">No timeframes found</td>
                         </tr>
                         <!-- tq: this period as list filters; dq: its dates as dd/MM/yyyy for the Days list -->
                         <tr th:each="tf, iterStat : ${timeframes}" class="catalog-list-row timeframe-list-row"
@@ -858,8 +865,7 @@
                                     <a th:if="${tf.hasChart != true and tf.weekComplete != true and tf.playCount > 0}"
                                        th:href="@{/charts/weekly/{pk}(pk=${tf.periodKey}, preview=true)}" target="_blank"
                                        class="chart-status-badge pending" title="View live preview of this week's chart">Preview</a>
-                                    <span th:if="${tf.hasChart != true and tf.weekComplete == true and tf.playCount > 0}" class="chart-status-badge zero-plays"
-                                          th:title="${#strings.endsWith(tf.periodKey, '-W00') ? 'These days count in the last weekly chart of the previous year' : 'This chart fills in on its own within a minute'}">No chart</span>
+                                    <span th:if="${tf.hasChart != true and tf.weekComplete == true and tf.playCount > 0}" class="chart-status-badge zero-plays" title="This chart fills in on its own within a minute">No chart</span>
                                     <span th:if="${tf.playCount == 0}" class="chart-status-badge zero-plays" title="No plays this week">No plays</span>
                                 </th:block>
                                 <th:block th:if="${periodType != 'weeks'}"
@@ -902,6 +908,17 @@
                                 th:text="${tf.maleTimePercentage != null ? #numbers.formatDecimal(tf.maleTimePercentage, 1, 1) + '%' : '-'}">-</td>
                             <td th:if="${periodType != 'days'}" class="numeric-cell" data-col="maledays"><a th:if="${tf.totalDays != null}" class="cl-count-link" target="_blank"
                                 th:href="${'/days?' + dq + '&winningGender=2&winningGenderMode=includes'}" th:text="${tf.maleDays + '/' + tf.totalDays}">0/0</a><th:block th:if="${tf.totalDays == null}">-</th:block></td>
+                            <td class="nk-col" data-col="newknown">
+                                <!--/* One bar per measure; the Show buttons pick which one is seen */-->
+                                <div th:each="measure : ${ {'plays', 'time'} }" th:class="'nk-' + ${measure}"
+                                     th:with="bar=${measure == 'time' ? tf.newVsKnownTime : tf.newVsKnown}">
+                                    <span th:if="${!#lists.isEmpty(bar)}" class="cl-nk" role="img"
+                                          th:with="parts=${#strings.listJoin(bar.![title], '&#10;')}" th:title="${parts}" th:aria-label="${parts}">
+                                        <i th:each="p : ${bar}" th:class="'is-' + ${p.kind}" th:style="|flex-grow: ${p.pct}|"></i>
+                                    </span>
+                                    <span th:if="${#lists.isEmpty(bar)}" class="catalog-list-empty">-</span>
+                                </div>
+                            </td>
                             <td data-col="wgender">
                                 <span th:if="${tf.winningGenderName != null}"
                                       class="catalog-list-chip"
@@ -961,6 +978,7 @@
                                 th:classappend="${t.maleTimePercentage == null ? '' : (t.maleTimePercentage >= 50 ? 'male-lean' : 'female-lean')}"
                                 th:text="${t.maleTimePercentage != null ? #numbers.formatDecimal(t.maleTimePercentage, 1, 1) + '%' : '-'}">-</td>
                             <td th:if="${periodType != 'days'}" class="numeric-cell" data-col="maledays"></td>
+                            <td data-col="newknown"></td>
                             <td data-col="wgender"></td>
                             <td data-col="wgenre"></td>
                             <td data-col="wethnicity"></td>

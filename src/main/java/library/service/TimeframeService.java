@@ -6,6 +6,7 @@ import library.dto.TimeframeResultDTO;
 import library.util.RandomSortUtils;
 import library.util.TimeFormatUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Service;
 
@@ -22,7 +23,7 @@ import java.util.concurrent.Future;
 
 @Service
 public class TimeframeService {
-    // Top items, winning attributes and male days fill different fields of the same page of
+    // New vs known, winning attributes and male days fill different fields of the same page of
     // cards, so on a connection pool they run at the same time (SQLite WAL allows concurrent
     // readers). A single shared connection (tests, benchmark tools) runs them one by one.
     private static final ExecutorService PAGE_DETAIL_EXECUTOR = Executors.newFixedThreadPool(4, task -> {
@@ -535,15 +536,10 @@ public class TimeframeService {
         if (skipSqlPagination) {
             // Step 1: Merge with all periods if needed (includes date overlap filtering)
             if (needsMergeWithAllPeriods) {
-                // For weeks, first merge Week 00 data
-                if ("weeks".equals(periodType)) {
-                    results = mergeWeekZeroIntoPreviousYear(results);
-                }
-                
                 // Generate all possible period keys
                 List<String> allPeriodKeys = switch (periodType) {
                     case "days" -> generateAllDayKeys();
-                    case "weeks" -> generateAllWeekKeysWithoutWeekZero();
+                    case "weeks" -> generateAllWeekKeys();
                     case "months" -> generateAllMonthKeys();
                     case "seasons" -> generateAllSeasonKeys();
                     case "years" -> generateAllYearKeys();
@@ -708,6 +704,7 @@ public class TimeframeService {
                                      boolean includeWinningAttributes, boolean includeMaleDays) {
         // The list shows no top artist / album / song, so only the columns it shows are filled in
         List<Runnable> tasks = new ArrayList<>();
+        tasks.add(() -> populateNewVsKnown(page, periodType));
         if (includeWinningAttributes) {
             tasks.add(() -> populateWinningAttributes(page, periodType));
         }
@@ -751,6 +748,38 @@ public class TimeframeService {
     }
 
     /**
+     * Fills the New vs known bars of each period (plays and time listened), over the same days as the period's own page.
+     */
+    private void populateNewVsKnown(List<TimeframeCardDTO> timeframes, String periodType) {
+        List<Object> ranges = new ArrayList<>();
+        for (int i = 0; i < timeframes.size(); i++) {
+            TimeframeCardDTO tf = timeframes.get(i);
+            if (tf.getPlayCount() == null || tf.getPlayCount() == 0) continue;
+            TimeframePeriod period = TimeframePeriod.parse(periodType, tf.getPeriodKey()).orElse(null);
+            if (period == null) continue;
+            ranges.addAll(List.of(i, period.from().toString(), period.to().plusDays(1).toString()));
+        }
+        if (ranges.isEmpty()) return;
+
+        NewVsKnown.Judge judge = new NewVsKnown.Judge(jdbcTemplate, LinkedSongSql.songKeys(jdbcTemplate, combineLinkedSongs()));
+        long[][] plays = new long[timeframes.size()][3], seconds = new long[timeframes.size()][3];
+        // CROSS JOIN keeps the periods outside, so each one reads only its own plays from the date index, in date order
+        jdbcTemplate.query("WITH period(idx, day_from, day_after) AS (VALUES "
+                + String.join(", ", Collections.nCopies(ranges.size() / 3, "(?, ?, ?)"))
+                + ") SELECT period.idx, SUBSTR(p.play_date, 1, 10), p.song_id, s.length_seconds FROM period"
+                + " CROSS JOIN Play p ON p.play_date >= period.day_from AND p.play_date < period.day_after"
+                + " JOIN Song s ON s.id = p.song_id", (RowCallbackHandler) rs -> {
+                    int kind = judge.kind(rs.getString(2), rs.getInt(3));
+                    plays[rs.getInt(1)][kind]++;
+                    seconds[rs.getInt(1)][kind] += rs.getLong(4);
+                }, ranges.toArray());
+        for (int i = 0; i < plays.length; i++) {
+            timeframes.get(i).setNewVsKnown(NewVsKnown.byPlays(plays[i]));
+            timeframes.get(i).setNewVsKnownTime(NewVsKnown.byTime(seconds[i]));
+        }
+    }
+
+    /**
      * Populates winning attributes (gender, genre, ethnicity, language, country) for each timeframe.
      * Called post-pagination to avoid scanning the entire Play table for all periods.
      */
@@ -773,7 +802,7 @@ public class TimeframeService {
             extraParams.add(dateBounds[0]);
         }
         if (dateBounds[1] != null) {
-            dateBoundsClause.append(" AND p.play_date <= ?");
+            dateBoundsClause.append(" AND p.play_date < ?");
             extraParams.add(dateBounds[1]);
         }
 
@@ -877,8 +906,8 @@ public class TimeframeService {
     }
 
     /**
-     * Compute min/max date bounds from timeframe DTOs' listenedDateFrom/To.
-     * Returns [minDate, maxDate] as ISO strings, either may be null.
+     * The days a page of timeframes covers, from their listenedDateFrom/To: the first day and the day after the last
+     * one (play dates carry a time, so "up to the last day" would leave out that day's plays). Either may be null.
      */
     private String[] computeDateBounds(List<TimeframeCardDTO> timeframes) {
         String minDate = null;
@@ -895,7 +924,7 @@ public class TimeframeService {
                 }
             }
         }
-        return new String[]{minDate, maxDate};
+        return new String[]{minDate, maxDate == null ? null : LocalDate.parse(maxDate).plusDays(1).toString()};
     }
 
     private void populateMaleDays(List<TimeframeCardDTO> timeframes, String periodType) {
@@ -961,7 +990,7 @@ public class TimeframeService {
             extraParams.add(dateBounds[0]);
         }
         if (dateBounds[1] != null) {
-            dateBoundsClause.append(" AND p.play_date <= ?");
+            dateBoundsClause.append(" AND p.play_date < ?");
             extraParams.add(dateBounds[1]);
         }
 
@@ -1360,113 +1389,14 @@ public class TimeframeService {
         return years;
     }
     
-    /**
-     * Generate all possible week period keys from earliest play to current week.
-     * Uses SQLite's %W week numbering convention.
-     */
+    /** Every week from the earliest play's to the current one. */
     private List<String> generateAllWeekKeys() {
-        LocalDate earliest = getEarliestPlayDate();
         LocalDate now = LocalDate.now();
-        
         List<String> weeks = new ArrayList<>();
-        LocalDate current = earliest;
-        
-        while (!current.isAfter(now)) {
-            // Calculate week number using SQLite's %W convention
-            // Week 01 starts from first Monday of the year
-            int year = current.getYear();
-            LocalDate jan1 = LocalDate.of(year, 1, 1);
-            LocalDate firstMonday = jan1.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-
-            int weekNum;
-            if (current.isBefore(firstMonday)) {
-                weekNum = 0;
-            } else {
-                long daysSinceFirstMonday = java.time.temporal.ChronoUnit.DAYS.between(firstMonday, current);
-                weekNum = (int) (daysSinceFirstMonday / 7) + 1;
-            }
-
-            String weekKey = String.format("%d-W%02d", year, weekNum);
-            if (weeks.isEmpty() || !weeks.get(weeks.size() - 1).equals(weekKey)) {
-                weeks.add(weekKey);
-            }
-            
-            current = current.plusDays(1);
+        for (TimeframePeriod week = TimeframePeriod.of("weeks", getEarliestPlayDate()); !week.from().isAfter(now); week = week.next()) {
+            weeks.add(week.key());
         }
-        
         return weeks;
-    }
-    
-    /**
-     * Generate all possible week period keys, but exclude Week 00 entries.
-     * Week 00 data should be merged into the last week of the previous year.
-     */
-    private List<String> generateAllWeekKeysWithoutWeekZero() {
-        List<String> allWeeks = generateAllWeekKeys();
-        // Filter out Week 00 entries
-        return allWeeks.stream()
-            .filter(key -> !key.endsWith("-W00"))
-            .toList();
-    }
-
-    /**
-     * Merge Week 00 data into the last week of the previous year.
-     * Week 00 is the partial week (days before first Monday) which should be combined
-     * with the last week of the previous year for a complete 7-day display.
-     */
-    private List<TimeframeCardDTO> mergeWeekZeroIntoPreviousYear(List<TimeframeCardDTO> results) {
-        Map<String, TimeframeCardDTO> resultMap = new HashMap<>();
-        List<TimeframeCardDTO> weekZeros = new ArrayList<>();
-
-        for (TimeframeCardDTO dto : results) {
-            String key = dto.getPeriodKey();
-            if (key != null && key.endsWith("-W00")) {
-                weekZeros.add(dto);
-            } else {
-                resultMap.put(key, dto);
-            }
-        }
-
-        // For each Week 00, find the last week of the previous year and merge
-        for (TimeframeCardDTO week0 : weekZeros) {
-            String key = week0.getPeriodKey(); // e.g., "2025-W00"
-            int year = Integer.parseInt(key.split("-W")[0]);
-            int prevYear = year - 1;
-
-            // Find the last week of the previous year
-            // December 31 of prev year tells us what week that is
-            LocalDate dec31 = LocalDate.of(prevYear, 12, 31);
-            LocalDate jan1PrevYear = LocalDate.of(prevYear, 1, 1);
-            LocalDate firstMondayPrevYear = jan1PrevYear.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-
-            int lastWeekNum;
-            if (dec31.isBefore(firstMondayPrevYear)) {
-                lastWeekNum = 0;
-            } else {
-                long daysSinceFirstMonday = java.time.temporal.ChronoUnit.DAYS.between(firstMondayPrevYear, dec31);
-                lastWeekNum = (int) (daysSinceFirstMonday / 7) + 1;
-            }
-
-            String lastWeekKey = String.format("%d-W%02d", prevYear, lastWeekNum);
-
-            TimeframeCardDTO targetWeek = resultMap.get(lastWeekKey);
-            if (targetWeek != null) {
-                // Merge Week 00 counts into the target week
-                mergeTimeframeCounts(targetWeek, week0);
-                // Update the display name to show the full range
-                updateWeekDisplayNameForMerge(targetWeek);
-            } else {
-                // No data for last week of prev year - just use week 0 data but relabel it
-                week0.setPeriodKey(lastWeekKey);
-                week0.setPeriodDisplayName(formatPeriodDisplayName("weeks", lastWeekKey));
-                String[] dateRange = calculateDateRange("weeks", lastWeekKey);
-                week0.setListenedDateFrom(dateRange[0]);
-                week0.setListenedDateTo(dateRange[1]);
-                resultMap.put(lastWeekKey, week0);
-            }
-        }
-
-        return new ArrayList<>(resultMap.values());
     }
 
     /**
@@ -1504,20 +1434,6 @@ public class TimeframeService {
 
     private Long safeAddLong(Long a, Long b) {
         return (a != null ? a : 0L) + (b != null ? b : 0L);
-    }
-
-    /**
-     * Update the target week's display name and date range to include the merged Week 00 days.
-     */
-    private void updateWeekDisplayNameForMerge(TimeframeCardDTO target) {
-        // The merged week should show the full range from the target week's start
-        // to the end of Week 00's range (which is the day before first Monday of next year)
-        // Actually, the target week already has the correct date range for its period key
-        // We just need to make sure the date range includes both
-        String[] targetRange = calculateDateRange("weeks", target.getPeriodKey());
-        target.setListenedDateFrom(targetRange[0]);
-        target.setListenedDateTo(targetRange[1]);
-        target.setPeriodDisplayName(formatPeriodDisplayName("weeks", target.getPeriodKey()));
     }
 
     /**
@@ -1755,7 +1671,7 @@ public class TimeframeService {
         // play_date is stored as 'yyyy-MM-dd HH:mm' so SUBSTR is reliable.
         return switch (periodType) {
             case "days" -> "SUBSTR(p.play_date, 1, 10)";
-            case "weeks" -> "strftime('%Y-W%W', p.play_date)";
+            case "weeks" -> ChartService.weekKeySql("p.play_date");
             case "months" -> "SUBSTR(p.play_date, 1, 7)";
             case "seasons" -> """
                 CASE 
@@ -2012,43 +1928,14 @@ public class TimeframeService {
                 }
                 case "weeks" -> {
                     // Format: "2024-W01" -> "Jan 6 - Jan 12, 2024"
-                    // Using SQLite's %W convention: week 01 starts from first Monday of year
-                    String[] parts = periodKey.split("-W");
-                    if (parts.length == 2) {
-                        int year = Integer.parseInt(parts[0]);
-                        int week = Integer.parseInt(parts[1]);
-
-                        // Find the first Monday of the year (matches SQLite's %W week 01)
-                        LocalDate jan1 = LocalDate.of(year, 1, 1);
-                        LocalDate firstMonday = jan1.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-
-                        LocalDate firstDay;
-                        LocalDate lastDay;
-
-                        if (week == 0) {
-                            // Week 00: Jan 1 to the day before the first Monday
-                            firstDay = jan1;
-                            lastDay = firstMonday.minusDays(1);
-                            if (lastDay.isBefore(firstDay)) {
-                                yield periodKey; // Week 00 is empty
-                            }
-                        } else {
-                            // Week N: first Monday + (N-1)*7 days, for 7 days
-                            firstDay = firstMonday.plusWeeks(week - 1);
-                            lastDay = firstDay.plusDays(6);
-                        }
-
-                        String startStr = firstDay.format(DateTimeFormatter.ofPattern("MMM d"));
-                        String endStr = lastDay.format(DateTimeFormatter.ofPattern("MMM d"));
-                        // If same month, only show month once
-                        if (firstDay.getMonth() == lastDay.getMonth()) {
-                            endStr = String.valueOf(lastDay.getDayOfMonth());
-                        }
-                        // Use the calendar year of the last day for display
-                        int displayYear = lastDay.getYear();
-                        yield startStr + " - " + endStr + ", " + displayYear;
-                    }
-                    yield periodKey;
+                    TimeframePeriod week = TimeframePeriod.parse(periodType, periodKey).orElse(null);
+                    if (week == null) yield periodKey;
+                    DateTimeFormatter monthDay = DateTimeFormatter.ofPattern("MMM d");
+                    // If same month, only show month once
+                    String endStr = week.from().getMonth() == week.to().getMonth()
+                            ? String.valueOf(week.to().getDayOfMonth()) : week.to().format(monthDay);
+                    // Use the calendar year of the last day for display
+                    yield week.from().format(monthDay) + " - " + endStr + ", " + week.to().getYear();
                 }
                 case "months" -> {
                     // Format: "2024-01" -> "January 2024"
@@ -2072,86 +1959,12 @@ public class TimeframeService {
         }
     }
     
-    /**
-     * Calculate date range for a period (for chart filtering)
-     * 
-     * For weeks: Uses SQLite's %W week numbering convention:
-     * - Week 00: Days before the first Monday of the year
-     * - Week 01: Starts from the first Monday of the year
-     * - Week N: Starts from first Monday + (N-1)*7 days
-     */
-    private String[] calculateDateRange(String periodType, String periodKey) {
-        if (periodKey == null) return new String[]{"", ""};
-        
-        try {
-            return switch (periodType) {
-                case "days" -> new String[]{periodKey, periodKey};
-                case "weeks" -> {
-                    // "2024-W01" - calculate first and last day of that week
-                    // Using SQLite's %W convention: week 01 starts from first Monday of year
-                    String[] parts = periodKey.split("-W");
-                    if (parts.length == 2) {
-                        int year = Integer.parseInt(parts[0]);
-                        int week = Integer.parseInt(parts[1]);
-
-                        // Find the first Monday of the year (matches SQLite's %W week 01)
-                        LocalDate jan1 = LocalDate.of(year, 1, 1);
-                        LocalDate firstMonday = jan1.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
-
-                        LocalDate firstDay;
-                        LocalDate lastDay;
-
-                        if (week == 0) {
-                            // Week 00: Jan 1 to the day before the first Monday
-                            firstDay = jan1;
-                            lastDay = firstMonday.minusDays(1);
-                            // If first Monday IS Jan 1, week 00 is empty - return empty range
-                            if (lastDay.isBefore(firstDay)) {
-                                yield new String[]{"", ""};
-                            }
-                        } else {
-                            // Week N: first Monday + (N-1)*7 days, for 7 days
-                            firstDay = firstMonday.plusWeeks(week - 1);
-                            lastDay = firstDay.plusDays(6);
-                        }
-
-                        yield new String[]{firstDay.toString(), lastDay.toString()};
-                    }
-                    yield new String[]{"", ""};
-                }
-                case "months" -> {
-                    YearMonth ym = YearMonth.parse(periodKey);
-                    yield new String[]{ym.atDay(1).toString(), ym.atEndOfMonth().toString()};
-                }
-                case "seasons" -> {
-                    // "2024-Winter" means Dec 2023 + Jan-Feb 2024
-                    String[] parts = periodKey.split("-");
-                    if (parts.length == 2) {
-                        int year = Integer.parseInt(parts[0]);
-                        String season = parts[1];
-                        yield switch (season) {
-                            case "Winter" -> new String[]{(year - 1) + "-12-01", year + "-02-28"};
-                            case "Spring" -> new String[]{year + "-03-01", year + "-05-31"};
-                            case "Summer" -> new String[]{year + "-06-01", year + "-08-31"};
-                            case "Fall" -> new String[]{year + "-09-01", year + "-11-30"};
-                            default -> new String[]{"", ""};
-                        };
-                    }
-                    yield new String[]{"", ""};
-                }
-                case "years" -> new String[]{periodKey + "-01-01", periodKey + "-12-31"};
-                case "decades" -> {
-                    // "2020s" -> 2020-01-01 to 2029-12-31
-                    int decadeStart = Integer.parseInt(periodKey.replace("s", ""));
-                    yield new String[]{decadeStart + "-01-01", (decadeStart + 9) + "-12-31"};
-                }
-                default -> new String[]{"", ""};
-            };
-        } catch (Exception e) {
-            return new String[]{"", ""};
-        }
+    /** First and last day of a period (yyyy-MM-dd), the same days its own page covers; empty for a bad key. */
+    private static String[] calculateDateRange(String periodType, String periodKey) {
+        return TimeframePeriod.parse(periodType, periodKey)
+                .map(period -> new String[]{period.from().toString(), period.to().toString()})
+                .orElse(new String[]{"", ""});
     }
-
 }
 
 

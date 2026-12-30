@@ -220,6 +220,11 @@ public class ArtistSongDTO {
     public void setAlbumHasImage(boolean albumHasImage) {
         this.albumHasImage = albumHasImage;
     }
+
+    /** The image to show ({@link library.util.CoverUrls}); null shows the generic cover. */
+    public String getCoverUrl() {
+        return library.util.CoverUrls.song(id, hasImage, albumId, albumHasImage);
+    }
     
     // Helper method to calculate and format total listening time
     public void calculateTotalListeningTime() {

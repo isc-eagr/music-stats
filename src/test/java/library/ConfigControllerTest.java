@@ -4,10 +4,12 @@ import library.controller.ConfigController;
 import library.service.AppConfigService;
 import library.service.ChartService;
 import library.service.DatabaseBackupService;
+import library.service.DatabaseCheckpointService;
 import library.service.PlayAutomationStateService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -33,8 +35,9 @@ class ConfigControllerTest {
     private final AppConfigService configService = mock(AppConfigService.class);
     private final ChartService chartService = mock(ChartService.class);
     private final DatabaseBackupService backupService = mock(DatabaseBackupService.class);
+    private final DatabaseCheckpointService checkpointService = mock(DatabaseCheckpointService.class);
     private final ConfigController controller = new ConfigController(configService,
-            mock(PlayAutomationStateService.class), chartService, backupService);
+            mock(PlayAutomationStateService.class), chartService, backupService, checkpointService);
 
     @Test
     void backupPostRedirectsWithSavedPathWithoutChangingConfiguration() throws Exception {
@@ -44,7 +47,7 @@ class ConfigControllerTest {
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/config/backup"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/config"))
-                .andExpect(flash().attribute("backupSuccess", "Database backup saved to " + backup))
+                .andExpect(flash().attribute("databaseSuccess", "Database backup saved to " + backup))
                 .andExpect(flash().attributeCount(1));
 
         verifyNoInteractions(configService, chartService);
@@ -60,7 +63,27 @@ class ConfigControllerTest {
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/config/backup"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/config"))
-                .andExpect(flash().attribute("backupError", message))
+                .andExpect(flash().attribute("databaseError", message))
+                .andExpect(flash().attributeCount(1));
+    }
+
+    @Test
+    void flushTellsWhetherTheWalFileWasEmptied() throws Exception {
+        when(checkpointService.flush()).thenReturn(true).thenReturn(false)
+                .thenThrow(new DataAccessResourceFailureException("Disk error"));
+
+        expectFlushMessage("databaseSuccess", "Database flushed. The -wal file is empty again.");
+        expectFlushMessage("databaseError",
+                "The database was in use, so the -wal file could not be emptied. Nothing was lost, try again in a moment.");
+        expectFlushMessage("databaseError", "Database flush failed. See the server log for details.");
+
+        verifyNoInteractions(configService, chartService, backupService);
+    }
+
+    private void expectFlushMessage(String attribute, String message) throws Exception {
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/config/flush"))
+                .andExpect(redirectedUrl("/config"))
+                .andExpect(flash().attribute(attribute, message))
                 .andExpect(flash().attributeCount(1));
     }
 
@@ -92,7 +115,7 @@ class ConfigControllerTest {
             assertThat(service.getAlbumComebackYears()).isEqualTo(5);
 
             var mvc = MockMvcBuilders.standaloneSetup(new ConfigController(service, mock(PlayAutomationStateService.class),
-                    chartService, backupService)).build();
+                    chartService, backupService, checkpointService)).build();
             for (int[] savedAndKept : new int[][]{{7, 7}, {0, 1}}) {
                 var save = post("/config").param("albumComebackYears", String.valueOf(savedAndKept[0]));
                 for (String field : List.of("automationIntervalValue", "automationImportLogLimit", "automationStartHour", "automationEndHour",

@@ -93,11 +93,9 @@
 
     function coverHtml(row, kind) {
         const full = row.coverUrl ? row.coverUrl.replace('?thumbnail=true', '') : '';
-        const hover = row.coverHoverUrl ? '<img class="co-cover-hover" src="' + esc(row.coverHoverUrl) + '" alt="" loading="lazy">' : '';
         const img = row.coverUrl ? '<img src="' + esc(row.coverUrl) + '" alt="" loading="lazy">' : '';
-        const zoom = row.coverHoverUrl ? row.coverHoverUrl.replace('?thumbnail=true', '') : full;
         const generic = kind === 'artist' ? ' co-cover-artist' : kind === 'album' ? ' cover-ph-album' : ' cover-ph-song';
-        return '<span class="co-cover' + generic + '"' + (zoom ? ' data-zoom="' + esc(zoom) + '"' : '') + '>' + img + hover + '</span>';
+        return '<span class="co-cover' + generic + '"' + (full ? ' data-zoom="' + esc(full) + '"' : '') + '>' + img + '</span>';
     }
 
     /** tip: also show the text as a hover tooltip (for names that may be cut off). */

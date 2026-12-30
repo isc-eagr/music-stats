@@ -184,7 +184,12 @@
                         <span class="tf-tile-n" th:text="${s.note}">26/05 → 31/12</span>
                     </div>
                 </div>
-                <p class="cd-note">Light band = days in a row with plays, solid band = male-won days in a row, pink ticks = female-won days, orange = days without plays.</p>
+                <div class="color-key tf-st-key">
+                    <span th:if="${d.streaks.streaks[0].days > 0}"><i class="is-listen"></i>Listening streak (plays every day)</span>
+                    <span th:if="${d.streaks.streaks[1].days > 0}"><i class="is-male"></i>Male-won streak</span>
+                    <span th:if="${!#lists.isEmpty(d.streaks.ticks.?[kind == 'female'])}"><i class="is-female"></i>Female-won day</span>
+                    <span th:if="${!#lists.isEmpty(d.streaks.ticks.?[kind == 'silent'])}"><i class="is-silent"></i>Day without plays</span>
+                </div>
             </th:block>
             <th:block th:if="${d.streaks.around}">
                 <div th:each="s : ${d.streaks.streaks}" class="tf-stk">
@@ -192,7 +197,9 @@
                     <span th:if="${s.marker != null}" class="tf-sline" th:classappend="'is-' + ${s.kind}"><em th:style="|left: ${s.marker}%|"></em></span>
                     <small th:text="${s.note}">This day is day 40</small>
                 </div>
-                <p class="cd-note">Gold mark = this period inside its streak.</p>
+                <div class="color-key tf-st-key" th:if="${!#lists.isEmpty(d.streaks.streaks.?[marker != null])}">
+                    <span><i class="is-here"></i><th:block th:text="'This ' + ${#strings.toLowerCase(d.period.typeLabel())}">This day</th:block></span>
+                </div>
             </th:block>
         </section>
 
@@ -295,7 +302,12 @@
                 <b class="dt-num tf-r" th:text="${x.plays}">1</b>
             </a>
         </th:block>
-        <p class="cd-note" th:if="${d.discoveries.showSince}">Split bar = plays inside the period (solid) vs every play after it (light). Orange = faded right after.</p>
+        <div class="color-key tf-disc-key" th:if="${d.discoveries.showSince and !#lists.isEmpty(d.discoveries.artists)}">
+            <span><i class="is-inside"></i><th:block th:text="'Plays in ' + ${d.name}">Plays in 2024</th:block></span>
+            <span><i class="is-after"></i>Plays after it</span>
+            <span th:if="${!#lists.isEmpty(d.discoveries.artists.?[!faded])}"><i class="is-kept"></i>Kept playing</span>
+            <span th:if="${!#lists.isEmpty(d.discoveries.artists.?[faded])}"><i class="is-faded"></i>Faded right after</span>
+        </div>
     </section>
 
     <div class="tf-two" th:if="${!#lists.isEmpty(d.comebacks.rows) or !#lists.isEmpty(d.albumComebacks.rows) or !#lists.isEmpty(d.songComebacks.rows) or !#lists.isEmpty(d.farewells)}">
@@ -321,9 +333,8 @@
     <section th:if="${d.period.type == 'days'}" class="dt-card cd-card tf-sameday">
         <div class="cd-head">
             <p class="dt-cap" th:text="'Where ' + ${d.name} + ' sits'">Where it sits</p>
-            <span class="cd-head-note">bars = plays, blue = male share</span>
         </div>
-        <p class="cd-sub">Same date, every year</p>
+        <p class="cd-sub">Plays on the same date, every year</p>
         <div class="tf-otd" th:style="|grid-template-columns: repeat(${#lists.size(d.sameDate)}, minmax(0, 1fr))|" role="img" aria-label="Plays on the same date every year">
             <a th:each="b : ${d.sameDate}" th:href="@{${b.href}}" th:classappend="${b.self} ? 'is-self'" th:title="${b.title}">
                 <i th:style="|height: ${b.height}%|"><em th:style="|height: ${b.malePct}%|"></em></i>
@@ -331,6 +342,11 @@
         </div>
         <div class="tf-oax" th:style="|grid-template-columns: repeat(${#lists.size(d.sameDate)}, minmax(0, 1fr))|">
             <span th:each="b : ${d.sameDate}" th:text="${b.label}">'25</span>
+        </div>
+        <div class="color-key tf-otd-key">
+            <span><i class="is-m"></i>Male plays</span>
+            <span><i class="is-f"></i>Female plays</span>
+            <span><i class="is-self"></i>This day</span>
         </div>
     </section>
     <th:block th:if="${d.period.type != 'days' and !#lists.isEmpty(d.byPlays)}">

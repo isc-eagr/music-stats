@@ -781,13 +781,11 @@ public class SongController {
             return "redirect:/songs";
         }
         
-        // Check if song has its own image (not falling back to album)
+        // A main cover of its own: what "Remove" clears, and whether an upload goes to the gallery
         boolean hasImage = songService.hasSongOwnImage(id);
-        // Album cover shows by default; the song's own (single) cover is revealed on hover
-        boolean showAlbumCoverOverSong = hasImage && song.get().getAlbumId() != null
-                && albumService.hasAlbumImage(song.get().getAlbumId());
-        // Gallery-only art: the song's cover when its album has none (or it has no album)
-        boolean hasGalleryImage = !hasImage && songService.getSecondaryImageCount(id) > 0;
+        // Image rule (CoverUrls): album art first, the song's own art (main or gallery) under it, revealed on hover
+        boolean songHasArt = hasImage || songService.getSecondaryImageCount(id) > 0;
+        boolean albumHasArt = song.get().getAlbumId() != null && albumService.hasAlbumImage(song.get().getAlbumId());
         
         // Get artist and album names
         String artistName = songService.getArtistName(song.get().getArtistId());
@@ -798,8 +796,8 @@ public class SongController {
         model.addAttribute("currentSection", "songs");
         model.addAttribute("song", song.get());
         model.addAttribute("hasImage", hasImage);
-        model.addAttribute("showAlbumCoverOverSong", showAlbumCoverOverSong);
-        model.addAttribute("hasGalleryImage", hasGalleryImage);
+        model.addAttribute("songHasArt", songHasArt);
+        model.addAttribute("albumHasArt", albumHasArt);
         model.addAttribute("artistName", artistName);
         model.addAttribute("artistCountry", artistCountry);
         model.addAttribute("albumName", albumName);
@@ -960,7 +958,7 @@ public class SongController {
         model.addAttribute("pcStats", pcStats);
         model.addAttribute("billboardHot100Stats", billboardHot100Stats);
         model.addAttribute("chartHistoryView", detailChartHistoryService.forSong(id, songEntity.getName(),
-                songEntity.getAlbumId(), (String) model.getAttribute("heroReleaseDate"),
+                (String) model.getAttribute("heroReleaseDate"),
                 songChartHistory, seasonalChartHistory, yearlyChartHistory,
                 billboardHot100Stats, pcStats, trlStats));
 
@@ -1031,7 +1029,7 @@ public class SongController {
         return library.util.ImageResponses.image(songService.getSongImage(id), thumbnail, ifNoneMatch);
     }
     
-    /** The app's cover rule in one URL: album art, then the song's own art; 404 (the generic cover) when neither exists. */
+    /** The app's image rule in one URL: album art, then the song's own art; empty (the page shows the generic cover) when neither exists. */
     @GetMapping("/{id}/cover")
     public ResponseEntity<byte[]> getSongCover(@PathVariable Integer id,
                                @RequestParam(required = false, defaultValue = "false") boolean thumbnail,

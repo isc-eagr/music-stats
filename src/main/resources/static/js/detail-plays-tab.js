@@ -20,6 +20,8 @@
     ];
     const SEASON_SPAN = { Winter: [11, 1], Spring: [2, 4], Summer: [5, 7], Fall: [8, 10] };
     const GENDER_DOT = { male: '#60a5fa', female: '#f472b6', other: '#a1a1aa' };
+    const GENDER_DOT_LABEL = { male: 'Male artist', female: 'Female artist', other: 'Other' };
+    const dotKey = (gender) => (GENDER_DOT[gender] ? gender : 'other');
     const MOVES_SHOWN = 12;
     const SVG = 'http://www.w3.org/2000/svg';
 
@@ -474,7 +476,16 @@
             }
             summary.replaceChildren(el('b', 'is-up', res.ups + ' up'), document.createTextNode(' · '),
                 el('b', 'is-down', res.downs + ' down'),
-                document.createTextNode(' in the last ' + moves.length + ' moves · dot = the other ' + (root.dataset.kind === 'artist' ? "artist's" : root.dataset.kind + "'s") + ' gender'));
+                document.createTextNode(' in the last ' + moves.length + ' moves'));
+            const key = movesCard.querySelector('[data-dp-moves-key]');
+            key.replaceChildren(...Object.keys(GENDER_DOT).filter((g) => moves.some((m) => dotKey(m.otherGender) === g)).map((g) => {
+                const item = el('span');
+                const swatch = el('i');
+                swatch.style.background = GENDER_DOT[g];
+                item.append(swatch, document.createTextNode(GENDER_DOT_LABEL[g]));
+                return item;
+            }));
+            key.hidden = false;
             const list = movesCard.querySelector('[data-dp-moves-list]');
             const base = '/' + root.dataset.kind + 's/';
             const draw = (count) => list.replaceChildren(...moves.slice(0, count).map((m) => {
@@ -483,7 +494,7 @@
                 ic.innerHTML = '<svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (m.up ? 'M12 19V5M6 11l6-6 6 6' : 'M12 5v14M6 13l6 6 6-6') + '"/></svg>';
                 const name = el('span', 'dp-mv-n');
                 const dot = el('i');
-                dot.style.background = GENDER_DOT[m.otherGender] || GENDER_DOT.other;
+                dot.style.background = GENDER_DOT[dotKey(m.otherGender)];
                 const label = m.otherArtist ? m.otherArtist + ' - ' + m.otherName : m.otherName;
                 const link = el('a', null, label);
                 link.href = base + m.otherId;

@@ -6,6 +6,7 @@ import library.dto.CatalogBreakdownCounts;
 import library.util.RandomSortUtils;
 import library.util.SqlFilterHelper;
 import library.util.StringNormalizer;
+import library.util.WeekSql;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -254,7 +255,7 @@ public class ArtistRepositoryImpl implements ArtistRepositoryCustom {
             sql.append("    SELECT ");
             sql.append("        scope.target_artist_id as artist_id, ");
             sql.append("        COUNT(DISTINCT DATE(p.play_date)) as days_listened, ");
-            sql.append("        COUNT(DISTINCT strftime('%Y-%W', p.play_date)) as weeks_listened, ");
+            sql.append("        COUNT(DISTINCT ").append(WeekSql.number("p.play_date")).append(") as weeks_listened, ");
             sql.append("        COUNT(DISTINCT strftime('%Y-%m', p.play_date)) as months_listened, ");
             sql.append("        COUNT(DISTINCT strftime('%Y', p.play_date)) as years_listened ");
             sql.append("    FROM ").append(songScopeSql).append(" scope JOIN Song s ON s.id = scope.song_id ");

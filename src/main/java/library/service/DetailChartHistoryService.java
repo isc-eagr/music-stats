@@ -14,6 +14,7 @@ import library.dto.ChartHistoryViewDTO.CalendarItem;
 import library.dto.ChartHistoryViewDTO.CalendarYear;
 import library.dto.ChartHistoryViewDTO.HitCard;
 import library.dto.ChartHistoryViewDTO.HitSection;
+import library.util.CoverUrls;
 import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
@@ -75,23 +76,23 @@ public class DetailChartHistoryService {
                                         List<Map<String, Object>> bb, List<Map<String, Object>> pc,
                                         List<Map<String, Object>> trl) {
         String albumHref = "/albums/" + albumId;
-        return build(new Charts(albumSongCards(albumSongs, albumId), weeklyCards(albumHistory),
-                recapCards(bb, "bb", null, albumId), recapCards(pc, "pc", null, albumId), recapCards(trl, "trl", null, albumId),
+        return build(new Charts(albumSongCards(albumSongs), weeklyCards(albumHistory),
+                recapCards(bb, "bb", null), recapCards(pc, "pc", null), recapCards(trl, "trl", null),
                 placements(seasonalSongs, "song"), placements(yearlySongs, "song"),
                 itemPlacements(seasonalAlbum, albumName, albumHref), itemPlacements(yearlyAlbum, albumName, albumHref), "album"));
     }
 
     /** releaseLabel: the song's release date (its album's when it has none) as dd-MMM-yyyy, or null. */
-    public ChartHistoryViewDTO forSong(int songId, String songName, Integer albumId, String releaseLabel,
+    public ChartHistoryViewDTO forSong(int songId, String songName, String releaseLabel,
                                        List<ChartHistoryDTO> songHistory,
                                        List<Map<String, Object>> seasonal, List<Map<String, Object>> yearly,
                                        Map<String, Object> bbStats, Map<String, Object> pcStats,
                                        Map<String, Object> trlStats) {
         String songHref = "/songs/" + songId;
         return build(new Charts(weeklyCards(songHistory), List.of(),
-                songStatsCard(bbStats, "bb", songId, songName, albumId, releaseLabel),
-                songStatsCard(pcStats, "pc", songId, songName, albumId, releaseLabel),
-                songStatsCard(trlStats, "trl", songId, songName, albumId, releaseLabel),
+                songStatsCard(bbStats, "bb", songId, songName, releaseLabel),
+                songStatsCard(pcStats, "pc", songId, songName, releaseLabel),
+                songStatsCard(trlStats, "trl", songId, songName, releaseLabel),
                 itemPlacements(seasonal, songName, songHref), itemPlacements(yearly, songName, songHref),
                 List.of(), List.of(), "song"));
     }
@@ -357,7 +358,6 @@ public class DetailChartHistoryService {
         for (ChartHistoryDTO d : history) {
             if (d.getId() == null || d.getPeakPosition() == null) continue;
             boolean album = "album".equals(d.getChartType());
-            Cover cover = album ? new Cover(albumImage(d.getId()), null) : songCover(d.getId(), d.getAlbumId(), d.isHasImage());
             String sub = null;
             String subHref = null;
             if (d.getSourceArtistName() != null && (d.isFeaturedOn() || d.isFromGroup())) {
@@ -365,7 +365,8 @@ public class DetailChartHistoryService {
                 subHref = d.getSourceArtistId() != null ? "/artists/" + d.getSourceArtistId() : null;
             }
             cards.add(new HitCard(album ? "album" : "song", d.getId(), d.getName(),
-                    (album ? "/albums/" : "/songs/") + d.getId(), sub, subHref, cover.url(), cover.fallback(),
+                    (album ? "/albums/" : "/songs/") + d.getId(), sub, subHref,
+                    album ? CoverUrls.album(d.getId()) : CoverUrls.songCover(d.getId()),
                     d.getPeakPosition(), intOr(d.getTotalWeeks()), d.getWeeksAtPeak(), d.getReleaseDate(),
                     d.getDebutDate(), d.getDebutWeek() != null ? "/charts/weekly/" + d.getDebutWeek() : null,
                     d.getPeakDate(), d.getPeakWeek() != null ? "/charts/weekly/" + d.getPeakWeek() : null,
@@ -375,7 +376,7 @@ public class DetailChartHistoryService {
         return cards;
     }
 
-    List<HitCard> albumSongCards(List<Map<String, Object>> albumSongs, int albumId) {
+    List<HitCard> albumSongCards(List<Map<String, Object>> albumSongs) {
         if (albumSongs == null) return List.of();
         List<HitCard> cards = new ArrayList<>();
         for (Map<String, Object> s : albumSongs) {
@@ -385,8 +386,7 @@ public class DetailChartHistoryService {
             String name = str(s.get("name"));
             String debutWeek = str(s.get("debutWeek"));
             String peakWeek = str(s.get("peakWeek"));
-            Cover cover = songCover(id, albumId, true);
-            cards.add(new HitCard("song", id, name, "/songs/" + id, null, null, cover.url(), cover.fallback(),
+            cards.add(new HitCard("song", id, name, "/songs/" + id, null, null, CoverUrls.songCover(id),
                     peak, intOr(toInt(s.get("totalWeeks"))), toInt(s.get("weeksAtPeak")), null,
                     str(s.get("debutDate")), debutWeek != null ? "/charts/weekly/" + debutWeek : null,
                     str(s.get("peakDate")), peakWeek != null ? "/charts/weekly/" + peakWeek : null,
@@ -400,11 +400,6 @@ public class DetailChartHistoryService {
      * page (pageArtistId set) a song owned by someone else gets "feat. on X" (featured_on = 1) or "by X" (a group).
      */
     List<HitCard> recapCards(List<Map<String, Object>> rows, String chart, Integer pageArtistId) {
-        return recapCards(rows, chart, pageArtistId, null);
-    }
-
-    /** pageAlbumId: the album page's album, whose rows carry no album_id; other pages read album_id from each row. */
-    List<HitCard> recapCards(List<Map<String, Object>> rows, String chart, Integer pageArtistId, Integer pageAlbumId) {
         if (rows == null) return List.of();
         boolean bb = "bb".equals(chart);
         List<HitCard> cards = new ArrayList<>();
@@ -424,9 +419,7 @@ public class DetailChartHistoryService {
                 sub = (featured != null && featured == 1 ? "feat. on " : "by ") + ownerName;
                 subHref = "/artists/" + ownerId;
             }
-            Integer rowAlbumId = toInt(r.get("album_id"));
-            Cover cover = songCover(id, rowAlbumId != null ? rowAlbumId : pageAlbumId, true);
-            cards.add(new HitCard("song", id, name, "/songs/" + id, sub, subHref, cover.url(), cover.fallback(),
+            cards.add(new HitCard("song", id, name, "/songs/" + id, sub, subHref, CoverUrls.songCover(id),
                     peak, intOr(toInt(r.get(bb ? "weeks_on_chart" : "days_on_countdown"))),
                     toInt(r.get(bb ? "weeks_at_peak" : "days_at_peak")), releaseLabel(r.get("release_date")),
                     displayDate(debut), recapHref(chart, debut), displayDate(peakDate), recapHref(chart, peakDate),
@@ -436,7 +429,7 @@ public class DetailChartHistoryService {
     }
 
     /** The song page's own Hot 100 / Cuntdown / TRL stats (weeksOnChart or daysOnCountdown, ...); releaseLabel: dd-MMM-yyyy or null. */
-    List<HitCard> songStatsCard(Map<String, Object> stats, String chart, int songId, String songName, Integer albumId,
+    List<HitCard> songStatsCard(Map<String, Object> stats, String chart, int songId, String songName,
                                 String releaseLabel) {
         if (stats == null) return List.of();
         Integer peak = toInt(stats.get("peakPosition"));
@@ -444,8 +437,7 @@ public class DetailChartHistoryService {
         boolean bb = "bb".equals(chart);
         String debut = str(stats.get("debutDate"));
         String peakDate = str(stats.get("peakDate"));
-        Cover cover = songCover(songId, albumId, true);
-        return List.of(new HitCard("song", songId, songName, "/songs/" + songId, null, null, cover.url(), cover.fallback(),
+        return List.of(new HitCard("song", songId, songName, "/songs/" + songId, null, null, CoverUrls.songCover(songId),
                 peak, intOr(toInt(stats.get(bb ? "weeksOnChart" : "daysOnCountdown"))),
                 toInt(stats.get(bb ? "weeksAtPeak" : "daysAtPeak")), releaseLabel,
                 displayDate(debut), recapHref(chart, debut), displayDate(peakDate), recapHref(chart, peakDate),
@@ -533,23 +525,6 @@ public class DetailChartHistoryService {
             default -> "/misc/trl/recaps";
         };
         return base + "?date=" + URLEncoder.encode(date, StandardCharsets.UTF_8);
-    }
-
-    /** A card's thumbnail and the one tried when it fails to load. */
-    record Cover(String url, String fallback) {
-    }
-
-    /**
-     * The app's cover rule for a song card: album art first, then the song's own art (songArt: whether the song may
-     * have any; the album URL fails to load when the album has none), then the generic cover.
-     */
-    static Cover songCover(int songId, Integer albumId, boolean songArt) {
-        String song = songArt ? "/songs/" + songId + "/image?thumbnail=true" : null;
-        return albumId != null ? new Cover(albumImage(albumId), song) : new Cover(song, null);
-    }
-
-    private static String albumImage(int id) {
-        return library.util.CoverUrls.album(id);
     }
 
     private static int intOr(Integer value) {

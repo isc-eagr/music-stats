@@ -1,5 +1,6 @@
 package library;
 
+import library.dto.TimeframeCardDTO;
 import library.service.AlbumFullListenCalculator;
 import library.service.AppConfigService;
 import library.service.CatalogDetailService;
@@ -9,6 +10,7 @@ import library.service.CatalogDetailService.MixRow;
 import library.service.TimeframeDetailService;
 import library.service.TimeframeDetailService.Detail;
 import library.service.TimeframePeriod;
+import library.service.TimeframeService;
 import library.util.MeasureColors;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -898,8 +901,129 @@ class TimeframeDetailServiceTest {
         assertThat(empty.select(".tf-nk")).isEmpty();
     }
 
+    @Test
+    void newVsKnownColumnOfTheListsMatchesEveryPeriodsPage() {
+        // 2025 starts on a Wednesday, so 01/01/2025 belongs to the last week of 2024; plus a leap day in Winter
+        play("2024-12-31 23:50", 300);
+        play("2025-01-01 10:00", 100);
+        play("2024-02-29 10:00", 400);
+        TimeframeService lists = new TimeframeService(jdbc);
+        for (String type : List.of("days", "weeks", "months", "seasons", "years", "decades")) {
+            List<TimeframeCardDTO> cards = cards(lists, type, null);
+            assertThat(cards).as(type).anySatisfy(card -> assertThat(card.getNewVsKnown()).isNotEmpty());
+            for (TimeframeCardDTO card : cards) {
+                build(type, card.getPeriodKey(), LocalDate.now()).ifPresent(page ->
+                        assertThat(card.getNewVsKnown()).as(card.getPeriodKey()).isEqualTo(page.newVsKnown()));
+                assertThat(card.getNewVsKnown().isEmpty()).as(card.getPeriodKey()).isEqualTo(card.getPlayCount() == 0);
+            }
+        }
+    }
+
+    @Test
+    void newVsKnownTimeBarWeighsEveryPlayByItsLength() {
+        // One artist known since 2020: an old song of 5 minutes played twice and a new one of 2 minutes and a half
+        jdbc.update("DELETE FROM Play");
+        jdbc.execute("INSERT INTO Song (id, artist_id, name, length_seconds) VALUES (120, 1, 'Old', 300), (121, 1, 'New', 150), (122, 1, 'No length', NULL)");
+        play("2020-01-01 10:00", 120);
+        play("2025-03-03 10:00", 120);
+        play("2025-03-03 11:00", 120);
+        play("2025-03-03 12:00", 121);
+        play("2025-03-04 12:00", 122);
+        TimeframeService lists = new TimeframeService(jdbc);
+
+        assertThat(cards(lists, "days", "03/03/2025")).singleElement().satisfies(card -> {
+            assertThat(card.getNewVsKnown()).extracting(p -> p.kind() + " " + p.share()).containsExactly("songs 33.33%", "known 66.67%");
+            assertThat(card.getNewVsKnownTime()).extracting(p -> p.kind() + " " + p.share()).containsExactly("songs 20.00%", "known 80.00%");
+            assertThat(card.getNewVsKnownTime().get(1).title()).isEqualTo("Songs you knew: 10m · 80.00%");
+        });
+        // Plays without a known length have no time to split
+        assertThat(cards(lists, "days", "04/03/2025")).singleElement().satisfies(card -> {
+            assertThat(card.getNewVsKnown()).hasSize(1);
+            assertThat(card.getNewVsKnownTime()).isEmpty();
+        });
+    }
+
+    @Test
+    void topColumnsAndMaleDaysCountTheNewestDayOnThePage() {
+        // One male play, on the last day of the only period on the page; 2020 is a leap year
+        Map<String, String> lastDays = Map.of("days", "2020-02-29", "weeks", "2020-06-07", "months", "2020-02-29",
+                "seasons", "2020-02-29", "years", "2020-12-31", "decades", "2019-12-31");
+        TimeframeService lists = new TimeframeService(jdbc);
+        lastDays.forEach((type, day) -> {
+            jdbc.update("DELETE FROM Play");
+            play(day + " 23:30", 400);
+            LocalDate last = LocalDate.parse(day);
+            assertThat(cards(lists, type, last.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))).as(type).singleElement().satisfies(card -> {
+                assertThat(card.getListenedDateTo()).isEqualTo(day);
+                assertThat(card.getWinningGenderName()).isEqualTo("Male");
+                assertThat(card.getWinningCountry()).isEqualTo("Mexico");
+                if (!"days".equals(type)) assertThat(card.getMaleDays()).isEqualTo(1);
+            });
+        });
+    }
+
+    @Test
+    void weekAcrossNewYearIsOneRowWithAllItsDays() {
+        // Monday 30/12/2024 female, Tuesday male, then a male January: with only December it was a 1-1 tie, Male Days 1
+        jdbc.update("DELETE FROM Play");
+        play("2024-12-30 10:00", 300);
+        play("2024-12-31 10:00", 400);
+        for (String day : List.of("2025-01-01", "2025-01-02", "2025-01-05")) play(day + " 10:00", 400);
+        TimeframeService lists = new TimeframeService(jdbc);
+
+        assertThat(cards(lists, "weeks", null)).filteredOn(card -> card.getPlayCount() > 0).singleElement().satisfies(this::isWholeNewYearWeek);
+        // A filter takes the list down another path, which used to split the week in two rows
+        List<TimeframeCardDTO> male = lists.getTimeframeCardsWithCount("weeks",
+                List.of(2), "includes", null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, "plays", "desc", 0, 50).getTimeframes();
+        assertThat(male).singleElement().satisfies(this::isWholeNewYearWeek);
+        // The first play in January still lists its week, which starts in December
+        jdbc.update("DELETE FROM Play WHERE play_date < '2025-01-01'");
+        assertThat(cards(lists, "weeks", null)).extracting(TimeframeCardDTO::getPeriodKey).contains("2024-W53");
+    }
+
+    private void isWholeNewYearWeek(TimeframeCardDTO card) {
+        assertThat(card.getPeriodKey()).isEqualTo("2024-W53");
+        assertThat(card.getPeriodDisplayName()).isEqualTo("Dec 30 - Jan 5, 2025");
+        assertThat(card.getListenedDateTo()).isEqualTo("2025-01-05");
+        assertThat(card.getPlayCount()).isEqualTo(5);
+        // Old Band and Selena, each once even though Old Band plays on both sides of New Year
+        assertThat(card.getArtistCount()).isEqualTo(2);
+        assertThat(card.getSongCount()).isEqualTo(2);
+        assertThat(card.getMaleDays()).isEqualTo(4);
+        assertThat(card.getWinningGenderName()).isEqualTo("Male");
+        assertThat(card.getWinningCountry()).isEqualTo("Mexico");
+    }
+
+    /** The first page of a list, or only the periods holding {@code date} (dd/MM/yyyy). */
+    private static List<TimeframeCardDTO> cards(TimeframeService lists, String type, String date) {
+        return lists.getTimeframeCardsWithCount(type,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,
+                date, date, null, null, "plays", "desc", 0, 50).getTimeframes();
+    }
+
     private List<String> newVsKnown(String type, String key) {
         return build(type, key, TODAY).orElseThrow().newVsKnown().stream().map(p -> p.kind() + " " + p.share()).toList();
+    }
+
+    @Test
+    void streaksAndSameDateNameTheirColorsWithSwatches() {
+        Detail year = build("years", "2024", TODAY).orElseThrow();
+        Document yearPage = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", year));
+        // More than 40 days without plays are not drawn, so their swatch stays out
+        assertThat(year.streaks().ticks()).noneMatch(t -> t.kind().equals("silent"));
+        assertThat(yearPage.select(".tf-streaks .color-key i").eachAttr("class")).containsExactly("is-listen", "is-male", "is-female");
+        assertThat(yearPage.select(".tf-streaks .color-key > span").eachText())
+                .containsExactly("Listening streak (plays every day)", "Male-won streak", "Female-won day");
+        assertThat(yearPage.select(".tf-disc .color-key > span").eachText()).startsWith("Plays in 2024", "Plays after it");
+
+        Document day = DetailTemplateSupport.render("timeframes/detail", ".tf-page", Map.of("d", build("days", "2024-03-01", TODAY).orElseThrow()));
+        assertThat(day.select(".tf-streaks .color-key > span").eachText()).containsExactly("This day");
+        assertThat(day.select(".tf-sameday .color-key > span").eachText()).containsExactly("Male plays", "Female plays", "This day");
     }
 
     @Test

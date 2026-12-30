@@ -14,9 +14,11 @@ import library.entity.ArtistImage;
 import library.repository.ArtistImageRepository;
 import library.repository.ArtistRepository;
 import library.repository.LookupRepository;
+import library.util.CoverUrls;
 import library.util.DateFormatUtils;
 import library.util.StringNormalizer;
 import library.util.TimeFormatUtils;
+import library.util.WeekSql;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -682,8 +684,8 @@ public class ArtistService {
                 s.name,
                 ar.name as artist_name,
                 s.length_seconds,
-                (s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id)) as has_image,
-                (a.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = a.id)) as album_has_image,
+                %s as has_image,
+                %s as album_has_image,
                 COALESCE(s.release_date, a.release_date) as release_date,
                 a.name as album_name,
                 a.id as album_id,
@@ -726,7 +728,7 @@ public class ArtistService {
             LEFT JOIN Ethnicity eth_artist ON ar.ethnicity_id = eth_artist.id
             WHERE s.id IN (SELECT id FROM selected_songs)
             ORDER BY total_plays DESC
-            """;
+            """.formatted(CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("a"));
         
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
             ArtistSongDTO dto = new ArtistSongDTO();
@@ -805,8 +807,6 @@ public class ArtistService {
             }
 
             ArtistSongDTO dto = copyArtistSong(songLinkService.chooseRepresentativeSong(group, ArtistSongDTO::getId));
-            dto.setHasImage(group.stream().anyMatch(ArtistSongDTO::getHasImage));
-            dto.setAlbumHasImage(group.stream().anyMatch(ArtistSongDTO::getAlbumHasImage));
             dto.setVatitoPlays(group.stream().mapToInt(song -> song.getVatitoPlays() != null ? song.getVatitoPlays() : 0).sum());
             dto.setRobertloverPlays(group.stream().mapToInt(song -> song.getRobertloverPlays() != null ? song.getRobertloverPlays() : 0).sum());
             dto.setTotalPlays(group.stream().mapToInt(song -> song.getTotalPlays() != null ? song.getTotalPlays() : 0).sum());
@@ -1565,7 +1565,7 @@ public class ArtistService {
                 + "SUM(CASE WHEN source_type = 'group' AND account = 'robertlover' THEN 1 ELSE 0 END) group_robertlover_play_count, "
                 + "SUM(CASE WHEN source_type = 'featured' AND account = 'robertlover' THEN 1 ELSE 0 END) featured_robertlover_play_count, "
                 + "COALESCE(SUM(length_seconds), 0) listening_seconds, MIN(play_date) first_listened, MAX(play_date) last_listened, "
-                + "COUNT(DISTINCT DATE(play_date)) unique_days, COUNT(DISTINCT strftime('%Y-%W', play_date)) unique_weeks, "
+                + "COUNT(DISTINCT DATE(play_date)) unique_days, COUNT(DISTINCT " + WeekSql.number("play_date") + ") unique_weeks, "
                 + "COUNT(DISTINCT strftime('%Y-%m', play_date)) unique_months, COUNT(DISTINCT strftime('%Y', play_date)) unique_years, "
                 + "(SELECT COALESCE(SUM(s.length_seconds), 0) FROM song_scope ss JOIN Song s ON s.id = ss.song_id) total_song_length, "
                 + "(SELECT COUNT(*) FROM song_scope ss WHERE NOT EXISTS (SELECT 1 FROM SongFeaturedArtist sfa WHERE sfa.song_id = ss.song_id)) solo_song_count, "
@@ -1624,8 +1624,8 @@ public class ArtistService {
                 s.id,
                 s.name,
                 s.length_seconds,
-                (s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id)) as has_image,
-                (a.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = a.id)) as album_has_image,
+                %s as has_image,
+                %s as album_has_image,
                 COALESCE(s.release_date, a.release_date) as release_date,
                 a.name as album_name,
                 a.id as album_id,
@@ -1670,7 +1670,7 @@ public class ArtistService {
             LEFT JOIN Ethnicity eth_artist ON ar.ethnicity_id = eth_artist.id
             WHERE s.id IN (SELECT id FROM selected_songs)
             ORDER BY total_plays DESC
-            """.formatted(placeholders);
+            """.formatted(placeholders, CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("a"));
         
         final int mainArtistId = artistId; // Capture for use in lambda
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
@@ -2116,8 +2116,8 @@ public class ArtistService {
                 s.id,
                 s.name,
                 s.length_seconds,
-                (s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id)) as has_image,
-                (a.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = a.id)) as album_has_image,
+                %s as has_image,
+                %s as album_has_image,
                 COALESCE(s.release_date, a.release_date) as release_date,
                 a.name as album_name,
                 a.id as album_id,
@@ -2162,7 +2162,7 @@ public class ArtistService {
             LEFT JOIN Ethnicity eth_song ON s.override_ethnicity_id = eth_song.id
             LEFT JOIN Ethnicity eth_artist ON ar.ethnicity_id = eth_artist.id
             ORDER BY total_plays DESC
-            """;
+            """.formatted(CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("a"));
         
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
             ArtistSongDTO dto = new ArtistSongDTO();

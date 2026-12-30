@@ -312,6 +312,24 @@ class TemplateContractTest {
     }
 
     @Test
+    void rankByYearLegendShowsOnlyTheMarksInUse() {
+        for (var ranks : Map.of(List.of(1, 3, 40, 250), List.of("#1", "#3", "Below #100"), List.of(2, 100), List.of("#2")).entrySet()) {
+            assertThat(DetailTemplateSupport.render("fragments/detail-general", ".dt-year-key", Map.of("ranks", ranks.getKey()))
+                    .select(".color-key > span").eachText()).isEqualTo(ranks.getValue());
+        }
+        assertThat(DetailTemplateSupport.render("fragments/detail-general", ".dt-year-key", Map.of("ranks", List.of(4, 100)))
+                .select(".color-key")).isEmpty();
+    }
+
+    @Test
+    void scriptDrawnListsHaveColorLegends() throws IOException {
+        assertThat(read("charts/weekly.html")).contains("color-key wk-run-key").doesNotContain("this week is outlined");
+        assertThat(read("fragments/detail-plays-tab.html")).contains("color-key dp-year-key").contains("data-dp-moves-key");
+        assertThat(Files.readString(Path.of("src/main/resources/static/js/detail-plays-tab.js"), StandardCharsets.UTF_8))
+                .contains("[data-dp-moves-key]").doesNotContain("dot = the other");
+    }
+
+    @Test
     void catalogToolbarUsesPillControls() throws IOException {
         Document saved = parse("fragments/saved-filters.html");
         Element savedToggle = saved.selectFirst(".saved-filters > button.saved-filters-toggle");
@@ -435,7 +453,7 @@ class TemplateContractTest {
     }
 
     @Test
-    void databaseBackupHasItsOwnPostFormAndFeedback() throws IOException {
+    void databaseBackupAndFlushHaveTheirOwnPostFormsAndFeedback() throws IOException {
         Document config = parse("config/index.html");
         Element backupForm = config.selectFirst("#databaseBackupForm");
 
@@ -444,9 +462,15 @@ class TemplateContractTest {
         assertThat(backupForm.attr("th:action")).isEqualTo("@{/config/backup}");
         assertThat(backupForm.select("#databaseBackupButton[type=submit]")).hasSize(1);
         assertThat(config.select("#configForm #databaseBackupForm")).isEmpty();
-        assertThat(config.select("[role=status]").eachAttr("th:text")).contains("${backupSuccess}");
-        assertThat(config.select("[role=alert]").eachAttr("th:text")).contains("${backupError}");
+        assertThat(config.select("[role=status]").eachAttr("th:text")).contains("${databaseSuccess}");
+        assertThat(config.select("[role=alert]").eachAttr("th:text")).contains("${databaseError}");
         assertThat(backupForm.text()).contains("same folder as the active database");
+
+        Element flushForm = config.selectFirst(".cfg-panel[data-panel=database] > #databaseFlushForm");
+        assertThat(flushForm).isNotNull();
+        assertThat(flushForm.attr("method")).isEqualTo("post");
+        assertThat(flushForm.attr("th:action")).isEqualTo("@{/config/flush}");
+        assertThat(flushForm.select("#databaseFlushButton[type=submit]")).hasSize(1);
     }
 
     @Test
@@ -683,7 +707,7 @@ class TemplateContractTest {
         Document detail = parse("songs/detail.html");
         Element albumCover = detail.getElementById("albumCoverDefault");
         assertThat(albumCover).isNotNull();
-        assertThat(albumCover.attr("th:if")).isEqualTo("${showAlbumCoverOverSong}");
+        assertThat(albumCover.attr("th:if")).isEqualTo("${songHasArt and albumHasArt}");
         assertThat(albumCover.attr("th:src")).contains("/albums/").contains("song.albumId");
 
         Element songImage = detail.getElementById("songImage");

@@ -788,6 +788,9 @@ a.chh-box:hover {
     outline-offset: 2px;
 }
 
+.wk-run-key { margin-top: 0; }
+.wk-run-key i { border: 2px solid #bef264; }
+
 .chh-run-note {
     margin: 0;
     font-size: 13px;

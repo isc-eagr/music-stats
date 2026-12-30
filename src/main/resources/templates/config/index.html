@@ -13,7 +13,7 @@
     <th:block th:replace="~{fragments/navigation :: navigation}"></th:block>
 
     <main class="container-wide dt-page cfg-page"
-          th:attr="data-initial-tab=${backupSuccess != null or backupError != null ? 'database' : ''}">
+          th:attr="data-initial-tab=${databaseSuccess != null or databaseError != null ? 'database' : ''}">
         <div class="cfg-layout">
             <aside class="dt-card cfg-side">
                 <h1 class="cfg-title">Config</h1>
@@ -219,8 +219,15 @@
                         </div>
                         <p class="cfg-note" id="databaseBackupStatus" th:text="${backupUnavailable != null ? backupUnavailable : 'Saved as a new .db file in the same folder as the active database. Large databases can take a few minutes.'}">Saved as a new .db file in the same folder as the active database.</p>
                     </form>
-                    <p class="cfg-msg" role="status" th:if="${backupSuccess}" th:text="${backupSuccess}"></p>
-                    <p class="cfg-msg is-error" role="alert" th:if="${backupError}" th:text="${backupError}"></p>
+                    <form id="databaseFlushForm" method="post" th:action="@{/config/flush}">
+                        <div class="cfg-row">
+                            <span class="cfg-label">Flush</span>
+                            <button id="databaseFlushButton" class="dt-btn dt-btn--pill" type="submit">Flush now</button>
+                        </div>
+                        <p class="cfg-note">Moves the latest changes from the -wal file into the database and empties that file.</p>
+                    </form>
+                    <p class="cfg-msg" role="status" th:if="${databaseSuccess}" th:text="${databaseSuccess}"></p>
+                    <p class="cfg-msg is-error" role="alert" th:if="${databaseError}" th:text="${databaseError}"></p>
                 </section>
             </div>
         </div>

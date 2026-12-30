@@ -53,7 +53,10 @@
     <section class="dt-card dt-section dp-card" th:if="${!tab.years.isEmpty()}">
         <div class="dt-sec-head">
             <h2>Plays by year <span class="dp-scope">All time</span></h2>
-            <span class="dp-head-note">Strip = Jan to Dec, brighter = more · gold = best month</span>
+            <div class="color-key dp-year-key">
+                <span>Fewer plays<i style="--a: 0.15"></i><i style="--a: 0.5"></i><i style="--a: 0.9"></i>More</span>
+                <span><i class="is-best"></i>Best month</span>
+            </div>
         </div>
         <div class="dp-ledger-scroll">
             <div class="dp-ledger" th:classappend="${kind == 'song'} ? 'is-song' : ''">
@@ -171,6 +174,7 @@
                 <span class="dp-scope">All time</span>
             </div>
             <p class="dp-sub" data-dp-moves-summary>Loading…</p>
+            <div class="color-key dp-mv-key" data-dp-moves-key hidden></div>
             <div class="dp-list" data-dp-moves-list></div>
             <div class="dp-more" data-dp-moves-more hidden><button type="button" class="dt-btn dt-btn--pill">Show older moves</button></div>
         </section>
@@ -185,11 +189,8 @@
                     <span class="dt-num dp-lp-d" th:classappend="${!ps.first and tab.latest[ps.index - 1].date == p.date} ? 'is-same' : ''" th:text="${p.date}">01/01/2026</span>
                     <span class="dt-num dp-lp-t" th:text="${p.time}">00:00</span>
                     <span class="dp-lp-nm">
-                        <!-- Album cover first, then the song's own cover (no album, or an album without art) -->
                         <span class="dp-cov cover-ph-song"><img loading="lazy" decoding="async" alt=""
-                                                   th:src="${p.albumId != null} ? @{'/albums/' + ${p.albumId} + '/image?thumbnail=true'} : @{'/songs/' + ${p.songId} + '/image?thumbnail=true'}"
-                                                   th:attr="data-fallback=${p.albumId != null} ? @{'/songs/' + ${p.songId} + '/image?thumbnail=true'} : null"
-                                                   onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.remove(); }"></span>
+                                                   th:src="@{/songs/{id}/cover(id=${p.songId}, thumbnail=true)}" onerror="this.remove()"></span>
                         <span class="dp-lp-tx">
                             <a th:href="@{/songs/{id}(id=${p.songId})}" th:text="${p.songName}">Song</a>
                             <small><em th:if="${p.sourceLabel != null}" th:text="${p.sourceLabel} + ' · '"></em><th:block th:text="${p.albumName != null} ? ${p.albumName} : 'No album'"></th:block></small>

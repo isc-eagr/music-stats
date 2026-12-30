@@ -330,7 +330,7 @@
             // The boxes are drawn by chart-run.js once the panel is in the page (paintWeeklyBoxes)
             return `<div class="co-run">${facts}<div class="co-tiles">${tiles}</div>`
                 + '<span class="chh-eyebrow">Chart run</span><div class="chh-run-boxes"></div>'
-                + `<div class="co-row"><span class="co-hint">Each box is a week on the chart; this week is outlined. Click one to open that week.</span><span class="co-spacer"></span>${open}</div></div>`;
+                + `<div class="co-row"><span class="color-key wk-run-key"><span><i></i>This week</span></span><span class="co-hint">Each box is a week on the chart. Click one to open it.</span><span class="co-spacer"></span>${open}</div></div>`;
         }
 
         function paintWeeklyBoxes(cell, data) {

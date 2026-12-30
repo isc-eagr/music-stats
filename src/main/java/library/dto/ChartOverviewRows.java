@@ -27,7 +27,6 @@ public final class ChartOverviewRows {
             String gender,
             boolean matched,
             String coverUrl,
-            String coverHoverUrl,
             int span,
             Integer actualSpan,
             Integer peak,
@@ -46,7 +45,7 @@ public final class ChartOverviewRows {
 
         public SongRow withReleaseDate(String date) {
             return new SongRow(runKey, songId, albumId, artistId, title, artistName, albumName, gender, matched, coverUrl,
-                    coverHoverUrl, span, actualSpan, peak, spanAtPeak, debutPosition, debutDate, debutKey, peakDate, peakKey,
+                    span, actualSpan, peak, spanAtPeak, debutPosition, debutDate, debutKey, peakDate, peakKey,
                     lastDate, lastKey, tiers, retired, linkedSongTitles, date);
         }
     }

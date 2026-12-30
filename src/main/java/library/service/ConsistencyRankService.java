@@ -1,6 +1,7 @@
 package library.service;
 
 import library.util.SongVersions;
+import library.util.WeekSql;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -51,7 +52,7 @@ public class ConsistencyRankService {
     /** Period key, its distinct-count column, and the first-play bucket that orders ties by share. */
     private static final List<String[]> PERIODS = List.of(
             new String[] {"days", "d", "DATE(st.first_play)"},
-            new String[] {"weeks", "w", "strftime('%Y-%W', st.first_play)"},
+            new String[] {"weeks", "w", WeekSql.number("st.first_play")},
             new String[] {"months", "m", "strftime('%Y-%m', st.first_play)"},
             new String[] {"years", "y", "strftime('%Y', st.first_play)"});
 
@@ -110,7 +111,7 @@ public class ConsistencyRankService {
         return """
             SELECT %1$s AS id,
                    COUNT(DISTINCT DATE(p.play_date)) AS d,
-                   COUNT(DISTINCT strftime('%%Y-%%W', p.play_date)) AS w,
+                   COUNT(DISTINCT %4$s) AS w,
                    COUNT(DISTINCT strftime('%%Y-%%m', p.play_date)) AS m,
                    COUNT(DISTINCT strftime('%%Y', p.play_date)) AS y,
                    MIN(p.play_date) AS first_play,
@@ -119,6 +120,6 @@ public class ConsistencyRankService {
             JOIN Song s ON s.id = p.song_id
             %2$s
             WHERE %1$s IS NOT NULL AND p.play_date IS NOT NULL %3$s
-            GROUP BY %1$s""".formatted(key, join, condition);
+            GROUP BY %1$s""".formatted(key, join, condition, WeekSql.number("p.play_date"));
     }
 }

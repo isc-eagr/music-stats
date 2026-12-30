@@ -8,6 +8,7 @@ import library.service.AlbumFullListenCalculator;
 import library.util.RandomSortUtils;
 import library.util.SqlFilterHelper;
 import library.util.ArtistFilterMode;
+import library.util.WeekSql;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -290,13 +291,13 @@ public class AlbumRepository {
                 SELECT
                     s.album_id,
                     COUNT(DISTINCT DATE(p.play_date)) as days_listened,
-                    COUNT(DISTINCT strftime('%Y-%W', p.play_date)) as weeks_listened,
+                    COUNT(DISTINCT :week) as weeks_listened,
                     COUNT(DISTINCT strftime('%Y-%m', p.play_date)) as months_listened,
                     COUNT(DISTINCT strftime('%Y', p.play_date)) as years_listened
                 FROM Song s
                 JOIN Play p ON p.song_id = s.id
                 WHERE s.album_id IS NOT NULL
-            """);
+            """.replace(":week", WeekSql.number("p.play_date")));
         if (needsExtendedStats) {
             sql.append(" AND 1=1\n");
             sql.append(accountFilterClause);

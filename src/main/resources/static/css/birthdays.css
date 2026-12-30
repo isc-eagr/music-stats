@@ -37,7 +37,7 @@
 .bd-around li a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 6px; border-radius: 8px; }
 .bd-around li a:hover { background: rgba(255, 255, 255, .04); }
 .bd-around li.today a { background: rgba(245, 196, 81, .08); }
-.bd-around li.past { opacity: .6; }
+.bd-around li.past :is(.bd-text, .bd-plays) { opacity: .6; }
 .bd-around b { font-size: 13px; }
 .bd-around li.today .bd-when { color: var(--bd-gold); font-weight: 700; }
 .bd-plays { font-size: 12px; color: rgba(212, 212, 216, .62); }

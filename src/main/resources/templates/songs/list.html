@@ -507,25 +507,6 @@
                                     </div>
                                 </div>
                                 
-                                <!-- Exists in iTunes Filter -->
-                                <div class="filter-item">
-                                    <div class="filter-item-header" onclick="toggleFilterItem(this)">
-                                        <span class="filter-item-title">
-                                            <span class="filter-item-chevron">▶</span>
-                                            Exists in iTunes
-                                        </span>
-                                    </div>
-                                    <div class="filter-item-content">
-                                        <div class="filter-group">
-                                            <select name="inItunes" id="inItunesSelect">
-                                                <option value="">All</option>
-                                                <option value="true" th:selected="${selectedInItunes == 'true'}">In iTunes</option>
-                                                <option value="false" th:selected="${selectedInItunes == 'false'}">Not in iTunes</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                
                                 <!-- First Listened Date Filter -->
                                 <div class="filter-item">
                                     <div class="filter-item-header" onclick="toggleFilterItem(this)">
@@ -716,6 +697,25 @@
                                                 <option value="">All</option>
                                                 <option value="true" th:selected="${selectedIsSingle == 'true'}">Yes</option>
                                                 <option value="false" th:selected="${selectedIsSingle == 'false'}">No</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- iTunes Presence Filter -->
+                                <div class="filter-item">
+                                    <div class="filter-item-header" onclick="toggleFilterItem(this)">
+                                        <span class="filter-item-title">
+                                            <span class="filter-item-chevron">▶</span>
+                                            iTunes Presence
+                                        </span>
+                                    </div>
+                                    <div class="filter-item-content">
+                                        <div class="filter-group">
+                                            <select name="inItunes" id="inItunesSelect">
+                                                <option value="">All</option>
+                                                <option value="true" th:selected="${selectedInItunes == 'true'}">In iTunes</option>
+                                                <option value="false" th:selected="${selectedInItunes == 'false'}">Not in iTunes</option>
                                             </select>
                                         </div>
                                     </div>
@@ -1615,7 +1615,7 @@
                 <button class="filter-chip-remove" onclick="removeFilter('isSingle')" type="button">×</button>
             </div>
             
-            <!-- Exists in iTunes filter chip -->
+            <!-- iTunes Presence filter chip -->
             <div class="filter-chip" th:if="${selectedInItunes != null and !selectedInItunes.isEmpty()}">
                 <span class="filter-chip-label" th:text="${selectedInItunes == 'true' ? '✅ In iTunes' : '❌ Not in iTunes'}">In iTunes</span>
                 <button class="filter-chip-remove" onclick="removeFilter('inItunes')" type="button">×</button>
@@ -1822,33 +1822,23 @@
                  th:attr="data-song-id=${song.id}, data-page=${currentPage}, data-result-index=${currentPage * perPage + iterStat.index}"
                  th:classappend="${song.genderName != null and song.genderName.toLowerCase().contains('male') and !song.genderName.toLowerCase().contains('female')} ? 'gender-male' : (${song.genderName != null and song.genderName.toLowerCase().contains('female')} ? 'gender-female' : '')">
                 <div class="song-image item-image-container gc-media" style="cursor: pointer;">
-                    <!-- Case 1: Song has image AND album has image - show album by default, song on hover -->
-                    <div th:if="${song.hasImage and song.albumHasImage}" class="hover-image-container">
-                        <img th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}"
+                    <!-- Album art first; the song's own art shows on hover when both exist -->
+                    <div th:if="${song.coverHoverUrl != null}" class="hover-image-container">
+                        <img th:src="@{${song.coverUrl}}"
                              th:alt="${song.name}"
                              th:onclick="|openSongImageModalFromList(${song.id})|"
                              class="album-image-default clickable-image">
-                        <img th:src="@{'/songs/' + ${song.id} + '/image?thumbnail=true'}"
+                        <img th:src="@{${song.coverHoverUrl}}"
                              th:alt="${song.name}"
                              th:onclick="|openSongImageModalFromList(${song.id})|"
                              class="song-image-hover clickable-image">
                     </div>
-
-                    <!-- Case 2: Song has image but album doesn't - just show song image -->
-                    <img th:if="${song.hasImage and !song.albumHasImage}"
-                         th:src="@{'/songs/' + ${song.id} + '/image?thumbnail=true'}"
+                    <img th:if="${song.coverUrl != null and song.coverHoverUrl == null}"
+                         th:src="@{${song.coverUrl}}"
                          th:alt="${song.name}"
-                         th:onclick="|openSongImageModalFromList(${song.id})|"
+                         th:onclick="${song.albumHasImage} ? |openAlbumImageModalFromSongList(${song.albumId})| : |openSongImageModalFromList(${song.id})|"
                          class="clickable-image">
-
-                    <!-- Case 3: Song doesn't have image but album does - show album image -->
-                    <img th:if="${!song.hasImage and song.albumId != null}"
-                         th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}"
-                         th:alt="${song.name}"
-                         th:onclick="|openAlbumImageModalFromSongList(${song.albumId})|"
-                         class="inherited-image clickable-image"
-                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                    <div th:if="${!song.hasImage}" class="no-image" th:style="${song.albumId != null} ? 'display: none;' : null">
+                    <div th:if="${song.coverUrl == null}" class="no-image">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                     </div>
                     <div class="gc-fade"></div>

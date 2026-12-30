@@ -6,6 +6,7 @@ import library.entity.ChartEntry;
 import library.repository.ChartEntryRepository;
 import library.repository.ChartRepository;
 import library.util.ChartRowAttributes;
+import library.util.CoverUrls;
 import library.util.LinkedSongSql;
 import library.util.SongVersions;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -343,15 +344,15 @@ public class ChartService {
                    al.name as album_name,
                    COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
                    t.play_count,
-                   CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END as has_image,
-                   CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as album_has_image,
+                   %s as has_image,
+                   %s as album_has_image,
                    (SELECT gn.name FROM Genre gn WHERE gn.id = COALESCE(s.override_genre_id, al.override_genre_id, ar.genre_id)) as genre_name
             FROM top_songs t
             INNER JOIN Song s ON s.id = t.song_id
             INNER JOIN Artist ar ON s.artist_id = ar.id
             LEFT JOIN Album al ON s.album_id = al.id
             ORDER BY t.play_count DESC, t.last_play ASC, t.first_play ASC, t.song_id ASC
-            """.formatted(versions.cte());
+            """.formatted(versions.cte(), CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("al"));
 
         List<ChartEntryDTO> result = new ArrayList<>();
         int[] position = {1};
@@ -1228,17 +1229,12 @@ public class ChartService {
         }
         
         String sql = """
-            SELECT COALESCE(
-                al.image,
-                (SELECT ai.image FROM AlbumImage ai WHERE ai.album_id = al.id ORDER BY ai.display_order ASC LIMIT 1),
-                s.single_cover,
-                (SELECT si.image FROM SongImage si WHERE si.song_id = s.id ORDER BY si.display_order ASC LIMIT 1)
-            ) as image
+            SELECT %s as image
             FROM ChartEntry ce
             INNER JOIN Song s ON ce.song_id = s.id
             LEFT JOIN Album al ON s.album_id = al.id
             WHERE ce.chart_id = ? AND ce.position = 1
-            """;
+            """.formatted(CoverUrls.songCoverImageSql("s", "al"));
         
         try {
             return jdbcTemplate.queryForObject(sql, (rs, rowNum) -> rs.getBytes("image"), chartOpt.get().getId());
@@ -1290,8 +1286,7 @@ public class ChartService {
     private List<ChartHistoryDTO> buildSongChartHistory(String condition, Object... params) {
         Map<Integer, WeeklyRun> runs = getWeeklySongRuns(condition, params);
         List<ChartHistoryDTO> result = new ArrayList<>(jdbcTemplate.query("""
-            SELECT s.id, s.name, s.album_id, ar.id as artist_id, ar.name as artist_name,
-                   s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) as has_image
+            SELECT s.id, s.name, ar.id as artist_id, ar.name as artist_name
             FROM Song s
             INNER JOIN Artist ar ON s.artist_id = ar.id
             WHERE s.id IN (SELECT value FROM json_each(?))
@@ -1301,8 +1296,6 @@ public class ChartService {
             ChartHistoryDTO dto = new ChartHistoryDTO(songId, rs.getString("name"), rs.getString("artist_name"),
                     run.peak(), run.weeksAtPeak(), run.weeks(), "song", getReleaseDate(songId, "song"),
                     run.peakDate(), run.debutDate(), run.peakWeek(), run.debutWeek());
-            dto.setHasImage(rs.getBoolean("has_image"));
-            dto.setAlbumId((Integer) rs.getObject("album_id"));
             dto.setSourceArtistId(rs.getInt("artist_id"));
             dto.setSourceArtistName(rs.getString("artist_name"));
             dto.setTotalWeekBreakdownItems(buildLinkedSongWeekBreakdownItems(songId));
@@ -1992,9 +1985,9 @@ public class ChartService {
     /** Cover flags of a Seasonal / Yearly chart item (aliased item): the song's own art and its album's, or the album's. */
     private static String periodChartImageColumns(String chartType) {
         return "song".equals(chartType)
-            ? library.util.CoverUrls.songHasImageSql("item") + " as has_single_cover, "
-                + library.util.CoverUrls.songAlbumHasImageSql("item") + " as album_has_image"
-            : library.util.CoverUrls.albumHasImageSql("item") + " as has_image, 0 as album_has_image";
+            ? CoverUrls.songHasImageSql("item") + " as has_single_cover, "
+                + CoverUrls.songAlbumHasImageSql("item") + " as album_has_image"
+            : CoverUrls.albumHasImageSql("item") + " as has_image, 0 as album_has_image";
     }
 
     public List<ChartEntryDTO> getSeasonalYearlyChartEntries(String periodType, String chartType, String periodKey) {
@@ -2089,7 +2082,7 @@ public class ChartService {
             WHERE c.period_type = 'seasonal' AND c.chart_type = 'song' AND c.period_key = ?
               AND ce.position > ?
             ORDER BY ce.position ASC
-            """.formatted(library.util.CoverUrls.songHasImageSql("item"), library.util.CoverUrls.songAlbumHasImageSql("item"));
+            """.formatted(CoverUrls.songHasImageSql("item"), CoverUrls.songAlbumHasImageSql("item"));
 
         return jdbcTemplate.query(sql, (rs, rowNum) -> {
             ChartEntryDTO dto = new ChartEntryDTO();
@@ -2463,8 +2456,8 @@ public class ChartService {
                    ar.id as artist_id,
                    ar.name as artist_name,
                    COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
-                   CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END as has_image,
-                   CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END as album_has_image,
+                   %s as has_image,
+                   %s as album_has_image,
                    CASE WHEN ar.image IS NOT NULL THEN 1 ELSE 0 END as artist_has_image,
                    ce.position,
                    c.period_key,
@@ -2477,7 +2470,7 @@ public class ChartService {
             WHERE c.chart_type = 'song'
               AND c.period_type = ?
               AND c.is_finalized = 1
-            """ + getChartOverviewPositionClause(periodType) + """
+            """.formatted(CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("al")) + getChartOverviewPositionClause(periodType) + """
             ORDER BY c.period_start_date ASC, ce.position ASC, ce.id ASC
             """;
 
@@ -3452,7 +3445,6 @@ public class ChartService {
         }
         for (List<ChartHistoryDTO> versions : groups.values()) {
             ChartHistoryDTO row = songLinkService.chooseRepresentativeSong(versions, ChartHistoryDTO::getId);
-            row.setHasImage(versions.stream().anyMatch(ChartHistoryDTO::isHasImage));
             row.setFeaturedOn(versions.stream().allMatch(ChartHistoryDTO::isFeaturedOn));
             row.setFromGroup(versions.stream().allMatch(ChartHistoryDTO::isFromGroup));
             combined.add(row);

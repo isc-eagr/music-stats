@@ -3,9 +3,11 @@ package library.controller;
 import library.service.AppConfigService;
 import library.service.ChartService;
 import library.service.DatabaseBackupService;
+import library.service.DatabaseCheckpointService;
 import library.service.PlayAutomationStateService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,13 +27,16 @@ public class ConfigController {
     private final PlayAutomationStateService automationStateService;
     private final ChartService chartService;
     private final DatabaseBackupService databaseBackupService;
+    private final DatabaseCheckpointService databaseCheckpointService;
 
     public ConfigController(AppConfigService appConfigService, PlayAutomationStateService automationStateService,
-                            ChartService chartService, DatabaseBackupService databaseBackupService) {
+                            ChartService chartService, DatabaseBackupService databaseBackupService,
+                            DatabaseCheckpointService databaseCheckpointService) {
         this.appConfigService = appConfigService;
         this.automationStateService = automationStateService;
         this.chartService = chartService;
         this.databaseBackupService = databaseBackupService;
+        this.databaseCheckpointService = databaseCheckpointService;
     }
 
     @GetMapping("/config")
@@ -56,13 +61,29 @@ public class ConfigController {
     @PostMapping("/config/backup")
     public String backupDatabase(RedirectAttributes redirectAttributes) {
         try {
-            redirectAttributes.addFlashAttribute("backupSuccess", "Database backup saved to " + databaseBackupService.backupDatabase());
+            redirectAttributes.addFlashAttribute("databaseSuccess", "Database backup saved to " + databaseBackupService.backupDatabase());
         } catch (IllegalStateException exception) {
-            redirectAttributes.addFlashAttribute("backupError", exception.getMessage());
+            redirectAttributes.addFlashAttribute("databaseError", exception.getMessage());
         } catch (SQLException | IOException exception) {
             logger.error("Unable to back up the database", exception);
-            redirectAttributes.addFlashAttribute("backupError",
+            redirectAttributes.addFlashAttribute("databaseError",
                     "Database backup failed. Check available disk space and folder write permissions, then try again. See the server log for details.");
+        }
+        return "redirect:/config";
+    }
+
+    @PostMapping("/config/flush")
+    public String flushDatabase(RedirectAttributes redirectAttributes) {
+        try {
+            if (databaseCheckpointService.flush()) {
+                redirectAttributes.addFlashAttribute("databaseSuccess", "Database flushed. The -wal file is empty again.");
+            } else {
+                redirectAttributes.addFlashAttribute("databaseError",
+                        "The database was in use, so the -wal file could not be emptied. Nothing was lost, try again in a moment.");
+            }
+        } catch (DataAccessException exception) {
+            logger.error("Unable to flush the database", exception);
+            redirectAttributes.addFlashAttribute("databaseError", "Database flush failed. See the server log for details.");
         }
         return "redirect:/config";
     }

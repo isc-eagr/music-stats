@@ -678,15 +678,6 @@
     object-fit: cover;
 }
 
-.co-cover img.co-cover-hover {
-    opacity: 0;
-    transition: opacity 0.15s ease;
-}
-
-.co-cover:hover img.co-cover-hover {
-    opacity: 1;
-}
-
 .ct-male .co-cover { box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.75); }
 .ct-female .co-cover { box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.75); }
 

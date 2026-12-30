@@ -4,9 +4,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * The cover rule for a song anywhere in the app: the album's art first, then the song's own art
- * (single cover or gallery), and null when neither exists so the page shows the generic placeholder.
- * Albums show their own art (main image or gallery), else the placeholder.
+ * The one image rule for songs, used by every screen (see "Song images" in AGENTS.md): the album's art first, then the
+ * song's own art (single cover or gallery), and null when neither exists so the page shows the generic cover.
+ * The song's own art is revealed on hover only on the Songs list and the song page ({@link #songHover}).
+ * Albums show their own art (main image or gallery), else the generic cover.
  */
 public final class CoverUrls {
 
@@ -36,6 +37,14 @@ public final class CoverUrls {
                 + " OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = cal.id))) THEN 1 ELSE 0 END";
     }
 
+    /** The image bytes the rule picks, for a query that joins the song and LEFT JOINs its album. */
+    public static String songCoverImageSql(String song, String album) {
+        return "COALESCE(" + album + ".image, "
+                + "(SELECT ai.image FROM AlbumImage ai WHERE ai.album_id = " + album + ".id ORDER BY ai.display_order ASC LIMIT 1), "
+                + song + ".single_cover, "
+                + "(SELECT si.image FROM SongImage si WHERE si.song_id = " + song + ".id ORDER BY si.display_order ASC LIMIT 1))";
+    }
+
     /** The song cover from the columns of {@link #SONG_COVER_COLUMNS_SQL}; null when there is no song or no art. */
     public static String song(ResultSet rs) throws SQLException {
         int songId = rs.getInt("cover_song_id");
@@ -48,20 +57,28 @@ public final class CoverUrls {
     /** Thumbnail for a song: album art, else the song's own art, else null. */
     public static String song(Integer songId, boolean songImage, Integer albumId, boolean albumImage) {
         if (albumId != null && albumImage) return album(albumId);
-        if (songId != null && songImage) return "/songs/" + songId + "/image?thumbnail=true";
-        return null;
+        return songId != null && songImage ? songOwn(songId) : null;
     }
 
-    /** Thumbnail for an album. */
+    /** The song's own art when the album's is the one showing, else null. For the Songs list and the song page only. */
+    public static String songHover(Integer songId, boolean songImage, Integer albumId, boolean albumImage) {
+        return songId != null && songImage && albumId != null && albumImage ? songOwn(songId) : null;
+    }
+
     /**
-     * One URL that applies the rule on the server (album art, then song art, 404 when neither), for lists that know
-     * neither image flag; pair it with a generic cover the page shows when the image fails to load.
+     * One URL that applies the rule on the server (album art, then song art, an empty image when neither), for lists that
+     * know neither image flag; pair it with a generic cover the page shows when the image fails to load.
      */
     public static String songCover(Integer songId) {
         return "/songs/" + songId + "/cover?thumbnail=true";
     }
 
+    /** Thumbnail for an album. */
     public static String album(Integer albumId) {
         return "/albums/" + albumId + "/image?thumbnail=true";
+    }
+
+    private static String songOwn(Integer songId) {
+        return "/songs/" + songId + "/image?thumbnail=true";
     }
 }

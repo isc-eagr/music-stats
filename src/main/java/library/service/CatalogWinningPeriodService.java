@@ -181,10 +181,11 @@ public class CatalogWinningPeriodService {
         return month >= 1 && month <= 12 && day % 100 >= 1 && day % 100 <= YearMonth.of(day / 10_000, month).lengthOfMonth();
     }
 
-    /** Year and SQLite's %W week: weeks start on Monday, and the days before the year's first one are its week 0. */
+    /** Year and SQLite's %W week of the day's Monday, so the week that crosses New Year stays whole, as on the Weeks list. */
     private static int week(int day) {
         LocalDate date = LocalDate.of(day / 10_000, day / 100 % 100, day % 100);
-        return date.getYear() * 100 + (date.getDayOfYear() + 7 - date.getDayOfWeek().getValue()) / 7;
+        LocalDate monday = date.minusDays(date.getDayOfWeek().getValue() - 1L);
+        return monday.getYear() * 100 + (monday.getDayOfYear() + 6) / 7;
     }
 
     /** Year and season: December opens the next year's winter. */

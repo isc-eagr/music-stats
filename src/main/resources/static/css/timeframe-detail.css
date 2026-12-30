@@ -113,6 +113,14 @@
 .tf-sline.is-male { background: var(--cd-m); }
 .tf-sline em { position: absolute; top: -4px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: var(--cd-gold); }
 
+/* Legend: each swatch is a small copy of its mark on the timeline */
+.tf-st-key i { width: 4px; height: 18px; border-radius: 2px; }
+.tf-st-key i.is-listen { width: 24px; border-radius: 5px; background: rgba(96, 165, 250, 0.28); }
+.tf-st-key i.is-male { width: 24px; height: 8px; border-radius: 4px; background: var(--cd-m); }
+.tf-st-key i.is-female { background: var(--cd-f); }
+.tf-st-key i.is-silent { background: #fdba74; }
+.tf-st-key i.is-here { background: var(--cd-gold); }
+
 /* ── Sessions & runs ── */
 .tf-ss-list { margin-top: 12px; }
 
@@ -163,6 +171,10 @@
 .tf-nm small { display: block; font-size: 11px; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; }
 .tf-split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(147, 197, 253, 0.35); }
 .tf-split i { display: block; background: var(--cd-m); }
+.tf-disc-key i.is-inside { background: var(--cd-m); }
+.tf-disc-key i.is-after { background: rgba(147, 197, 253, 0.35); }
+.tf-disc-key i.is-kept { background: #bbf7d0; }
+.tf-disc-key i.is-faded { background: #fdba74; }
 .tf-tag { padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; text-align: center; }
 .tf-tag.is-kept { color: #bbf7d0; background: rgba(134, 239, 172, 0.12); }
 .tf-tag.is-faded { color: #fed7aa; background: rgba(253, 186, 116, 0.12); }
@@ -194,6 +206,9 @@
 .tf-otd i { display: flex; flex-direction: column; justify-content: flex-end; border-radius: 3px 3px 1px 1px; background: var(--cd-f); overflow: hidden; }
 .tf-otd em { display: block; background: var(--cd-m); }
 .tf-otd a.is-self i { outline: 2px solid var(--cd-gold); outline-offset: 1px; }
+.tf-otd-key i.is-m { background: var(--cd-m); }
+.tf-otd-key i.is-f { background: var(--cd-f); }
+.tf-otd-key i.is-self { border: 2px solid var(--cd-gold); }
 .tf-oax { display: grid; gap: 4px; margin-top: 6px; font-size: 9px; color: #9ca3af; text-align: center; }
 
 @media (max-width: 900px) {
@@ -240,10 +255,9 @@
 .tf-rv-legend small { color: #8b8b93; font-family: var(--ad-num); }
 
 /* ── New vs known: light green = new artists, green = new songs, slate = songs already known ── */
-.tf-nk { --nk-a: #86efac; --nk-s: #3fa36b; --nk-k: #3b4754; }
-.tf-nk .is-artists { background: var(--nk-a); color: #052e16; }
-.tf-nk .is-songs { background: var(--nk-s); color: #fff; }
-.tf-nk .is-known { background: var(--nk-k); color: #fff; }
+.tf-nk .is-artists { background: var(--nk-artists); color: #052e16; }
+.tf-nk .is-songs { background: var(--nk-songs); color: #fff; }
+.tf-nk .is-known { background: var(--nk-known); color: #fff; }
 .tf-nk-bar { display: flex; gap: 3px; height: 44px; }
 .tf-nk-bar > span {
     display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: max-content; padding: 0 5px;

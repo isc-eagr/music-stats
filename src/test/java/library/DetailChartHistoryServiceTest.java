@@ -86,13 +86,12 @@ class DetailChartHistoryServiceTest {
         HitCard titi = weeklySection.songs().get(0);
         assertThat(titi.runUrl()).isEqualTo("/charts/song/10/run");
         assertThat(titi.debutHref()).isEqualTo("/charts/weekly/2022-W19");
-        // Album art first, the song's own art when the album's fails to load
-        assertThat(titi.coverUrl()).isEqualTo("/albums/5/image?thumbnail=true");
-        assertThat(titi.fallbackUrl()).isEqualTo("/songs/10/image?thumbnail=true");
+        // Songs ask for the shared cover (album art, then the song's own)
+        assertThat(titi.coverUrl()).isEqualTo("/songs/10/cover?thumbnail=true");
         HitCard safaera = weeklySection.songs().get(1);
         assertThat(safaera.sub()).isEqualTo("feat. on Cardi B");
         assertThat(safaera.subHref()).isEqualTo("/artists/77");
-        assertThat(safaera.coverUrl()).isEqualTo("/albums/6/image?thumbnail=true");
+        assertThat(safaera.coverUrl()).isEqualTo("/songs/11/cover?thumbnail=true");
         assertThat(weeklySection.albums()).extracting(HitCard::runUrl).containsExactly("/charts/album/5/run");
 
         HitSection bb = view.sections().get(1);
@@ -224,7 +223,7 @@ class DetailChartHistoryServiceTest {
     void songPageUsesItsOwnStatsAndPlacements() {
         Map<String, Object> bbStats = Map.of("weeksOnChart", 40, "peakPosition", 4, "weeksAtPeak", 2,
                 "debutDate", "2022-05-21", "peakDate", "2022-07-02");
-        ChartHistoryViewDTO view = service.forSong(10, "Titi", 5, "13-May-2022", List.of(weekly(10, "Titi", "song", 1, 31, 4)),
+        ChartHistoryViewDTO view = service.forSong(10, "Titi", "13-May-2022", List.of(weekly(10, "Titi", "song", 1, 31, 4)),
                 List.of(Map.of("position", 3, "periodKey", "2022-Spring")), List.of(), bbStats, null, null);
 
         assertThat(view.board().columns()).extracting(BoardColumn::key).containsExactly("weekly", "seasonal", "bb");
@@ -277,8 +276,7 @@ class DetailChartHistoryServiceTest {
         // No track number (or the album's shared release date) under the song name on the album page
         assertThat(weeklySection.songs().get(0).sub()).isNull();
         assertThat(weeklySection.songs().get(0).releaseLabel()).isNull();
-        assertThat(weeklySection.songs().get(0).coverUrl()).isEqualTo("/albums/5/image?thumbnail=true");
-        assertThat(weeklySection.songs().get(0).fallbackUrl()).isEqualTo("/songs/21/image?thumbnail=true");
+        assertThat(weeklySection.songs().get(0).coverUrl()).isEqualTo("/songs/21/cover?thumbnail=true");
         assertThat(view.calendar().albums().years().get(0).cells().get(4).best().name()).isEqualTo("UVST");
         assertThat(view.calendar().songs()).isNull();
         assertThat(view.calendar().firstView()).isEqualTo("albums");
@@ -295,7 +293,7 @@ class DetailChartHistoryServiceTest {
 
     @Test
     void nothingChartedGivesAnEmptyView() {
-        ChartHistoryViewDTO view = service.forSong(1, "Song", null, null, List.of(), List.of(), List.of(), null, null, null);
+        ChartHistoryViewDTO view = service.forSong(1, "Song", null, List.of(), List.of(), List.of(), null, null, null);
         assertThat(view.isEmpty()).isTrue();
         assertThat(view.board().rows()).isEmpty();
         assertThat(view.calendar().isPresent()).isFalse();
@@ -387,7 +385,7 @@ class DetailChartHistoryServiceTest {
 
     @Test
     void tabFragmentShowsTheEmptyState() {
-        ChartHistoryViewDTO empty = service.forSong(1, "Song", null, null, List.of(), List.of(), List.of(), null, null, null);
+        ChartHistoryViewDTO empty = service.forSong(1, "Song", null, List.of(), List.of(), List.of(), null, null, null);
         Document doc = renderTab(empty);
         assertThat(doc.select(".chh-empty").text()).isEqualTo("This artist has not charted.");
         assertThat(doc.select(".chh-board")).isEmpty();
@@ -412,15 +410,12 @@ class DetailChartHistoryServiceTest {
 
     private ChartHistoryViewDTO artistView() {
         ChartHistoryDTO titi = weekly(10, "Titi", "song", 1, 31, 4);
-        titi.setHasImage(true);
         titi.setReleaseDate("06-May-2022");
         titi.setDebutDate("14-May-2022");
         titi.setPeakDate("21-May-2022");
         titi.setPeakWeek("2022-W20");
-        titi.setAlbumId(5);
         titi.setDebutWeek("2022-W19");
         ChartHistoryDTO safaera = weekly(11, "Safaera", "song", 2, 19, 2);
-        safaera.setAlbumId(6);
         safaera.setFeaturedOn(true);
         safaera.setSourceArtistId(77);
         safaera.setSourceArtistName("Cardi B");

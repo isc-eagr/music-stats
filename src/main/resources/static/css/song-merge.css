@@ -295,14 +295,16 @@
     overflow-wrap: anywhere;
 }
 
-.sm-opt:not(.is-on) .sm-val { opacity: 0.5; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.3); }
+/* A picture stays at full strength; only text is dimmed */
+.sm-opt:not(.is-on) .sm-val:where(:not(:has(img))) { opacity: 0.5; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.3); }
 .sm-opt.is-on { border-color: var(--ad-tintb); background: var(--ad-tint); }
 .sm-opt.is-on .sm-mark { color: #4ade80; }
 
 .sm-opt.is-blank .sm-val { font-style: italic; color: var(--ad-lbl); text-decoration: none; }
 
 /* Same value on both sides: nothing to pick */
-.sm-row.is-same .sm-opt { cursor: default; opacity: 0.6; }
+.sm-row.is-same .sm-opt { cursor: default; }
+.sm-row.is-same .sm-opt:not(:has(img)) { opacity: 0.6; }
 .sm-row.is-same .sm-opt .sm-val { opacity: 1; text-decoration: none; }
 .sm-row.is-same .sm-mark { color: var(--ad-lbl); }
 

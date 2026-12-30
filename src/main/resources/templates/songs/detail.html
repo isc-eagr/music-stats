@@ -159,34 +159,28 @@
                         ❯
                     </button>
 
-                    <img th:if="${hasImage}"
+                    <!-- Image rule: album art first with the song's own art under it, revealed on hover; one of them alone; else the generic note -->
+                    <img th:if="${songHasArt}"
                          th:src="@{'/songs/' + ${song.id} + '/image?thumbnail=true'}"
                          th:alt="${song.name}"
                          id="songImage"
                          class="item-image-large clickable-image"
                          onclick="openSongImageModal()"
                          style="cursor: pointer;">
-                    <img th:if="${showAlbumCoverOverSong}"
+                    <img th:if="${songHasArt and albumHasArt}"
                          th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}"
                          th:alt="${albumName}"
                          id="albumCoverDefault"
                          class="item-image-large album-cover-default"
-                         onclick="openSongImageModal()"
-                         onerror="this.remove()">
-                    <!-- Album art first, then the song's gallery art, then the generic note -->
-                    <img th:if="${!hasImage and (song.albumId != null or hasGalleryImage)}"
-                         th:src="${song.albumId != null} ? @{'/albums/' + ${song.albumId} + '/image?thumbnail=true'} : @{'/songs/' + ${song.id} + '/image?thumbnail=true'}"
-                         th:attr="data-fallback=${song.albumId != null and hasGalleryImage} ? @{'/songs/' + ${song.id} + '/image?thumbnail=true'} : null"
+                         onclick="openSongImageModal()">
+                    <img th:if="${!songHasArt and albumHasArt}"
+                         th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}"
                          th:alt="${song.name}"
                          id="albumImage"
                          class="item-image-large clickable-image"
                          style="cursor: pointer;"
-                         onclick="openSongImageModal()"
-                         onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.style.display='none'; document.getElementById('noImagePlaceholder').style.display='flex'; }">
-                    <div th:if="${!hasImage and song.albumId == null and !hasGalleryImage}" class="no-image-large" id="noImagePlaceholder">
-                        <svg class="dt-ico sd-ph-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-                    </div>
-                    <div th:if="${!hasImage and (song.albumId != null or hasGalleryImage)}" class="no-image-large" id="noImagePlaceholder" style="display: none;">
+                         onclick="openSongImageModal()">
+                    <div th:if="${!songHasArt and !albumHasArt}" class="no-image-large" id="noImagePlaceholder">
                         <svg class="dt-ico sd-ph-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                     </div>
 
@@ -283,7 +277,7 @@
                         </div>
 
                         <div>
-                            <p class="dt-cap">Ranks by attribute<span class="dt-cap-note">amber = set on this song</span></p>
+                            <p class="dt-cap">Ranks by attribute</p>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Artist', ${artistName}, ${rankByArtist}, @{/songs(artist=${song.artistId},artistMode='includes',view='table',highlight=${song.id})}, null, false, 'songs', null)}"></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Album', ${albumName}, ${rankByAlbum}, @{/songs(artist=${song.artistId},artistMode='includes',album=${albumName},view='table',highlight=${song.id})}, null, false, 'songs', null)}"></th:block>
                             <th:block th:replace="~{fragments/detail-general :: rank-row('Gender', ${effectiveGenderName}, ${rankByGender}, @{/songs(gender=${song.effectiveGenderId},genderMode='includes',view='table',highlight=${song.id})}, null, true, 'songs', ${valueSources['gender']})}"></th:block>
@@ -599,7 +593,7 @@
 
                         <div class="dt-stats-side">
                             <div th:if="${ranksByYear != null and !ranksByYear.isEmpty()}">
-                                <p class="dt-cap">Most listened rank by year<span class="dt-cap-note">gold, silver, bronze = top 3 · dashed = below #100</span></p>
+                                <p class="dt-cap">Most listened rank by year</p>
                                 <div class="dt-years">
                                     <a th:each="yearEntry : ${ranksByYear}" class="dt-year"
                                        th:classappend="${yearEntry.value == 1 ? 'is-medal is-gold' : (yearEntry.value == 2 ? 'is-medal is-silver' : (yearEntry.value == 3 ? 'is-medal is-bronze' : (yearEntry.value > 100 ? 'is-dim' : '')))}"
@@ -611,6 +605,7 @@
                                         <span class="dt-year-y" th:text="${yearEntry.key}">2024</span>
                                     </a>
                                 </div>
+                                <div th:replace="~{fragments/detail-general :: year-rank-key(${ranksByYear.values()})}"></div>
                             </div>
                         </div>
                     </div>
@@ -633,11 +628,7 @@
                             <input type="hidden" name="linkedSongIds" th:value="${linkedSong.id}">
                             <span class="dt-cover">
                                 <span class="dt-cover-ph"><svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-                                <!-- Album art first, then the song's own art (its image URL), then the note underneath -->
-                                <img loading="lazy" decoding="async" alt="" style="position: relative;"
-                                     th:src="${linkedSong.albumId != null} ? @{'/albums/' + ${linkedSong.albumId} + '/image?thumbnail=true'} : @{'/songs/' + ${linkedSong.id} + '/image?thumbnail=true'}"
-                                     th:attr="data-fallback=${linkedSong.albumId != null} ? @{'/songs/' + ${linkedSong.id} + '/image?thumbnail=true'} : null"
-                                     onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.style.display='none'; }">
+                                <img loading="lazy" decoding="async" alt="" th:src="@{/songs/{id}/cover(id=${linkedSong.id}, thumbnail=true)}" onerror="this.remove()">
                             </span>
                             <div class="linked-song-name">
                                 <a th:href="@{'/songs/' + ${linkedSong.id}}" th:text="${linkedSong.name}" th:title="${linkedSong.name}">Song</a>
@@ -1229,7 +1220,7 @@
         let galleryImages = [];
         let currentGalleryIndex = 0;
         const songId = window.location.pathname.split('/').pop();
-        const hasDefaultImage = /*[[${hasImage}]]*/ false;
+        const hasDefaultImage = /*[[${songHasArt}]]*/ false;
 
         document.addEventListener('DOMContentLoaded', function() {
             loadGallery();
@@ -1536,7 +1527,7 @@
                         <input type="hidden" name="linkedSongIds" value="${item.dataset.id}">
                         <span class="dt-cover">
                             <span class="dt-cover-ph"><svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-                            ${item.dataset.cover ? `<img loading="lazy" decoding="async" src="${escapeHtml(item.dataset.cover)}" alt="" style="position: relative;" onerror="this.style.display='none'">` : ''}
+                            ${item.dataset.cover ? `<img loading="lazy" decoding="async" src="${escapeHtml(item.dataset.cover)}" alt="" onerror="this.remove()">` : ''}
                         </span>
                         <div class="linked-song-name">
                             <a href="/songs/${item.dataset.id}">${escapeHtml(item.dataset.name)}</a>

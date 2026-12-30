@@ -1206,27 +1206,12 @@ public class TimeframeDetailService {
 
     // ── New vs known ──
 
-    /**
-     * The period's plays by what was new on their day: the artist, only the song, or neither. A linked group is one song
-     * with "Combine linked songs" on, first played when its first version was; release dates stay per version.
-     */
+    /** The period's plays by what was new on their day: the artist, only the song, or neither. */
     private List<NewVsKnown.Part> newVsKnown(List<P> rows, java.util.function.IntUnaryOperator songKey) {
-        Map<Integer, String> firstSong = new HashMap<>(), firstArtist = new HashMap<>(), released = new HashMap<>();
-        java.util.function.BinaryOperator<String> earliest = (a, b) -> a.compareTo(b) <= 0 ? a : b;
-        jdbcTemplate.query("SELECT f.song_id AS sid, s.artist_id AS aid, f.at, DATE(COALESCE(s.release_date, al.release_date)) AS released"
-                + " FROM (SELECT song_id, MIN(play_date) AS at FROM Play WHERE song_id IS NOT NULL GROUP BY song_id) f"
-                + " JOIN Song s ON s.id = f.song_id LEFT JOIN Album al ON al.id = s.album_id", (RowCallbackHandler) rs -> {
-                    String at = rs.getString("at");
-                    if (at == null) return;
-                    firstSong.merge(songKey.applyAsInt(rs.getInt("sid")), at, earliest);
-                    firstArtist.merge(rs.getInt("aid"), at, earliest);
-                    released.put(rs.getInt("sid"), rs.getString("released"));
-                });
+        NewVsKnown.Judge judge = new NewVsKnown.Judge(jdbcTemplate, songKey);
         long[] plays = new long[3];
-        for (P p : rows) {
-            plays[NewVsKnown.kind(p.day(), firstSong.get(songKey.applyAsInt(p.song)), firstArtist.get(p.artist), released.get(p.song))]++;
-        }
-        return NewVsKnown.parts(plays);
+        for (P p : rows) plays[judge.kind(p.day().toString(), p.song)]++;
+        return NewVsKnown.byPlays(plays);
     }
 
     // ── Discoveries, comebacks, farewells ──

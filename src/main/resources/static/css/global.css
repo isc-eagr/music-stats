@@ -24,6 +24,10 @@
   --mc-ethnicity: #fde047;
   --mc-language: #5eead4;
   --mc-country: #e8c49a;
+  /* New vs known bars of the timeframes: new artists, new songs, known songs */
+  --nk-artists: #86efac;
+  --nk-songs: #3fa36b;
+  --nk-known: #3b4754;
 }
 @media (max-width: 768px) { :root { --page-gutter: 16px; } }
 @media (max-width: 480px) { :root { --page-gutter: 12px; } }
@@ -233,6 +237,30 @@ select:focus {
   position: sticky;
   top: 0;
   z-index: 4;
+}
+
+/* Color legend: one swatch plus its label per mark. Each page colors its own swatches. */
+.color-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: #e4e4e7;
+}
+.color-key[hidden] { display: none; }
+.color-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.color-key i {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
 }
 
 /* Modern tooltip styles: fade-in/out, positioned above the trigger, preserves newlines */

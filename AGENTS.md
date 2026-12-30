@@ -165,6 +165,28 @@ Images are never circular: no `border-radius: 50%` / `999px` and no `clip-path: 
 - A shared thumb class that can show more than one type (e.g. `.rg-thumb` on the Reigns page) is square by default and gets a modifier for artists (`.rg-thumb.is-artist`).
 - Circles stay fine for non-image things: legend dots, spinners, round icon buttons, pills.
 
+### Song images: which one shows (required)
+One rule for a song's picture, on every screen, list, table, card, search result and chart:
+
+| Song's album | Album has an image | Song has an image | Shows |
+|---|---|---|---|
+| Yes | Yes | Either | The album's image |
+| Yes | No | Yes | The song's image |
+| Yes | No | No | The generic note |
+| None | - | Yes | The song's image |
+| None | - | No | The generic note |
+
+- **Hover:** only the Songs list (cards and Table view) and the big image on the song page show the song's own image on hover, when the album and the song both have one. Everywhere else the album's image just stays. No other screen may add a hover swap.
+- **Full strength:** images are never greyed, faded or dimmed, not even to say "this comes from the album" or "not picked". Dim the text instead. Only exception: hovering an artist on the collaborators map (Associations tab) fades the others as a spotlight; the developer chose to keep it.
+- "Has an image" counts the main image and the gallery, for songs and albums alike.
+- With Combine linked songs on, an entry shows the main version's image. Never mix in another version's image flags.
+- **How to build it:** never write the choice again. `library.util.CoverUrls` is the only place that decides:
+  - image flags known (lists sharing a query): `CoverUrls.song(...)`, or the `coverUrl` / `songCoverUrl` a DTO already has; null means the generic note. SQL flags come from `songHasImageSql` / `albumHasImageSql` / `SONG_COVER_COLUMNS_SQL`.
+  - flags not known: `/songs/{id}/cover?thumbnail=true` (`CoverUrls.songCover(id)`), which decides on the server, with `onerror` showing the generic note.
+  - `CoverUrls.songHover(...)` (`coverHoverUrl`) is for the two hover screens only.
+  - `/songs/{id}/image` is the song's own image first: only for the song page, the hover image, the full-size viewer and the merge window's "Cover image" row. Never use it, or `/albums/{song.albumId}/image`, as a song's picture anywhere else.
+- `SongImageRuleTest` fails the build when a page breaks any of this.
+
 ### Measure colours (required)
 Genre, Ethnicity, Language and Country each have one colour, used everywhere a chart, tile or chip is coloured by that measure (the weekly chart breakdown tiles are the reference):
 - **Genre** `#c4b5fd` violet (subgenres use the same violet; chips may lighten it), **Ethnicity** `#fde047` yellow, **Language** `#5eead4` teal, **Country** `#e8c49a` tan.

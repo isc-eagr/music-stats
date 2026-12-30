@@ -700,21 +700,17 @@ function renderSongsPodium(data) {
     const playsClasses = ['podium-plays-gold', 'podium-plays-silver', 'podium-plays-bronze'];
     const ranks = ['1', '2', '3'];
 
-    podiumContainer.innerHTML = top3.map((song, index) => {
-        // Album art first, then the song's own art, then the generic note
-        const imageUrl = song.albumHasImage && song.albumId ? `/albums/${song.albumId}/image` : (song.hasImage ? `/songs/${song.id}/image` : null);
-        return `
+    podiumContainer.innerHTML = top3.map((song, index) => `
         <a href="/songs/${song.id}" class="podium-card ${podiumClasses[index]}">
             <div class="podium-rank">${ranks[index]}</div>
-            ${imageUrl ? 
-                `<img src="${imageUrl}" alt="" class="podium-image" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                 <div class="podium-no-image cover-ph-song" style="display:none;"></div>` : 
-                `<div class="podium-no-image cover-ph-song"></div>`}
+            ${song.coverUrl
+                ? `<img src="${song.coverUrl}" alt="" class="podium-image">`
+                : `<div class="podium-no-image cover-ph-song"></div>`}
             <div class="podium-name" title="${escapeHtml(song.name || '')}">${escapeHtml(song.name || '-')}</div>
             <div class="podium-artist" title="${escapeHtml(song.artistName || '')}">${escapeHtml(song.artistName || '-')}</div>
             <div class="podium-plays ${playsClasses[index]}">${(song.plays || 0).toLocaleString()} plays</div>
         </a>
-    `}).join('');
+    `).join('');
 }
 
 /**
@@ -905,22 +901,15 @@ function buildSongRow(song, rank) {
         }
         return contentHtml;
     };
+    // Album art first, then the song's own art (on hover when both exist), then the generic note
+    const openCover = song.albumHasImage && !song.coverHoverUrl
+        ? `openAlbumImageModalFromGraphs(${song.albumId})` : `openSongImageModalFromGraphs(${song.id})`;
+    const coverImg = (url, cls = '') => `<img src="${url}" alt="" class="${cls}clickable-image" onclick="${openCover}" style="cursor:pointer;">`;
     let coverHtml;
-    if (song.hasImage && song.albumHasImage && song.albumId) {
-        coverHtml = `<div class="hover-image-container" style="display:block;position:relative;width:50px;height:50px;cursor:pointer;">
-            <img src="/albums/${song.albumId}/image" alt="" class="album-image-default clickable-image" onclick="openSongImageModalFromGraphs(${song.id})" style="position:absolute;top:0;left:0;width:50px;height:50px;object-fit:cover;border-radius:4px;opacity:1;transition:opacity 0.2s;z-index:2;">
-            <img src="/songs/${song.id}/image" alt="" class="song-image-hover clickable-image" onclick="openSongImageModalFromGraphs(${song.id})" style="position:absolute;top:0;left:0;width:50px;height:50px;object-fit:cover;border-radius:4px;opacity:0;transition:opacity 0.2s;z-index:1;">
-        </div>`;
-    } else if (song.albumHasImage && song.albumId) {
-        // Album art first, then the song's own art, then the generic note
-        coverHtml = `<div style="cursor:pointer;">
-               <img src="/albums/${song.albumId}/image" alt="" class="inherited-cover clickable-image" onclick="openAlbumImageModalFromGraphs(${song.albumId})" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" style="width:50px;height:50px;object-fit:cover;border-radius:4px;">
-               <div class="cover-ph-song" style="display:none;width:50px;height:50px;background-color:#2a2a2a;border-radius:4px;"></div>
-           </div>`;
-    } else if (song.hasImage) {
-        coverHtml = `<div style="cursor:pointer;">
-            <img src="/songs/${song.id}/image" alt="" class="clickable-image" onclick="openSongImageModalFromGraphs(${song.id})" style="width:50px;height:50px;object-fit:cover;border-radius:4px;">
-        </div>`;
+    if (song.coverHoverUrl) {
+        coverHtml = `<div class="hover-image-container">${coverImg(song.coverUrl, 'album-image-default ')}${coverImg(song.coverHoverUrl, 'song-image-hover ')}</div>`;
+    } else if (song.coverUrl) {
+        coverHtml = coverImg(song.coverUrl);
     } else {
         coverHtml = `<div class="cover-ph-song" style="width:50px;height:50px;background-color:#2a2a2a;border-radius:4px;"></div>`;
     }
@@ -1014,22 +1003,6 @@ function renderTopSongsTable() {
     if (typeof window.syncSongTableSelectionControls === 'function') {
         window.syncSongTableSelectionControls();
     }
-    
-    // Add hover event listeners for image swap
-    tbody.querySelectorAll('.hover-image-container').forEach(container => {
-        container.addEventListener('mouseenter', function() {
-            const albumImg = this.querySelector('.album-image-default');
-            const songImg = this.querySelector('.song-image-hover');
-            if (albumImg) albumImg.style.opacity = '0';
-            if (songImg) songImg.style.opacity = '1';
-        });
-        container.addEventListener('mouseleave', function() {
-            const albumImg = this.querySelector('.album-image-default');
-            const songImg = this.querySelector('.song-image-hover');
-            if (albumImg) albumImg.style.opacity = '1';
-            if (songImg) songImg.style.opacity = '0';
-        });
-    });
     
     updateSortIndicators('topSongsTable', topSortState.songs);
     finishCatalogTableRender('songs');
@@ -1885,24 +1858,6 @@ function appendTopSongsRows(data, startRank) {
     if (typeof window.syncSongTableSelectionControls === 'function') {
         window.syncSongTableSelectionControls();
     }
-    // Re-bind hover listeners for image swap on newly appended rows
-    tbody.querySelectorAll('.hover-image-container').forEach(container => {
-        if (!container.dataset.hoverBound) {
-            container.dataset.hoverBound = 'true';
-            container.addEventListener('mouseenter', function() {
-                const albumImg = this.querySelector('.album-image-default');
-                const songImg = this.querySelector('.song-image-hover');
-                if (albumImg) albumImg.style.opacity = '0';
-                if (songImg) songImg.style.opacity = '1';
-            });
-            container.addEventListener('mouseleave', function() {
-                const albumImg = this.querySelector('.album-image-default');
-                const songImg = this.querySelector('.song-image-hover');
-                if (albumImg) albumImg.style.opacity = '1';
-                if (songImg) songImg.style.opacity = '0';
-            });
-        }
-    });
     finishCatalogTableRender('songs');
 }
 

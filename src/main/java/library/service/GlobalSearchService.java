@@ -99,7 +99,7 @@ public class GlobalSearchService {
             rs.getString("name"),
             rs.getString("artist_name"),
             "/albums/" + rs.getInt("id"),
-            "/albums/" + rs.getInt("id") + "/image?thumbnail=true",
+            CoverUrls.album(rs.getInt("id")),
             rs.getInt("has_image") == 1
         ), wildcardQuery, exactQuery, startsWithQuery, limit);
     }
@@ -130,7 +130,7 @@ public class GlobalSearchService {
                 rs.getString("name"),
                 rs.getString("artist_name"),
                 "/songs/" + rs.getInt("id"),
-                cover != null ? cover : "/songs/" + rs.getInt("id") + "/image?thumbnail=true",
+                cover,
                 cover != null
             );
         }, wildcardQuery, exactQuery, startsWithQuery, limit);

@@ -504,7 +504,11 @@
     background: rgba(var(--ad-rgb), var(--a));
 }
 
-.dp-strip i.is-best { box-shadow: inset 0 0 0 1.5px #facc15; }
+.dp-strip i.is-best,
+.dp-year-key i.is-best { box-shadow: inset 0 0 0 1.5px #facc15; }
+
+.dp-year-key { margin-top: 0; }
+.dp-year-key i { background: rgba(var(--ad-rgb), var(--a, 0.3)); }
 
 .dp-ts { min-width: 0; }
 
@@ -807,6 +811,9 @@
     height: 8px;
     border-radius: 4px;
 }
+
+.dp-mv-key { margin: 0; padding: 0 22px 14px; }
+.dp-mv-key i { width: 10px; height: 10px; border-radius: 5px; }
 
 .dp-mv-n a {
     overflow: hidden;

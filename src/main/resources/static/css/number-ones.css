@@ -149,6 +149,7 @@
 .n1-card-head h3 { margin: 0; font-size: 17px; font-weight: 700; color: #f4f4f5; }
 .n1-card-head p { margin: 0; font-size: 13px; }
 .n1-card-head p:not(.is-male) { color: var(--co-muted); }
+.n1-key { flex-basis: 100%; margin-top: 4px; }
 
 /* Tables */
 .n1-table th, .n1-table td { box-sizing: content-box; }

@@ -348,7 +348,7 @@
     background: linear-gradient(180deg, rgba(var(--ad-rgb), 0.16), rgba(0, 0, 0, 0.2));
 }
 
-.as-mc.is-dim {
+.as-mc.is-dim :is(b, .as-mc-n, small) {
     opacity: 0.5;
 }
 
@@ -672,9 +672,11 @@
     background: rgba(255, 255, 255, 0.12);
 }
 
-.as-tk-bar.is-m { background: linear-gradient(180deg, #93c5fd, #3b82f6); }
-.as-tk-bar.is-f { background: linear-gradient(180deg, #f9a8d4, #ec4899); }
-.as-tk-bar.is-o { background: linear-gradient(180deg, #d4d4d8, #71717a); }
+.as-tk-key i { background: rgba(255, 255, 255, 0.12); }
+
+.as-tk-bar.is-m, .as-tk-key .is-m { background: linear-gradient(180deg, #93c5fd, #3b82f6); }
+.as-tk-bar.is-f, .as-tk-key .is-f { background: linear-gradient(180deg, #f9a8d4, #ec4899); }
+.as-tk-bar.is-o, .as-tk-key .is-o { background: linear-gradient(180deg, #d4d4d8, #71717a); }
 
 .as-tk-no {
     width: 100%;

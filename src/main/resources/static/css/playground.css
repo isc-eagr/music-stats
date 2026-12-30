@@ -51,6 +51,7 @@
 .heatmap-legend i { display: inline-block; width: 13px; height: 13px; border-radius: 2px; border: 1px solid #ffffff20; }
 .heatmap-legend i.male { background: linear-gradient(90deg, #93c5fd, #172554); }
 .heatmap-legend i.female { background: linear-gradient(90deg, #f9a8d4, #831843); }
+.heatmap-legend i.lead { width: 40px; background: linear-gradient(90deg, #d4d4d8, #27272a); }
 .neutral { background-color: #85858e; }
 .no-plays { background: linear-gradient(135deg, transparent 43%, #74747c 46%, #74747c 54%, transparent 57%), var(--surface-2); }
 .intensity-1 { background-color: #83ed95; }

@@ -219,6 +219,7 @@ class NumberOneServiceTest {
         assertThat(page.select("table.sticky-head")).hasSize(3);
         assertThat(page.select("[data-table=periods] thead th").eachText())
                 .containsExactly("Week of", "Plays", "No.", "Song", "Artist", "Weeks 2024", "Weeks all time");
+        assertThat(page.select("[data-list=periods] .color-key > span").eachText()).containsExactly("1 First time at #1", "1 Been there before");
         var rows = page.select("[data-table=periods] tbody tr");
         assertThat(rows).hasSize(9);
         // No., song, weeks in 2024 and weeks all time cover both weeks; the row below keeps them hidden
@@ -272,7 +273,7 @@ class NumberOneServiceTest {
     }
 
     private static SongRow songRow(String runKey, Integer songId, String title, String artist, String gender, String cover) {
-        return new SongRow(runKey, songId, null, 1, title, artist, null, gender, songId != null, cover, null,
+        return new SongRow(runKey, songId, null, 1, title, artist, null, gender, songId != null, cover,
                 1, null, 1, 1, 1, null, null, null, null, null, null, new int[]{1, 0, 0}, false, null, null);
     }
 }

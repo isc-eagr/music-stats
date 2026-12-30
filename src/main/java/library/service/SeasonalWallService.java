@@ -1,5 +1,6 @@
 package library.service;
 
+import library.util.CoverUrls;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -385,9 +386,9 @@ public class SeasonalWallService {
                 SELECT c.period_type, c.period_key, c.is_finalized, ce.position,
                        s.id AS item_id, s.name AS item_name, ar.id AS artist_id, ar.name AS artist_name,
                        g.name AS gender, ag.name AS artist_gender,
-                       CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage si WHERE si.song_id = s.id) THEN 1 ELSE 0 END AS item_img,
+                       %s AS item_img,
                        s.album_id AS album_id,
-                       CASE WHEN al.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = al.id) THEN 1 ELSE 0 END AS album_img,
+                       %s AS album_img,
                        CASE WHEN ar.image IS NOT NULL OR EXISTS (SELECT 1 FROM ArtistImage xi WHERE xi.artist_id = ar.id) THEN 1 ELSE 0 END AS artist_img
                 FROM Chart c
                 LEFT JOIN ChartEntry ce ON ce.chart_id = c.id
@@ -398,7 +399,7 @@ public class SeasonalWallService {
                 LEFT JOIN Gender ag ON ag.id = ar.gender_id
                 WHERE c.chart_type = 'song' AND c.period_type IN ('seasonal', 'yearly')
                 ORDER BY c.period_type, c.period_key, ce.position
-                """;
+                """.formatted(CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("al"));
         Map<ChartKey, List<Entry>> charts = new LinkedHashMap<>();
         jdbcTemplate.query(sql, rs -> {
             ChartKey key = new ChartKey(rs.getString("period_type"), rs.getString("period_key"));
@@ -414,8 +415,8 @@ public class SeasonalWallService {
             // The app's cover rule: album art first, then the song's own art (album charts: the album's art).
             boolean itemImage = rs.getInt("item_img") == 1;
             String cover = "album".equals(chartType)
-                    ? (itemId != null && itemImage ? library.util.CoverUrls.album(itemId) : null)
-                    : library.util.CoverUrls.song(itemId, itemImage, albumId, rs.getInt("album_img") == 1);
+                    ? (itemId != null && itemImage ? CoverUrls.album(itemId) : null)
+                    : CoverUrls.song(itemId, itemImage, albumId, rs.getInt("album_img") == 1);
             String artistCover = artistId != null && rs.getInt("artist_img") == 1 ? "/artists/" + artistId + "/image?thumbnail=true" : null;
             entries.add(new Entry(key.periodType(), key.periodKey(), rs.getInt("is_finalized") == 1, pos,
                     itemId, rs.getString("item_name"), artistId, rs.getString("artist_name"),

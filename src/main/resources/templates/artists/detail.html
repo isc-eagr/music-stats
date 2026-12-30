@@ -546,7 +546,7 @@
 
                         <div class="dt-stats-side">
                             <div th:if="${ranksByYear != null and !ranksByYear.isEmpty()}">
-                                <p class="dt-cap">Most listened rank by year<span class="dt-cap-note">gold, silver, bronze = top 3 · dashed = below #100</span></p>
+                                <p class="dt-cap">Most listened rank by year</p>
                                 <div class="dt-years">
                                     <a th:each="yearEntry : ${ranksByYear}" class="dt-year"
                                        th:classappend="${yearEntry.value == 1 ? 'is-medal is-gold' : (yearEntry.value == 2 ? 'is-medal is-silver' : (yearEntry.value == 3 ? 'is-medal is-bronze' : (yearEntry.value > 100 ? 'is-dim' : '')))}"
@@ -558,6 +558,7 @@
                                         <span class="dt-year-y" th:text="${yearEntry.key}">2024</span>
                                     </a>
                                 </div>
+                                <div th:replace="~{fragments/detail-general :: year-rank-key(${ranksByYear.values()})}"></div>
                             </div>
 
                             <!-- Releases: album count, first and latest release, and the span between them -->
@@ -716,7 +717,7 @@
                                     <div class="dt-name">
                                         <span class="dt-cover" th:onclick="|openAlbumImageModalFromArtist(${album.id})|">
                                             <span class="dt-cover-ph"><svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg></span>
-                                            <img loading="lazy" decoding="async" th:src="@{'/albums/' + ${album.id} + '/image?thumbnail=true'}" th:alt="${album.name} + ' cover'" style="position: relative;" onerror="this.style.display='none'">
+                                            <img loading="lazy" decoding="async" th:src="@{'/albums/' + ${album.id} + '/image?thumbnail=true'}" th:alt="${album.name} + ' cover'" onerror="this.style.display='none'">
                                         </span>
                                         <span class="dt-name-tx">
                                             <a th:href="@{'/albums/' + ${album.id}}" th:title="${album.name}"><span th:replace="~{fragments/catalog-card :: itunes-badge(${album.inItunes})}"></span><span th:text="${album.name}">Album</span></a>
@@ -809,20 +810,8 @@
                                     <div class="dt-name">
                                         <span class="dt-cover" th:title="${song.name}">
                                             <span class="dt-cover-ph"><svg class="dt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-                                            <!-- Song and album art: album by default, song art on hover -->
-                                            <span th:if="${song.hasImage and song.albumHasImage}" class="hover-image-container">
-                                                <img loading="lazy" decoding="async" th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}" th:alt="${song.name}"
-                                                     th:onclick="|openSongImageModalFromArtist(${song.id})|" class="album-image-default clickable-image">
-                                                <img loading="lazy" decoding="async" th:src="@{'/songs/' + ${song.id} + '/image?thumbnail=true'}" th:alt="${song.name}"
-                                                     th:onclick="|openSongImageModalFromArtist(${song.id})|" class="song-image-hover clickable-image">
-                                            </span>
-                                            <img loading="lazy" decoding="async" th:if="${song.hasImage and !song.albumHasImage}" style="position: relative;"
-                                                 th:src="@{'/songs/' + ${song.id} + '/image?thumbnail=true'}" th:alt="${song.name}"
-                                                 th:onclick="|openSongImageModalFromArtist(${song.id})|" class="clickable-image">
-                                            <img loading="lazy" decoding="async" th:if="${!song.hasImage and song.albumId != null}" style="position: relative;"
-                                                 th:src="@{'/albums/' + ${song.albumId} + '/image?thumbnail=true'}" th:alt="${song.name}"
-                                                 th:onclick="|openAlbumImageModalFromArtist(${song.albumId})|" class="inherited-cover clickable-image"
-                                                 onerror="this.style.display='none'">
+                                            <img th:if="${song.coverUrl != null}" loading="lazy" decoding="async" class="clickable-image" th:src="@{${song.coverUrl}}" th:alt="${song.name}"
+                                                 th:onclick="${song.albumHasImage} ? |openAlbumImageModalFromArtist(${song.albumId})| : |openSongImageModalFromArtist(${song.id})|">
                                         </span>
                                         <span class="dt-name-tx">
                                             <a th:href="@{'/songs/' + ${song.id}}" th:title="${song.name}"><span th:replace="~{fragments/catalog-card :: itunes-badge(${song.inItunes})}"></span><span th:text="${song.name}">Song</span><span th:if="${song.isSingle}" class="dt-badge">Single</span></a>

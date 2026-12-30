@@ -1,4 +1,4 @@
-// Config page: one section visible at a time, unsaved-change tracking, Esc / Ctrl+S, backup busy state.
+// Config page: one section visible at a time, unsaved-change tracking, Esc / Ctrl+S, backup and flush busy state.
 (function () {
     const page = document.querySelector('.cfg-page');
     const form = document.getElementById('configForm');
@@ -81,14 +81,21 @@
         }
     });
 
-    const backupForm = document.getElementById('databaseBackupForm');
-    backupForm.addEventListener('submit', () => {
-        backupForm.action = backupForm.action.split('#')[0] + '#database';
-        const button = document.getElementById('databaseBackupButton');
-        button.disabled = true;
-        button.textContent = 'Backing up...';
+    function showBusyOnSubmit(formId, buttonText) {
+        const databaseForm = document.getElementById(formId);
+        databaseForm.addEventListener('submit', () => {
+            databaseForm.action = databaseForm.action.split('#')[0] + '#database';
+            const button = databaseForm.querySelector('button');
+            button.disabled = true;
+            button.textContent = buttonText;
+        });
+        return databaseForm;
+    }
+
+    showBusyOnSubmit('databaseBackupForm', 'Backing up...').addEventListener('submit', () => {
         document.getElementById('databaseBackupStatus').textContent = 'Creating the backup. Keep this page open until it finishes.';
     });
+    showBusyOnSubmit('databaseFlushForm', 'Flushing...');
 
     show(page.dataset.initialTab || location.hash.slice(1), false);
     refresh();

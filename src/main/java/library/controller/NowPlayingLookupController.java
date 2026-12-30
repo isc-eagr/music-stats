@@ -600,7 +600,7 @@ public class NowPlayingLookupController {
         }
         StringBuilder sql = new StringBuilder(
             "SELECT s.id, s.name, a.name as artist_name, al.name as album_name, " +
-            "CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id) THEN 1 ELSE 0 END as has_image " +
+            library.util.CoverUrls.songHasImageSql("s") + " as has_image " +
             "FROM Song s JOIN Artist a ON s.artist_id = a.id LEFT JOIN Album al ON s.album_id = al.id WHERE 1=1 "
         );
         List<Object> params = new ArrayList<>();

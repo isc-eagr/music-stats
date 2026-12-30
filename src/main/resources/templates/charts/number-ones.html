@@ -90,7 +90,11 @@
                 <section th:if="${year != null}" class="n1-card" data-list="periods">
                     <div class="n1-card-head">
                         <h3 th:text="|Every ${unit}|">Every week</h3>
-                        <p>No. counts every different <span th:text="${noun}">song</span> to reach #1. <b class="is-first">Gold</b> marks its first time there.</p>
+                        <p>No. counts every different <span th:text="${noun}">song</span> to reach #1</p>
+                        <div class="color-key n1-key">
+                            <span><b class="n1-no is-first">1</b> First time at #1</span>
+                            <span><b class="n1-no">1</b> Been there before</span>
+                        </div>
                     </div>
                     <div class="table-scroll">
                         <table class="sticky-head n1-table is-merged" data-table="periods" data-default="date.desc">

@@ -231,7 +231,7 @@
     <section class="dt-card dt-section as-card" id="assocTracks">
         <div class="dt-sec-head">
             <h2>Where the guests land <span class="dt-count" th:text="${tab.guests.size()} + (${tab.guests.size() == 1} ? ' guest' : ' guests')">0 guests</span></h2>
-            <span class="as-note" th:text="${tab.tracks.size()} + ' tracks · ' + ${tab.guestTracks} + ' with guests · bar = track plays, colored by the guest'">0 tracks</span>
+            <span class="as-note" th:text="${tab.tracks.size()} + ' tracks · ' + ${tab.guestTracks} + ' with guests · plays per track'">0 tracks</span>
         </div>
         <div class="as-body">
             <p th:if="${tab.tracks.isEmpty()}" class="as-empty">No songs on this album</p>
@@ -245,6 +245,12 @@
                             <span class="as-tk-no dt-num" th:classappend="${t.hasGuests()} ? 'is-ft' : ''" th:text="${t.no}">1</span>
                         </a>
                     </div>
+                </div>
+                <div class="color-key as-tk-key">
+                    <span th:if="${!#lists.isEmpty(tab.tracks.?[gender == 'm'])}"><i class="is-m"></i>Male guest</span>
+                    <span th:if="${!#lists.isEmpty(tab.tracks.?[gender == 'f'])}"><i class="is-f"></i>Female guest</span>
+                    <span th:if="${!#lists.isEmpty(tab.tracks.?[gender == 'o'])}"><i class="is-o"></i>Other guest</span>
+                    <span th:if="${!#lists.isEmpty(tab.tracks.?[!hasGuests()])}"><i></i>No guest</span>
                 </div>
                 <div class="as-album-foot">
                     <div>

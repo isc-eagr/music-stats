@@ -10,6 +10,7 @@ import library.dto.ChartSongOverviewRowDTO;
 import library.dto.PcOverviewRowDTO;
 import library.entity.TrlDebut;
 import library.util.ChartArtistNameResolver;
+import library.util.CoverUrls;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MultiValueMap;
@@ -280,8 +281,7 @@ public class ChartOverviewService {
     static SongRow weeklySong(ChartSongOverviewRowDTO r) {
         return new SongRow(r.getSongId() == null ? null : String.valueOf(r.getSongId()), r.getSongId(), r.getAlbumId(), r.getArtistId(),
                 r.getSongTitle(), r.getArtistName(), r.getAlbumName(), gender(r.getGenderClass()), true,
-                cover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
-                hover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
+                CoverUrls.song(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
                 r.getTotalChartSpan(), null, r.getPeakPosition(), r.getSpanAtPeak(), r.getDebutPosition(),
                 r.getFirstAppearanceSortValue(), r.getFirstAppearanceKey(),
                 r.getPeakAppearanceSortValue(), r.getPeakAppearanceKey(),
@@ -293,8 +293,7 @@ public class ChartOverviewService {
     static SongRow billboardSong(BillboardHot100OverviewRowDTO r) {
         return new SongRow(runKey(r.getSongId(), r.getArtistName(), r.getSongTitle()), r.getSongId(), r.getAlbumId(), r.getResolvedArtistId(),
                 r.getSongTitle(), r.getArtistName(), null, gender(r.getGenderClass()), r.isMatched(),
-                cover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
-                hover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
+                CoverUrls.song(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
                 r.getWeeksOnChart(), null, r.getPeakPosition(), r.getWeeksAtPeak(), r.getDebutPosition(),
                 r.getFirstWeek(), r.getFirstWeek(), r.getPeakWeek(), r.getPeakWeek(), r.getLastWeek(), r.getLastWeek(),
                 new int[]{r.getWeeksAtTop1(), r.getWeeksAtTop5(), r.getWeeksAtTop10(), r.getWeeksAtTop20(), r.getWeeksAtTop50(), r.getWeeksAtTop100()},
@@ -304,8 +303,7 @@ public class ChartOverviewService {
     static SongRow trlSong(TrlDebut r) {
         return new SongRow(r.getId() == null ? null : String.valueOf(r.getId()), r.getSongId(), r.getAlbumId(), r.getResolvedArtistId(),
                 r.getSongTitle(), r.getArtistName(), null, gender(r.getGenderClass()), r.getSongId() != null,
-                cover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
-                hover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
+                CoverUrls.song(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
                 orZero(r.getDaysOnCountdown()), r.getActualDays(), r.getPeakPosition(), orZero(r.getDaysAtPeak()), r.getDebutPosition(),
                 r.getDebutDate(), r.getDebutDate(), r.getPeakDate(), r.getPeakDate(), r.getLastAppearanceDate(), r.getLastAppearanceDate(),
                 new int[]{r.getDaysAtTop1(), r.getDaysAtTop5(), r.getDaysAtTop10()},
@@ -315,8 +313,7 @@ public class ChartOverviewService {
     static SongRow pcSong(PcOverviewRowDTO r) {
         return new SongRow(runKey(r.getSongId(), r.getArtistName(), r.getSongTitle()), r.getSongId(), r.getAlbumId(), r.getResolvedArtistId(),
                 r.getSongTitle(), r.getArtistName(), null, gender(r.getGenderClass()), r.isMatched(),
-                cover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
-                hover(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
+                CoverUrls.song(r.getSongId(), r.isHasImage(), r.getAlbumId(), r.isAlbumHasImage()),
                 r.getDaysOnCountdown(), null, r.getPeakPosition(), r.getDaysAtPeak(), r.getDebutPosition(),
                 r.getFirstWeek(), r.getFirstWeek(), r.getPeakWeek(), r.getPeakWeek(), r.getLastWeek(), r.getLastWeek(),
                 new int[]{r.getDaysAtTop1(), r.getDaysAtTop5(), r.getDaysAtTop10()},
@@ -325,7 +322,7 @@ public class ChartOverviewService {
 
     static AlbumRow album(ChartAlbumOverviewRowDTO r) {
         return new AlbumRow(r.getAlbumId(), r.getResolvedArtistId(), r.getAlbumName(), r.getArtistName(), gender(r.getGenderClass()),
-                r.getAlbumId() != null && r.isHasImage() ? "/albums/" + r.getAlbumId() + "/image?thumbnail=true" : null,
+                r.getAlbumId() != null && r.isHasImage() ? CoverUrls.album(r.getAlbumId()) : null,
                 r.getChartedSongsCount(), r.getTotalChartSpan(), r.getHighestPeak(), r.getSpanAtPeak(),
                 r.getNumberOneSongsCount(), r.getTotalSpanAtNumberOne(), r.getDebutPosition(),
                 isoOr(r.getFirstDebutSortValue(), r.getFirstDebutDate()), keyOr(r.getFirstDebutKey(), r.getFirstDebutDate()),
@@ -435,15 +432,6 @@ public class ChartOverviewService {
         if ("gender-male".equals(genderClass)) return "male";
         if ("gender-female".equals(genderClass)) return "female";
         return null;
-    }
-
-    private static String cover(Integer songId, boolean songImage, Integer albumId, boolean albumImage) {
-        return library.util.CoverUrls.song(songId, songImage, albumId, albumImage);
-    }
-
-    /** The song's own art, shown on hover when the album art is the default cover. */
-    private static String hover(Integer songId, boolean songImage, Integer albumId, boolean albumImage) {
-        return songId != null && songImage && albumId != null && albumImage ? "/songs/" + songId + "/image?thumbnail=true" : null;
     }
 
     private static String isoOr(String sortValue, String fallback) {

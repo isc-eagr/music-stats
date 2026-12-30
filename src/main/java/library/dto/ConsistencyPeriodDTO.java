@@ -1,8 +1,9 @@
 package library.dto;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.time.temporal.WeekFields;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,10 +32,7 @@ public record ConsistencyPeriodDTO(String key, String label, long played, long t
         long totalYears = 0;
         if (firstListened != null) {
             totalDays = ChronoUnit.DAYS.between(firstListened, today) + 1;
-            WeekFields weekFields = WeekFields.of(Locale.getDefault());
-            // Approximate: 52 weeks per week-based year plus the week difference
-            totalWeeks = (today.get(weekFields.weekBasedYear()) - firstListened.get(weekFields.weekBasedYear())) * 52L
-                    + today.get(weekFields.weekOfWeekBasedYear()) - firstListened.get(weekFields.weekOfWeekBasedYear()) + 1;
+            totalWeeks = ChronoUnit.WEEKS.between(firstListened.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), today) + 1;
             totalMonths = (today.getYear() - firstListened.getYear()) * 12L
                     + today.getMonthValue() - firstListened.getMonthValue() + 1;
             totalYears = today.getYear() - firstListened.getYear() + 1L;

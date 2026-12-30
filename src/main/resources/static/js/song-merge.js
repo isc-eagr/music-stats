@@ -141,8 +141,7 @@
     function songCard(song, isDest) {
         return `
             <div class="sm-song${isDest ? ' is-dest' : ''}">
-                <span class="sm-cover cover-ph-song"><img src="${esc(song.coverUrl)}" alt=""${song.coverFallbackUrl ? ` data-fallback="${esc(song.coverFallbackUrl)}"` : ''}
-                    onerror="if (this.dataset.fallback) { this.src = this.dataset.fallback; delete this.dataset.fallback; } else { this.remove(); }"></span>
+                <span class="sm-cover cover-ph-song"><img src="${esc(song.coverUrl)}" alt="" onerror="this.remove()"></span>
                 <span class="sm-name">
                     <span class="sm-cap">${isDest ? 'This song (kept)' : 'Merging in (deleted)'}</span>
                     ${esc(song.name)}

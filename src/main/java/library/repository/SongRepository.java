@@ -3,10 +3,12 @@ package library.repository;
 import library.dto.CatalogBreakdownCounts;
 import library.dto.SongStatsQuery;
 import library.dto.SongStatsRow;
+import library.util.CoverUrls;
 import library.util.LinkedSongSql;
 import library.util.RandomSortUtils;
 import library.util.SqlFilterHelper;
 import library.util.ArtistFilterMode;
+import library.util.WeekSql;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
@@ -122,7 +124,7 @@ public class SongRepository {
                 e.name as ethnicity_name,
                 COALESCE(s.release_date, alb.release_date) as release_date,
                 s.length_seconds,
-                CASE WHEN s.single_cover IS NOT NULL OR EXISTS (SELECT 1 FROM SongImage WHERE song_id = s.id) THEN 1 ELSE 0 END as has_image,
+                %s as has_image,
                 gender.name as gender_name,
                 COALESCE(s.override_gender_id, ar.gender_id) as gender_id,
                 COALESCE(play_stats.play_count, 0) as play_count,
@@ -137,12 +139,12 @@ public class SongRepository {
                 COALESCE(play_stats.years_listened, 0) as years_listened,
                 ar.country as country,
                 s.organized,
-                CASE WHEN alb.image IS NOT NULL OR EXISTS (SELECT 1 FROM AlbumImage ai WHERE ai.album_id = alb.id) THEN 1 ELSE 0 END as album_has_image,
+                %s as album_has_image,
                 s.is_single,
                 ar.birth_date,
                 ar.death_date,
                 ((CASE WHEN s.single_cover IS NOT NULL THEN 1 ELSE 0 END) + (SELECT COUNT(*) FROM SongImage WHERE song_id = s.id)) as image_count,
-                """);
+                """.formatted(CoverUrls.songHasImageSql("s"), CoverUrls.albumHasImageSql("alb")));
         sql.append(versions.columns("""
                 (SELECT MIN(b.peak_position) FROM billboard_hot100_debut b WHERE b.song_id {VERSIONS}) as billboard_peak,
                 (SELECT MAX(b.weeks_on_chart) FROM billboard_hot100_debut b WHERE b.song_id {VERSIONS}) as billboard_weeks,
@@ -328,10 +330,10 @@ public class SongRepository {
         String filter = playFilter(query, filterParams);
         String periodColumns = """
                 COUNT(DISTINCT DATE(p.play_date)) as days_listened,
-                COUNT(DISTINCT strftime('%Y-%W', p.play_date)) as weeks_listened,
+                COUNT(DISTINCT :week) as weeks_listened,
                 COUNT(DISTINCT strftime('%Y-%m', p.play_date)) as months_listened,
                 COUNT(DISTINCT strftime('%Y', p.play_date)) as years_listened,
-                """.lines()
+                """.replace(":week", WeekSql.number("p.play_date")).lines()
                 .map(line -> (periods.test(alias(line)) ? line : "0" + line.substring(line.lastIndexOf(" as "))) + "\n")
                 .collect(Collectors.joining());
         String stats = """

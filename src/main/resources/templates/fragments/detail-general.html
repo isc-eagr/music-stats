@@ -30,6 +30,15 @@
     </div>
 </th:block>
 
+<!-- Color legend under "Most listened rank by year": only the marks these ranks use -->
+<div th:fragment="year-rank-key(ranks)" class="color-key dt-year-key"
+     th:if="${!#lists.isEmpty(ranks.?[#this <= 3 or #this > 100])}">
+    <span th:if="${#lists.contains(ranks, 1)}"><i class="is-gold"></i>#1</span>
+    <span th:if="${#lists.contains(ranks, 2)}"><i class="is-silver"></i>#2</span>
+    <span th:if="${#lists.contains(ranks, 3)}"><i class="is-bronze"></i>#3</span>
+    <span th:if="${!#lists.isEmpty(ranks.?[#this > 100])}"><i class="is-dim"></i>Below #100</span>
+</div>
+
 <!-- Header of the General box (dt-hero): each page puts its plays block on the left (total, primary / legacy split)
      with this overall standing badge next to the total, and hero-span on the right. -->
 

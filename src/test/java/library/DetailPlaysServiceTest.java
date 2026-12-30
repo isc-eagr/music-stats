@@ -231,20 +231,16 @@ class DetailPlaysServiceTest {
                 "rankMovesUrl", "/artists/1/rank-moves"));
         var latest = Jsoup.parse(engine.process(fragment, context)).select(".dp-lp .dp-cov img");
         assertThat(latest).hasSize(2);
-        // Song on an album: album cover, song cover if the album has no art
-        assertThat(latest.get(0).attr("src")).isEqualTo("/albums/10/image?thumbnail=true");
-        assertThat(latest.get(0).attr("data-fallback")).isEqualTo("/songs/100/image?thumbnail=true");
-        // Song without an album: straight to the song cover, nothing left to fall back to
-        assertThat(latest.get(1).attr("src")).isEqualTo("/songs/300/image?thumbnail=true");
-        assertThat(latest.get(1).hasAttr("data-fallback")).isFalse();
+        // The shared cover link picks album art, then the song's own, on the server
+        assertThat(latest).extracting(img -> img.attr("src"))
+                .containsExactly("/songs/100/cover?thumbnail=true", "/songs/300/cover?thumbnail=true");
 
         var noAlbum = playDto("2024-01-05 09:00", 300, "Collab", "vatito");
         noAlbum.setAlbumId(null);
         var history = renderHistory(List.of(playDto("2024-01-06 09:00", 100, "Como La Flor", "vatito"), noAlbum),
                 2, 0, 1, "artist", true).select(".dp-hist .dp-cov img");
         assertThat(history).extracting(img -> img.attr("src"))
-                .containsExactly("/albums/10/image?thumbnail=true", "/songs/300/image?thumbnail=true");
-        assertThat(history).extracting(img -> img.attr("data-fallback")).containsExactly("/songs/100/image?thumbnail=true", "");
+                .containsExactly("/songs/100/cover?thumbnail=true", "/songs/300/cover?thumbnail=true");
     }
 
     @Test

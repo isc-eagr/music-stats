@@ -159,10 +159,9 @@
          th:attr="data-run-url=@{${c.runUrl()}},data-scale=${scale},data-period-href=${sec.periodHref()},data-unit=${sec.unit()}">
     <div class="chh-hit-head">
         <a class="chh-cover" th:href="@{${c.href()}}" tabindex="-1" aria-hidden="true">
-            <img th:if="${c.coverUrl() != null}" loading="lazy" decoding="async" alt=""
-                 th:src="@{${c.coverUrl()}}" th:data-fallback="${c.fallbackUrl() != null} ? @{${c.fallbackUrl()}} : null"
-                 onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
-            <span class="chh-cover-ph" th:classappend="${c.kind() == 'album'} ? 'cover-ph-album' : 'cover-ph-song'" th:hidden="${c.coverUrl() != null}"></span>
+            <img loading="lazy" decoding="async" alt="" th:src="@{${c.coverUrl()}}"
+                 onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+            <span class="chh-cover-ph" th:classappend="${c.kind() == 'album'} ? 'cover-ph-album' : 'cover-ph-song'" hidden></span>
         </a>
         <div class="chh-hit-title is-wrap">
             <a class="chh-hit-name" th:href="@{${c.href()}}" th:title="${c.name()}" th:text="${c.name()}">Song</a>

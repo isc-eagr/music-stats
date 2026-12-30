@@ -19,7 +19,7 @@ class CatalogWinningPeriodServiceTest {
     void periodsAreCutAtTheirOwnEdgesAndTiesGoToTheLowestId() {
         try (TestDatabaseSupport db = TestDatabaseSupport.create()) {
             db.jdbcTemplate.update("DELETE FROM Play");
-            // A male Saturday, a female Sunday that starts the year in week 0 of 2023, a female spring day, and two dates that are none
+            // A male Saturday, a female Sunday that starts 2023 in that same week, a female spring day, and two dates that are none
             db.jdbcTemplate.update("""
                     INSERT INTO Play (id, artist, song, play_date, song_id, account) VALUES
                         (1, 'Bad Bunny', 'Titi Me Pregunto', '2022-12-31 10:00:00', 3, 'vatito'),
@@ -33,9 +33,9 @@ class CatalogWinningPeriodServiceTest {
             new CatalogWinningPeriodService(db.jdbcTemplate)
                     .populateWinningCounts(List.of(male, female), GenderCardDTO::getId, CatalogAttribute.GENDER);
 
-            // Winter 2023 (December to February) is a 1-1 tie
+            // The week across New Year and Winter 2023 (December to February) are 1-1 ties
             assertThat(wins(male)).containsExactly(1, 1, 1, 1, 1, 0);
-            assertThat(wins(female)).containsExactly(2, 2, 2, 1, 1, 1);
+            assertThat(wins(female)).containsExactly(2, 1, 2, 1, 1, 1);
         }
     }
 

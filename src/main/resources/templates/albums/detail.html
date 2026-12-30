@@ -439,7 +439,7 @@
 
                         <div class="dt-stats-side">
                             <div th:if="${ranksByYear != null and !ranksByYear.isEmpty()}">
-                                <p class="dt-cap">Most listened rank by year<span class="dt-cap-note">gold, silver, bronze = top 3 · dashed = below #100</span></p>
+                                <p class="dt-cap">Most listened rank by year</p>
                                 <div class="dt-years">
                                     <a th:each="yearEntry : ${ranksByYear}" class="dt-year"
                                        th:classappend="${yearEntry.value == 1 ? 'is-medal is-gold' : (yearEntry.value == 2 ? 'is-medal is-silver' : (yearEntry.value == 3 ? 'is-medal is-bronze' : (yearEntry.value > 100 ? 'is-dim' : '')))}"
@@ -451,6 +451,7 @@
                                         <span class="dt-year-y" th:text="${yearEntry.key}">2024</span>
                                     </a>
                                 </div>
+                                <div th:replace="~{fragments/detail-general :: year-rank-key(${ranksByYear.values()})}"></div>
                             </div>
 
                             <div th:if="${(weeklyChartStats != null and weeklyChartStats.hasCharted()) or (seasonalChartHistory != null and !seasonalChartHistory.isEmpty()) or (yearlyChartHistory != null and !yearlyChartHistory.isEmpty())}">

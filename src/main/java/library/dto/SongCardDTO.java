@@ -301,6 +301,16 @@ public class SongCardDTO {
         this.albumHasImage = albumHasImage;
     }
 
+    /** The image to show ({@link library.util.CoverUrls}); null shows the generic cover. */
+    public String getCoverUrl() {
+        return library.util.CoverUrls.song(id, hasImage, albumId, albumHasImage);
+    }
+
+    /** The song's own image, shown on hover when the album's is the cover; null otherwise. */
+    public String getCoverHoverUrl() {
+        return library.util.CoverUrls.songHover(id, hasImage, albumId, albumHasImage);
+    }
+
     public String getGenderName() {
         return genderName;
     }

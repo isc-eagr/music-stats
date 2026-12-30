@@ -15,6 +15,7 @@ import library.repository.AlbumRepository;
 import library.repository.LookupRepository;
 import library.util.DateFormatUtils;
 import library.util.TimeFormatUtils;
+import library.util.WeekSql;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -1052,11 +1053,11 @@ public class AlbumService {
     // Get unique weeks played for an album
     public int getUniqueWeeksPlayedForAlbum(int albumId) {
         String sql = """
-            SELECT COUNT(DISTINCT strftime('%Y-%W', p.play_date))
+            SELECT COUNT(DISTINCT %s)
             FROM Play p
             INNER JOIN Song s ON p.song_id = s.id
             WHERE s.album_id = ? AND p.play_date IS NOT NULL
-            """;
+            """.formatted(WeekSql.number("p.play_date"));
         try {
             Integer count = jdbcTemplate.queryForObject(sql, Integer.class, albumId);
             return count != null ? count : 0;

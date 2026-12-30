@@ -1,6 +1,9 @@
 package library.dto;
 
+import library.service.NewVsKnown;
 import library.util.TimeFormatUtils;
+
+import java.util.List;
 
 public class TimeframeCardDTO {
     // Period identification
@@ -58,6 +61,11 @@ public class TimeframeCardDTO {
     // Male days: count of days in this period where male plays > female plays
     private Integer maleDays;
     private Integer totalDays;
+
+    // New vs known: the parts of the period's bar, empty without plays
+    // New vs known bar, by plays and by time listened
+    private List<NewVsKnown.Part> newVsKnown = List.of();
+    private List<NewVsKnown.Part> newVsKnownTime = List.of();
 
 
     // Computed male percentages (for filtering and display)
@@ -443,6 +451,22 @@ public class TimeframeCardDTO {
         this.yearlyChartFinalized = yearlyChartFinalized;
     }
     
+    public List<NewVsKnown.Part> getNewVsKnown() {
+        return newVsKnown;
+    }
+
+    public void setNewVsKnown(List<NewVsKnown.Part> newVsKnown) {
+        this.newVsKnown = newVsKnown;
+    }
+
+    public List<NewVsKnown.Part> getNewVsKnownTime() {
+        return newVsKnownTime;
+    }
+
+    public void setNewVsKnownTime(List<NewVsKnown.Part> newVsKnownTime) {
+        this.newVsKnownTime = newVsKnownTime;
+    }
+
     public Integer getMaleDays() {
         return maleDays;
     }

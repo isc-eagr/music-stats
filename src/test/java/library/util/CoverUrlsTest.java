@@ -17,6 +17,14 @@ class CoverUrlsTest {
     }
 
     @Test
+    void songArtShowsOnHoverOnlyWhenTheAlbumArtIsTheCover() {
+        assertThat(CoverUrls.songHover(10, true, 5, true)).isEqualTo("/songs/10/image?thumbnail=true");
+        assertThat(CoverUrls.songHover(10, true, 5, false)).as("already the cover").isNull();
+        assertThat(CoverUrls.songHover(10, true, null, false)).isNull();
+        assertThat(CoverUrls.songHover(10, false, 5, true)).isNull();
+    }
+
+    @Test
     void songCoverUrlAppliesTheRuleOnTheServer() {
         assertThat(CoverUrls.songCover(10)).isEqualTo("/songs/10/cover?thumbnail=true");
     }

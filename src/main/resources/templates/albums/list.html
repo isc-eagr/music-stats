@@ -410,25 +410,6 @@
                                     </div>
                                 </div>
                                 
-                                <!-- Exists in iTunes Filter -->
-                                <div class="filter-item">
-                                    <div class="filter-item-header" onclick="toggleFilterItem(this)">
-                                        <span class="filter-item-title">
-                                            <span class="filter-item-chevron">▶</span>
-                                            Exists in iTunes
-                                        </span>
-                                    </div>
-                                    <div class="filter-item-content">
-                                        <div class="filter-group">
-                                            <select name="inItunes" id="inItunesSelect">
-                                                <option value="">All</option>
-                                                <option value="true" th:selected="${selectedInItunes == 'true'}">In iTunes</option>
-                                                <option value="false" th:selected="${selectedInItunes == 'false'}">Not in iTunes</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                                
                                 <!-- First Full Listen Date Filter -->
                                 <div class="filter-item">
                                     <div class="filter-item-header" onclick="toggleFilterItem(this)">
@@ -660,6 +641,25 @@
                                                 <option value="">All</option>
                                                 <option value="true" th:selected="${selectedIsBand == 'true'}">Yes</option>
                                                 <option value="false" th:selected="${selectedIsBand == 'false'}">No</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- iTunes Presence Filter -->
+                                <div class="filter-item">
+                                    <div class="filter-item-header" onclick="toggleFilterItem(this)">
+                                        <span class="filter-item-title">
+                                            <span class="filter-item-chevron">▶</span>
+                                            iTunes Presence
+                                        </span>
+                                    </div>
+                                    <div class="filter-item-content">
+                                        <div class="filter-group">
+                                            <select name="inItunes" id="inItunesSelect">
+                                                <option value="">All</option>
+                                                <option value="true" th:selected="${selectedInItunes == 'true'}">In iTunes</option>
+                                                <option value="false" th:selected="${selectedInItunes == 'false'}">Not in iTunes</option>
                                             </select>
                                         </div>
                                     </div>
@@ -1587,7 +1587,7 @@
                 <button class="filter-chip-remove" onclick="removeFilter('isBand')" type="button">×</button>
             </div>
             
-            <!-- Exists in iTunes filter chip -->
+            <!-- iTunes Presence filter chip -->
             <div class="filter-chip" th:if="${selectedInItunes != null and !selectedInItunes.isEmpty()}">
                 <span class="filter-chip-label" th:text="${selectedInItunes == 'true' ? '✅ In iTunes' : '❌ Not in iTunes'}">In iTunes</span>
                 <button class="filter-chip-remove" onclick="removeFilter('inItunes')" type="button">×</button>

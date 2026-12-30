@@ -4,6 +4,7 @@ import library.dto.TimeframeCardDTO;
 import library.dto.YearCardDTO;
 import library.service.CatalogFilters;
 import library.service.CatalogSliceService;
+import library.service.NewVsKnown;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -112,6 +113,9 @@ class CatalogRowTemplateTest {
         week.setWinningCountry("Puerto Rico");
         week.setMaleDays(5);
         week.setTotalDays(7);
+        week.setNewVsKnown(List.of(new NewVsKnown.Part("artists", 25.0, "25.00%", "New artists: 411 plays · 25.00%"),
+                new NewVsKnown.Part("known", 75.0, "75.00%", "Songs you knew: 1,231 plays · 75.00%")));
+        week.setNewVsKnownTime(List.of(new NewVsKnown.Part("known", 100.0, "100.00%", "Songs you knew: 1d 14h 3m · 100.00%")));
         week.setHasChart(true);
 
         TimeframeCardDTO totals = new TimeframeCardDTO();
@@ -153,7 +157,7 @@ class CatalogRowTemplateTest {
                 "artists", "albums", "songs", "plays", "time",
                 "mcartists", "maleartist", "mcalbums", "malealbum", "mcsongs", "malesong",
                 "mcplays", "maleplay", "mctime", "maletime",
-                "maledays", "wgender", "wgenre", "wethnicity", "wlanguage", "wcountry");
+                "maledays", "newknown", "wgender", "wgenre", "wethnicity", "wlanguage", "wcountry");
         assertThat(doc.selectFirst("th[data-col=mcartists]").attr("data-sort-key")).isEqualTo("maleartists");
         assertThat(doc.selectFirst("th[data-col=wgenre]").text()).startsWith("Top genre");
         assertThat(doc.select("option[value=primary_plays], option[value=legacy_plays]")).isEmpty();
@@ -195,6 +199,13 @@ class CatalogRowTemplateTest {
         assertThat(row.selectFirst("td[data-col=mcplays]").text()).isEqualTo("1412");
         assertThat(row.selectFirst("td[data-col=mctime]").attr("data-seconds")).isEqualTo("120000");
         assertThat(row.selectFirst("td[data-col=maledays]").text()).isEqualTo("5/7");
+        // A small New vs known bar for plays and another for time, their numbers in the tooltip
+        Element newKnown = row.selectFirst("td[data-col=newknown] .nk-plays .cl-nk");
+        assertThat(newKnown.select("i").eachAttr("class")).containsExactly("is-artists", "is-known");
+        assertThat(newKnown.select("i").eachAttr("style")).containsExactly("flex-grow: 25.0", "flex-grow: 75.0");
+        assertThat(newKnown.attr("title")).isEqualTo("New artists: 411 plays · 25.00%\nSongs you knew: 1,231 plays · 75.00%");
+        assertThat(row.select("td[data-col=newknown] .nk-time .cl-nk").attr("title")).isEqualTo("Songs you knew: 1d 14h 3m · 100.00%");
+        assertThat(doc.select(".nk-key > span")).hasSize(3);
         assertThat(row.select(".catalog-list-chip.male").text()).isEqualTo("Male");
         assertThat(row.select(".catalog-list-chip.genre").text()).isEqualTo("Reggaeton");
         assertThat(row.select(".catalog-list-chip.country").text()).isEqualTo("Puerto Rico");

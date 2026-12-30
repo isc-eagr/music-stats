@@ -335,6 +335,7 @@ class DetailAssociationsServiceTest {
             assertThat(album.select("#assocTracks .as-tk")).hasSize(4);
             assertThat(album.select("#assocTracks .as-tk-bar.is-m")).hasSize(1);
             assertThat(album.select("#assocTracks .as-tk-bar.is-o")).hasSize(1);
+            assertThat(album.select("#assocTracks .color-key > span").eachText()).containsExactly("Male guest", "Other guest", "No guest");
             assertThat(album.select("#assocGuests tbody tr")).hasSize(3);
 
             Document song = render("song", service.songTab(2));
